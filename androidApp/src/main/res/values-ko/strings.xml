@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">오른쪽으로 스와이프</string>
     <string name="settings_swipe_left">왼쪽으로 스와이프</string>
     <string name="swipe_none">사용 안 함</string>
+    <string name="accent_red">레드</string>
+    <string name="accent_amber">앰버</string>
+    <string name="accent_emerald">에메랄드</string>
+    <string name="accent_teal">틸</string>
+    <string name="accent_cyan">시안</string>
+    <string name="accent_indigo">인디고</string>
+    <string name="settings_website">Mion 웹사이트</string>
+    <string name="stats_active_days">청취 일수</string>
+    <string name="stats_longest_streak">최장 연속</string>
+    <string name="stats_daily_avg">일평균</string>
+    <string name="stats_last_7_days">최근 7일</string>
+    <string name="stats_by_hour">시간대별</string>
+    <string name="stats_by_weekday">요일별</string>
 </resources>

@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">ปัดขวา</string>
     <string name="settings_swipe_left">ปัดซ้าย</string>
     <string name="swipe_none">ปิดใช้งาน</string>
+    <string name="accent_red">แดง</string>
+    <string name="accent_amber">อำพัน</string>
+    <string name="accent_emerald">มรกต</string>
+    <string name="accent_teal">เขียวอมฟ้า</string>
+    <string name="accent_cyan">ฟ้าอมเขียว</string>
+    <string name="accent_indigo">คราม</string>
+    <string name="settings_website">เว็บไซต์ Mion</string>
+    <string name="stats_active_days">วันที่ฟัง</string>
+    <string name="stats_longest_streak">ต่อเนื่องนานสุด</string>
+    <string name="stats_daily_avg">เฉลี่ย / วัน</string>
+    <string name="stats_last_7_days">7 วันล่าสุด</string>
+    <string name="stats_by_hour">ตามช่วงเวลา</string>
+    <string name="stats_by_weekday">ตามวันในสัปดาห์</string>
 </resources>

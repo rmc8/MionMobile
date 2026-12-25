@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Scorri a destra</string>
     <string name="settings_swipe_left">Scorri a sinistra</string>
     <string name="swipe_none">Disattivato</string>
+    <string name="accent_red">Rosso</string>
+    <string name="accent_amber">Ambra</string>
+    <string name="accent_emerald">Smeraldo</string>
+    <string name="accent_teal">Ottanio</string>
+    <string name="accent_cyan">Ciano</string>
+    <string name="accent_indigo">Indaco</string>
+    <string name="settings_website">Sito web di Mion</string>
+    <string name="stats_active_days">Giorni attivi</string>
+    <string name="stats_longest_streak">Serie più lunga</string>
+    <string name="stats_daily_avg">Media / giorno</string>
+    <string name="stats_last_7_days">Ultimi 7 giorni</string>
+    <string name="stats_by_hour">Per ora</string>
+    <string name="stats_by_weekday">Per giorno</string>
 </resources>

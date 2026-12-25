@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Sağa kaydır</string>
     <string name="settings_swipe_left">Sola kaydır</string>
     <string name="swipe_none">Devre dışı</string>
+    <string name="accent_red">Kırmızı</string>
+    <string name="accent_amber">Kehribar</string>
+    <string name="accent_emerald">Zümrüt</string>
+    <string name="accent_teal">Deniz mavisi</string>
+    <string name="accent_cyan">Camgöbeği</string>
+    <string name="accent_indigo">Çivit</string>
+    <string name="settings_website">Mion web sitesi</string>
+    <string name="stats_active_days">Aktif gün</string>
+    <string name="stats_longest_streak">En uzun seri</string>
+    <string name="stats_daily_avg">Günlük ort.</string>
+    <string name="stats_last_7_days">Son 7 gün</string>
+    <string name="stats_by_hour">Saate göre</string>
+    <string name="stats_by_weekday">Güne göre</string>
 </resources>

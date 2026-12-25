@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">दाएं स्वाइप करें</string>
     <string name="settings_swipe_left">बाएं स्वाइप करें</string>
     <string name="swipe_none">अक्षम</string>
+    <string name="accent_red">लाल</string>
+    <string name="accent_amber">अंबर</string>
+    <string name="accent_emerald">पन्ना</string>
+    <string name="accent_teal">टील</string>
+    <string name="accent_cyan">सियान</string>
+    <string name="accent_indigo">इंडिगो</string>
+    <string name="settings_website">Mion वेबसाइट</string>
+    <string name="stats_active_days">सक्रिय दिन</string>
+    <string name="stats_longest_streak">सबसे लंबी लड़ी</string>
+    <string name="stats_daily_avg">औसत / दिन</string>
+    <string name="stats_last_7_days">पिछले 7 दिन</string>
+    <string name="stats_by_hour">घंटे के अनुसार</string>
+    <string name="stats_by_weekday">दिन के अनुसार</string>
 </resources>

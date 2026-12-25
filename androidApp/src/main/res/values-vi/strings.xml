@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Vuốt sang phải</string>
     <string name="settings_swipe_left">Vuốt sang trái</string>
     <string name="swipe_none">Tắt</string>
+    <string name="accent_red">Đỏ</string>
+    <string name="accent_amber">Hổ phách</string>
+    <string name="accent_emerald">Ngọc lục bảo</string>
+    <string name="accent_teal">Xanh mòng két</string>
+    <string name="accent_cyan">Lục lam</string>
+    <string name="accent_indigo">Chàm</string>
+    <string name="settings_website">Trang web Mion</string>
+    <string name="stats_active_days">Ngày nghe</string>
+    <string name="stats_longest_streak">Chuỗi dài nhất</string>
+    <string name="stats_daily_avg">TB / ngày</string>
+    <string name="stats_last_7_days">7 ngày qua</string>
+    <string name="stats_by_hour">Theo giờ</string>
+    <string name="stats_by_weekday">Theo thứ</string>
 </resources>

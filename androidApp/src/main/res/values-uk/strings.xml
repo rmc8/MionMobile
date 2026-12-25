@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Свайп праворуч</string>
     <string name="settings_swipe_left">Свайп ліворуч</string>
     <string name="swipe_none">Вимкнено</string>
+    <string name="accent_red">Червоний</string>
+    <string name="accent_amber">Бурштиновий</string>
+    <string name="accent_emerald">Смарагдовий</string>
+    <string name="accent_teal">Бірюзовий</string>
+    <string name="accent_cyan">Блакитний</string>
+    <string name="accent_indigo">Індиго</string>
+    <string name="settings_website">Сайт Mion</string>
+    <string name="stats_active_days">Активних днів</string>
+    <string name="stats_longest_streak">Найдовша серія</string>
+    <string name="stats_daily_avg">Середнє / день</string>
+    <string name="stats_last_7_days">Останні 7 днів</string>
+    <string name="stats_by_hour">За годинами</string>
+    <string name="stats_by_weekday">За днями тижня</string>
 </resources>

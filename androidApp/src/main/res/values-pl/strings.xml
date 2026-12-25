@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Przesunięcie w prawo</string>
     <string name="settings_swipe_left">Przesunięcie w lewo</string>
     <string name="swipe_none">Wyłączone</string>
+    <string name="accent_red">Czerwony</string>
+    <string name="accent_amber">Bursztynowy</string>
+    <string name="accent_emerald">Szmaragdowy</string>
+    <string name="accent_teal">Morski</string>
+    <string name="accent_cyan">Cyjan</string>
+    <string name="accent_indigo">Indygo</string>
+    <string name="settings_website">Strona Mion</string>
+    <string name="stats_active_days">Aktywne dni</string>
+    <string name="stats_longest_streak">Najdłuższa seria</string>
+    <string name="stats_daily_avg">Śr. / dzień</string>
+    <string name="stats_last_7_days">Ostatnie 7 dni</string>
+    <string name="stats_by_hour">Wg godziny</string>
+    <string name="stats_by_weekday">Wg dnia tygodnia</string>
 </resources>

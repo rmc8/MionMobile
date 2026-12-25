@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">向右滑動</string>
     <string name="settings_swipe_left">向左滑動</string>
     <string name="swipe_none">停用</string>
+    <string name="accent_red">紅色</string>
+    <string name="accent_amber">琥珀</string>
+    <string name="accent_emerald">翠綠</string>
+    <string name="accent_teal">藍綠</string>
+    <string name="accent_cyan">青色</string>
+    <string name="accent_indigo">靛藍</string>
+    <string name="settings_website">Mion 官網</string>
+    <string name="stats_active_days">收聽天數</string>
+    <string name="stats_longest_streak">最長連續</string>
+    <string name="stats_daily_avg">日均</string>
+    <string name="stats_last_7_days">最近 7 天</string>
+    <string name="stats_by_hour">依時段</string>
+    <string name="stats_by_weekday">依星期</string>
 </resources>

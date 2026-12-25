@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Nach rechts wischen</string>
     <string name="settings_swipe_left">Nach links wischen</string>
     <string name="swipe_none">Deaktiviert</string>
+    <string name="accent_red">Rot</string>
+    <string name="accent_amber">Bernstein</string>
+    <string name="accent_emerald">Smaragd</string>
+    <string name="accent_teal">Petrol</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="settings_website">Mion-Website</string>
+    <string name="stats_active_days">Aktive Tage</string>
+    <string name="stats_longest_streak">Längste Serie</string>
+    <string name="stats_daily_avg">Ø / Tag</string>
+    <string name="stats_last_7_days">Letzte 7 Tage</string>
+    <string name="stats_by_hour">Nach Uhrzeit</string>
+    <string name="stats_by_weekday">Nach Wochentag</string>
 </resources>

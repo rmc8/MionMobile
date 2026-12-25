@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Geser ke kanan</string>
     <string name="settings_swipe_left">Geser ke kiri</string>
     <string name="swipe_none">Nonaktif</string>
+    <string name="accent_red">Merah</string>
+    <string name="accent_amber">Kuning sawo</string>
+    <string name="accent_emerald">Zamrud</string>
+    <string name="accent_teal">Toska</string>
+    <string name="accent_cyan">Sian</string>
+    <string name="accent_indigo">Nila</string>
+    <string name="settings_website">Situs web Mion</string>
+    <string name="stats_active_days">Hari aktif</string>
+    <string name="stats_longest_streak">Rentang terpanjang</string>
+    <string name="stats_daily_avg">Rata-rata / hari</string>
+    <string name="stats_last_7_days">7 hari terakhir</string>
+    <string name="stats_by_hour">Per jam</string>
+    <string name="stats_by_weekday">Per hari</string>
 </resources>

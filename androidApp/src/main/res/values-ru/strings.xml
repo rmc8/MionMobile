@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Свайп вправо</string>
     <string name="settings_swipe_left">Свайп влево</string>
     <string name="swipe_none">Отключено</string>
+    <string name="accent_red">Красный</string>
+    <string name="accent_amber">Янтарный</string>
+    <string name="accent_emerald">Изумрудный</string>
+    <string name="accent_teal">Бирюзовый</string>
+    <string name="accent_cyan">Голубой</string>
+    <string name="accent_indigo">Индиго</string>
+    <string name="settings_website">Сайт Mion</string>
+    <string name="stats_active_days">Активных дней</string>
+    <string name="stats_longest_streak">Макс. серия</string>
+    <string name="stats_daily_avg">В среднем / день</string>
+    <string name="stats_last_7_days">За 7 дней</string>
+    <string name="stats_by_hour">По часам</string>
+    <string name="stats_by_weekday">По дням недели</string>
 </resources>

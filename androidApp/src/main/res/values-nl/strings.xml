@@ -301,4 +301,17 @@
     <string name="settings_swipe_right">Veeg naar rechts</string>
     <string name="settings_swipe_left">Veeg naar links</string>
     <string name="swipe_none">Uitgeschakeld</string>
+    <string name="accent_red">Rood</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_emerald">Smaragd</string>
+    <string name="accent_teal">Blauwgroen</string>
+    <string name="accent_cyan">Cyaan</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="settings_website">Mion-website</string>
+    <string name="stats_active_days">Actieve dagen</string>
+    <string name="stats_longest_streak">Langste reeks</string>
+    <string name="stats_daily_avg">Gem. / dag</string>
+    <string name="stats_last_7_days">Laatste 7 dagen</string>
+    <string name="stats_by_hour">Per uur</string>
+    <string name="stats_by_weekday">Per dag</string>
 </resources>
