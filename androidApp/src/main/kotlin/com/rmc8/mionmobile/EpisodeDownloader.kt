@@ -1,5 +1,6 @@
 package com.rmc8.mionmobile
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -12,27 +13,56 @@ object EpisodeDownloader {
         downloadsDir: File,
         episodeId: Long,
         audioUrl: String,
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ): Pair<String, Long> = withContext(Dispatchers.IO) {
         if (!downloadsDir.exists()) downloadsDir.mkdirs()
         val tempFile = File(downloadsDir, "ep_${episodeId}.part")
         val finalFile = File(downloadsDir, "ep_${episodeId}.audio")
+        val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
         val connection = (URL(audioUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "MionMobile/0.1.0")
+            if (existingBytes > 0L) {
+                setRequestProperty("Range", "bytes=$existingBytes-")
+            }
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) {
+            if (code == HttpURLConnection.HTTP_NOT_FOUND || code !in 200..299) {
+                if (code == 416 && tempFile.exists() && tempFile.length() > 0L) {
+                    if (finalFile.exists()) finalFile.delete()
+                    if (!tempFile.renameTo(finalFile)) {
+                        tempFile.copyTo(finalFile, overwrite = true)
+                        tempFile.delete()
+                    }
+                    return@withContext finalFile.absolutePath to finalFile.length()
+                }
                 throw com.rmc8.mionmobile.shared.MionException(
                     com.rmc8.mionmobile.shared.MionErrorCode.HTTP_ERROR,
                     httpStatus = code,
                 )
             }
-            connection.inputStream.buffered(32 * 1024).use { input ->
-                FileOutputStream(tempFile).buffered(32 * 1024).use { output ->
-                    input.copyTo(output)
+            val append = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+            val contentLength = connection.contentLengthLong
+            val total = if (contentLength > 0L) {
+                (if (append) existingBytes else 0L) + contentLength
+            } else {
+                -1L
+            }
+            var downloaded = if (append) existingBytes else 0L
+            connection.inputStream.use { input ->
+                FileOutputStream(tempFile, append).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        onProgress(downloaded, total)
+                    }
+                    output.flush()
                 }
             }
             if (finalFile.exists()) finalFile.delete()
@@ -42,7 +72,9 @@ object EpisodeDownloader {
             }
             finalFile.absolutePath to finalFile.length()
         } catch (t: Throwable) {
-            tempFile.delete()
+            if (t !is CancellationException) {
+                tempFile.delete()
+            }
             throw t
         } finally {
             connection.disconnect()

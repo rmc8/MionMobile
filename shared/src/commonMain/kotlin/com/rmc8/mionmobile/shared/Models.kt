@@ -28,6 +28,36 @@ data class PlaybackProgress(
     val updatedAt: Long,
 )
 
+data class EpisodeSyncState(
+    val episodeId: Long,
+    val podcastFeedUrl: String,
+    val episodeGuid: String,
+    val episodeAudioUrl: String,
+    val episodeDurationSeconds: Long,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long,
+    val completed: Boolean,
+)
+
+data class BookmarkSyncState(
+    val episodeGuid: String,
+    val positionSeconds: Long,
+    val note: String?,
+)
+
+data class PodcastFolder(
+    val id: Long,
+    val name: String,
+)
+
+data class PodcastPlaybackSettings(
+    val podcastId: Long,
+    val speed: Float? = null,
+    val skipIntroSeconds: Int? = null,
+    val skipOutroSeconds: Int? = null,
+)
+
 data class ParsedEpisode(
     val guid: String,
     val title: String,
@@ -112,6 +142,15 @@ data class PodcastListeningStat(
     val podcastTitle: String,
     val podcastImageUrl: String?,
     val totalSeconds: Long,
+)
+
+data class YearReviewSummary(
+    val year: Int,
+    val totalSeconds: Long,
+    val activeDays: Int,
+    val longestStreakDays: Int,
+    val completedCount: Int,
+    val topPodcasts: List<PodcastListeningStat> = emptyList(),
 )
 
 data class ListeningStatsSummary(

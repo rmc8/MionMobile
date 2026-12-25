@@ -8,7 +8,21 @@ interface LibraryStore {
     suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode>
     suspend fun countEpisodes(): Int
     suspend fun getProgress(episodeId: Long): PlaybackProgress?
-    suspend fun saveProgress(progress: PlaybackProgress)
+    suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long = 15_000L)
+    suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState>
+    suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long?
+    suspend fun applyRemoteProgress(
+        episodeId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        completed: Boolean,
+        observedAtMs: Long,
+    ): Boolean
+    suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long)
+    suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long)
+    suspend fun getEpisodeRemoteId(episodeId: Long): Long?
+    suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long?
+    suspend fun listBookmarkSyncStates(): List<BookmarkSyncState>
     suspend fun listQueue(): List<QueueItemView>
     suspend fun enqueue(episodeId: Long, playNext: Boolean, addedAt: Long)
     suspend fun removeFromQueue(episodeId: Long)
@@ -36,6 +50,25 @@ interface LibraryStore {
     suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView>
     suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean)
     suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean)
+    suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings?
+    suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings)
+    suspend fun restoreDatabase(bytes: ByteArray): Boolean
+    suspend fun getYearReview(year: Int, startMs: Long, endMs: Long): YearReviewSummary
+    suspend fun ensureLocalPodcast(feedUrl: String, title: String): Podcast
+    suspend fun upsertLocalEpisode(
+        podcastId: Long,
+        guid: String,
+        title: String,
+        audioUrl: String,
+        durationSeconds: Long,
+        publishedAt: Long,
+    ): Episode
+    suspend fun listPodcastTags(podcastId: Long): List<String>
+    suspend fun setPodcastTags(podcastId: Long, tags: List<String>)
+    suspend fun findOrCreateFolder(name: String): PodcastFolder
+    suspend fun listFolders(): List<PodcastFolder>
+    suspend fun getPodcastFolder(podcastId: Long): PodcastFolder?
+    suspend fun setPodcastFolder(podcastId: Long, folderId: Long?)
 }
 
 interface RssFetcher {

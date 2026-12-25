@@ -99,6 +99,11 @@ data class PlaybackSettings(
     val skipOutroSeconds: Int = 0,
     val swipeRightAction: SwipeAction = SwipeAction.QUEUE,
     val swipeLeftAction: SwipeAction = SwipeAction.MARK_PLAYED,
+    val bluetoothAutoPause: Boolean = true,
+    val bluetoothAutoPlay: Boolean = false,
+    val skipSilence: Boolean = false,
+    val volumeBoostDb: Int = 0,
+    val resumeRewindSeconds: Int = 0,
 ) {
     companion object {
         private const val KEY_DEFAULT_SPEED = "mion-default-speed"
@@ -109,6 +114,11 @@ data class PlaybackSettings(
         private const val KEY_SKIP_OUTRO = "mion-skip-outro-sec"
         private const val KEY_SWIPE_RIGHT = "mion-swipe-right-action"
         private const val KEY_SWIPE_LEFT = "mion-swipe-left-action"
+        private const val KEY_BT_AUTO_PAUSE = "mion-bt-auto-pause"
+        private const val KEY_BT_AUTO_PLAY = "mion-bt-auto-play"
+        private const val KEY_SKIP_SILENCE = "mion-skip-silence"
+        private const val KEY_VOLUME_BOOST_DB = "mion-volume-boost-db"
+        private const val KEY_RESUME_REWIND = "mion-resume-rewind-sec"
 
         fun load(prefs: SharedPreferences): PlaybackSettings = PlaybackSettings(
             defaultSpeed = prefs.getFloat(KEY_DEFAULT_SPEED, 1.0f),
@@ -119,6 +129,11 @@ data class PlaybackSettings(
             skipOutroSeconds = prefs.getInt(KEY_SKIP_OUTRO, 0),
             swipeRightAction = SwipeAction.fromStorage(prefs.getString(KEY_SWIPE_RIGHT, null), SwipeAction.QUEUE),
             swipeLeftAction = SwipeAction.fromStorage(prefs.getString(KEY_SWIPE_LEFT, null), SwipeAction.MARK_PLAYED),
+            bluetoothAutoPause = prefs.getBoolean(KEY_BT_AUTO_PAUSE, true),
+            bluetoothAutoPlay = prefs.getBoolean(KEY_BT_AUTO_PLAY, false),
+            skipSilence = prefs.getBoolean(KEY_SKIP_SILENCE, false),
+            volumeBoostDb = prefs.getInt(KEY_VOLUME_BOOST_DB, 0),
+            resumeRewindSeconds = prefs.getInt(KEY_RESUME_REWIND, 0),
         )
 
         fun save(prefs: SharedPreferences, settings: PlaybackSettings) {
@@ -131,6 +146,11 @@ data class PlaybackSettings(
                 .putInt(KEY_SKIP_OUTRO, settings.skipOutroSeconds)
                 .putString(KEY_SWIPE_RIGHT, settings.swipeRightAction.storageValue)
                 .putString(KEY_SWIPE_LEFT, settings.swipeLeftAction.storageValue)
+                .putBoolean(KEY_BT_AUTO_PAUSE, settings.bluetoothAutoPause)
+                .putBoolean(KEY_BT_AUTO_PLAY, settings.bluetoothAutoPlay)
+                .putBoolean(KEY_SKIP_SILENCE, settings.skipSilence)
+                .putInt(KEY_VOLUME_BOOST_DB, settings.volumeBoostDb)
+                .putInt(KEY_RESUME_REWIND, settings.resumeRewindSeconds)
                 .apply()
         }
     }

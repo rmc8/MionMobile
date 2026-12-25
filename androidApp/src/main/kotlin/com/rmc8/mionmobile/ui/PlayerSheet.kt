@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,18 +50,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.session.MediaController
+import androidx.media3.ui.PlayerView
+import androidx.mediarouter.app.MediaRouteButton
+import com.google.android.gms.cast.framework.CastButtonFactory
 import com.rmc8.mionmobile.R
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.QueueItemView
 
 private val SPEED_OPTIONS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-
-private enum class PlayerTab(val labelRes: Int) {
-    QUEUE(R.string.player_tab_queue),
-    NOTES(R.string.player_tab_notes),
-    BOOKMARKS(R.string.player_tab_bookmarks),
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +97,8 @@ fun PlayerSheet(
     onOpenNewEpisodes: () -> Unit,
     onOpenEpisode: (Long) -> Unit,
     onOpenPodcast: (Long) -> Unit,
+    mediaController: MediaController? = null,
+    onEnterPip: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,6 +142,11 @@ fun PlayerSheet(
             var selectedTab by remember { mutableStateOf(PlayerTab.QUEUE) }
             var showRemainingTime by remember { mutableStateOf(false) }
             val haptic = LocalHapticFeedback.current
+            val isVideo = remember(episode.audioUrl) {
+                val lower = episode.audioUrl.lowercase()
+                listOf(".mp4", ".m4v", ".webm", ".mov", ".mkv").any { lower.contains(it) } ||
+                    lower.contains("video/")
+            }
 
             Column(
                 modifier = Modifier
@@ -172,18 +177,51 @@ fun PlayerSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center),
                     )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AndroidView(
+                            factory = { context ->
+                                MediaRouteButton(context).also { button ->
+                                    CastButtonFactory.setUpMediaRouteButton(context, button)
+                                }
+                            },
+                        )
+                        if (isVideo && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            androidx.compose.material3.TextButton(onClick = onEnterPip) {
+                                Text("PiP")
+                            }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                // Large square artwork matching Mion Web
-                PodcastArtwork(
-                    url = podcastImageUrl,
-                    contentDescription = podcastTitle,
-                    modifier = Modifier
-                        .fillMaxWidth(0.76f)
-                        .aspectRatio(1f),
-                )
+                // Large square artwork matching Mion Web (video surface for video episodes)
+                if (isVideo && mediaController != null) {
+                    AndroidView(
+                        factory = { context ->
+                            PlayerView(context).apply {
+                                useController = false
+                                player = mediaController
+                            }
+                        },
+                        update = { view -> view.player = mediaController },
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                } else {
+                    PodcastArtwork(
+                        url = podcastImageUrl,
+                        contentDescription = podcastTitle,
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .aspectRatio(1f),
+                    )
+                }
 
                 Spacer(Modifier.height(24.dp))
 
@@ -570,198 +608,28 @@ fun PlayerSheet(
                 Spacer(Modifier.height(24.dp))
 
                 // Segmented tab pill matching Mion Web (キュー / 概要 / ブックマーク)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    PlayerTab.entries.forEach { tab ->
-                        val selected = tab == selectedTab
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                                .clickable { selectedTab = tab }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onBackground
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
+                PlayerTabSelector(
+                    selectedTab = selectedTab,
+                    onSelect = { selectedTab = it },
+                )
 
                 Spacer(Modifier.height(12.dp))
 
                 when (selectedTab) {
-                    PlayerTab.QUEUE -> {
-                        if (queueItems.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.empty_queue_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 20.dp),
-                                textAlign = TextAlign.Center,
-                            )
-                        } else {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            queueItems.forEachIndexed { index, item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onPlayQueueItem(item.episode) }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    PodcastArtwork(
-                                        url = item.podcastImageUrl,
-                                        contentDescription = item.podcastTitle,
-                                        modifier = Modifier.size(40.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.episode.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = formatDurationSeconds(item.remainingSeconds),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = { onMoveQueueItem(index, -1) },
-                                            enabled = index > 0,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_arrow_up),
-                                                contentDescription = null,
-                                                tint = if (index > 0) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline
-                                                },
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onMoveQueueItem(index, 1) },
-                                            enabled = index < queueItems.lastIndex,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_arrow_down),
-                                                contentDescription = null,
-                                                tint = if (index < queueItems.lastIndex) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline
-                                                },
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onRemoveQueueItem(item.episode.id) },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_trash),
-                                                contentDescription = stringResource(R.string.common_delete),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            }
-                        }
-                    }
+                    PlayerTab.QUEUE -> PlayerQueueTab(
+                        queueItems = queueItems,
+                        onPlayQueueItem = onPlayQueueItem,
+                        onMoveQueueItem = onMoveQueueItem,
+                        onRemoveQueueItem = onRemoveQueueItem,
+                    )
 
-                    PlayerTab.NOTES -> {
-                        val notes = episode.description?.trim().orEmpty()
-                        Text(
-                            text = notes.ifEmpty { stringResource(R.string.player_notes_empty) },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                        )
-                    }
+                    PlayerTab.NOTES -> PlayerNotesTab(description = episode.description)
 
-                    PlayerTab.BOOKMARKS -> {
-                        if (bookmarks.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.empty_bookmarks_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 20.dp),
-                                textAlign = TextAlign.Center,
-                            )
-                        } else {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            bookmarks.forEach { bm ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSeekTo(bm.positionSeconds * 1000L) }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Text(
-                                        text = formatDurationSeconds(bm.positionSeconds),
-                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                    )
-                                    Text(
-                                        text = bm.note?.takeIf { it.isNotBlank() } ?: "—",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    IconButton(
-                                        onClick = { onDeleteBookmark(bm.id) },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_trash),
-                                            contentDescription = stringResource(R.string.common_delete),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            }
-                        }
-                    }
+                    PlayerTab.BOOKMARKS -> PlayerBookmarksTab(
+                        bookmarks = bookmarks,
+                        onSeekTo = onSeekTo,
+                        onDeleteBookmark = onDeleteBookmark,
+                    )
                 }
             }
         }

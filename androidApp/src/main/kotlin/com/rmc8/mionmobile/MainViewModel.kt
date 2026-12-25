@@ -3,12 +3,13 @@ package com.rmc8.mionmobile
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.rmc8.mionmobile.shared.AndroidMionClient
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.BookmarkView
-import com.rmc8.mionmobile.shared.MionPairingCodec
-import com.rmc8.mionmobile.shared.MionServerConfig
 import com.rmc8.mionmobile.shared.DirectoryPodcast
+import com.rmc8.mionmobile.shared.MionAskAnswer
+import com.rmc8.mionmobile.shared.MionSearchResult
+import com.rmc8.mionmobile.shared.MionStatsOverview
+import com.rmc8.mionmobile.shared.MionTranscript
 import com.rmc8.mionmobile.shared.DownloadRecord
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.EpisodeView
@@ -19,15 +20,20 @@ import com.rmc8.mionmobile.shared.OpmlCodec
 import com.rmc8.mionmobile.shared.ParsedFeed
 import com.rmc8.mionmobile.shared.Playlist
 import com.rmc8.mionmobile.shared.Podcast
+import com.rmc8.mionmobile.shared.PodcastFolder
+import com.rmc8.mionmobile.shared.PodcastPlaybackSettings
 import com.rmc8.mionmobile.shared.QueueItemView
 import com.rmc8.mionmobile.shared.RecentEpisode
+import com.rmc8.mionmobile.shared.YearReviewSummary
 import com.rmc8.mionmobile.shared.createPlatformStore
 import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.shared.currentTimeMillis
 import com.rmc8.mionmobile.ui.AccentColor
 import com.rmc8.mionmobile.ui.PlaybackSettings
 import com.rmc8.mionmobile.ui.ThemeMode
 import com.rmc8.mionmobile.ui.formatErrorMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +47,126 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fetcher = createRssFetcher(),
     )
     private val directory = createPodcastDirectory()
-    private val mionClient = AndroidMionClient()
 
     val podcasts: StateFlow<List<Podcast>> = repository.podcasts
+
+    private val mionSync = MionSyncManager(
+        context = application,
+        scope = viewModelScope,
+        repository = repository,
+        podcasts = podcasts,
+        onLibraryChanged = {
+            refreshStats()
+            refreshRecentEpisodes()
+        },
+    )
+    val mionServerUrl: StateFlow<String> = mionSync.serverUrl
+    val mionApiKey: StateFlow<String> = mionSync.apiKey
+    val mionTesting: StateFlow<Boolean> = mionSync.testing
+    val mionSyncing: StateFlow<Boolean> = mionSync.syncing
+    val mionConnectionStatus: StateFlow<String?> = mionSync.connectionStatus
+
+    private val gpodderSync = GpodderSyncManager(
+        context = application,
+        scope = viewModelScope,
+        repository = repository,
+        onLibraryChanged = {
+            refreshStats()
+            refreshRecentEpisodes()
+            refreshHistory()
+        },
+    )
+    val gpodderServerUrl: StateFlow<String> = gpodderSync.serverUrl
+    val gpodderUsername: StateFlow<String> = gpodderSync.username
+    val gpodderSecret: StateFlow<String> = gpodderSync.secret
+    val gpodderDeviceId: StateFlow<String> = gpodderSync.deviceId
+    val gpodderSyncing: StateFlow<Boolean> = gpodderSync.syncing
+    val gpodderStatus: StateFlow<String?> = gpodderSync.status
+
+    private val appPrefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val _connectionSettings = MutableStateFlow(ConnectionSettings.load(appPrefs))
+    val connectionSettings: StateFlow<ConnectionSettings> = _connectionSettings.asStateFlow()
+
+    private val _biometricLockEnabled = MutableStateFlow(appPrefs.getBoolean("mion-biometric-lock", false))
+    val biometricLockEnabled: StateFlow<Boolean> = _biometricLockEnabled.asStateFlow()
+
+    private val _backgroundSyncEnabled = MutableStateFlow(appPrefs.getBoolean("mion-gpodder-background-sync", false))
+    val backgroundSyncEnabled: StateFlow<Boolean> = _backgroundSyncEnabled.asStateFlow()
+
+    private val _wifiOnlySync = MutableStateFlow(appPrefs.getBoolean("mion-gpodder-wifi-only", true))
+    val wifiOnlySync: StateFlow<Boolean> = _wifiOnlySync.asStateFlow()
+
+    private val _transcriptLoading = MutableStateFlow(false)
+    val transcriptLoading: StateFlow<Boolean> = _transcriptLoading.asStateFlow()
+
+    private val _transcript = MutableStateFlow<MionTranscript?>(null)
+    val transcript: StateFlow<MionTranscript?> = _transcript.asStateFlow()
+
+    private val _transcriptError = MutableStateFlow<String?>(null)
+    val transcriptError: StateFlow<String?> = _transcriptError.asStateFlow()
+
+    private val _semanticResults = MutableStateFlow<List<MionSearchResult>>(emptyList())
+    val semanticResults: StateFlow<List<MionSearchResult>> = _semanticResults.asStateFlow()
+
+    private val _semanticAnswer = MutableStateFlow<MionAskAnswer?>(null)
+    val semanticAnswer: StateFlow<MionAskAnswer?> = _semanticAnswer.asStateFlow()
+
+    private val _semanticLoading = MutableStateFlow(false)
+    val semanticLoading: StateFlow<Boolean> = _semanticLoading.asStateFlow()
+
+    private val _semanticError = MutableStateFlow<String?>(null)
+    val semanticError: StateFlow<String?> = _semanticError.asStateFlow()
+
+    private val _mionStats = MutableStateFlow<MionStatsOverview?>(null)
+    val mionStats: StateFlow<MionStatsOverview?> = _mionStats.asStateFlow()
+
+    private val _mionStatsLoading = MutableStateFlow(false)
+    val mionStatsLoading: StateFlow<Boolean> = _mionStatsLoading.asStateFlow()
+
+    private val _mionStatsError = MutableStateFlow<String?>(null)
+    val mionStatsError: StateFlow<String?> = _mionStatsError.asStateFlow()
+
+    private val _yearReview = MutableStateFlow<YearReviewSummary?>(null)
+    val yearReview: StateFlow<YearReviewSummary?> = _yearReview.asStateFlow()
+
+    private val _podcastSettings = MutableStateFlow<PodcastPlaybackSettings?>(null)
+    val podcastSettings: StateFlow<PodcastPlaybackSettings?> = _podcastSettings.asStateFlow()
+
+    private val _podcastTags = MutableStateFlow<List<String>>(emptyList())
+    val podcastTags: StateFlow<List<String>> = _podcastTags.asStateFlow()
+
+    private val _podcastFolder = MutableStateFlow<PodcastFolder?>(null)
+    val podcastFolder: StateFlow<PodcastFolder?> = _podcastFolder.asStateFlow()
+
+    private val _folders = MutableStateFlow<List<PodcastFolder>>(emptyList())
+    val folders: StateFlow<List<PodcastFolder>> = _folders.asStateFlow()
+
+    private val _newEpisodeNotify = MutableStateFlow(appPrefs.getBoolean("mion-new-episode-notify", false))
+    val newEpisodeNotify: StateFlow<Boolean> = _newEpisodeNotify.asStateFlow()
+
+    private val _autoDownloadEnabled = MutableStateFlow(appPrefs.getBoolean("mion-auto-download", false))
+    val autoDownloadEnabled: StateFlow<Boolean> = _autoDownloadEnabled.asStateFlow()
+
+    private val _autoDownloadWifiOnly = MutableStateFlow(appPrefs.getBoolean("mion-auto-download-wifi", true))
+    val autoDownloadWifiOnly: StateFlow<Boolean> = _autoDownloadWifiOnly.asStateFlow()
+
+    private val _autoDeletePlayed = MutableStateFlow(appPrefs.getBoolean("mion-auto-delete-played", false))
+    val autoDeletePlayed: StateFlow<Boolean> = _autoDeletePlayed.asStateFlow()
+
+    private val _autoBackupEnabled = MutableStateFlow(appPrefs.getBoolean("mion-auto-backup", false))
+    val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+
+    private val _pausedDownloadIds = MutableStateFlow<Set<Long>>(emptySet())
+    val pausedDownloadIds: StateFlow<Set<Long>> = _pausedDownloadIds.asStateFlow()
+
+    private val _downloadLimitCount = MutableStateFlow(appPrefs.getInt("mion-download-limit-count", 0))
+    val downloadLimitCount: StateFlow<Int> = _downloadLimitCount.asStateFlow()
+
+    private val _downloadLimitMb = MutableStateFlow(appPrefs.getInt("mion-download-limit-mb", 0))
+    val downloadLimitMb: StateFlow<Int> = _downloadLimitMb.asStateFlow()
+
+    private val downloadJobs = mutableMapOf<Long, Job>()
 
     private val _episodes = MutableStateFlow<List<Episode>>(emptyList())
     val episodes: StateFlow<List<Episode>> = _episodes.asStateFlow()
@@ -108,27 +231,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ),
     )
     val playbackSettings: StateFlow<PlaybackSettings> = _playbackSettings.asStateFlow()
-
-    private val _mionServerUrl = MutableStateFlow(
-        application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
-            .getString("mion-server-url", "") ?: "",
-    )
-    val mionServerUrl: StateFlow<String> = _mionServerUrl.asStateFlow()
-
-    private val _mionApiKey = MutableStateFlow(
-        application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
-            .getString("mion-api-key", "") ?: "",
-    )
-    val mionApiKey: StateFlow<String> = _mionApiKey.asStateFlow()
-
-    private val _mionTesting = MutableStateFlow(false)
-    val mionTesting: StateFlow<Boolean> = _mionTesting.asStateFlow()
-
-    private val _mionSyncing = MutableStateFlow(false)
-    val mionSyncing: StateFlow<Boolean> = _mionSyncing.asStateFlow()
-
-    private val _mionConnectionStatus = MutableStateFlow<String?>(null)
-    val mionConnectionStatus: StateFlow<String?> = _mionConnectionStatus.asStateFlow()
 
     private val _selectedEpisode = MutableStateFlow<Episode?>(null)
     val selectedEpisode: StateFlow<Episode?> = _selectedEpisode.asStateFlow()
@@ -214,6 +316,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val autoPlay: StateFlow<Boolean> = _autoPlay.asStateFlow()
 
     init {
+        if (_backgroundSyncEnabled.value) {
+            GpodderBackgroundSync.apply(application, enabled = true, wifiOnly = _wifiOnlySync.value)
+        }
+        if (_autoDownloadEnabled.value) {
+            AutoDownloadScheduler.apply(application, enabled = true, wifiOnly = _autoDownloadWifiOnly.value)
+        }
+        if (_autoBackupEnabled.value) {
+            AutoBackupScheduler.apply(application, enabled = true)
+        }
+        if (_newEpisodeNotify.value) {
+            NewEpisodeScheduler.apply(application, enabled = true)
+        }
         viewModelScope.launch {
             repository.load()
             refreshStats()
@@ -221,6 +335,151 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshQueue()
             refreshDownloads()
         }
+    }
+
+    fun updateConnectionSettings(settings: ConnectionSettings) {
+        _connectionSettings.value = settings
+        ConnectionSettings.save(appPrefs, settings)
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        _biometricLockEnabled.value = enabled
+        appPrefs.edit().putBoolean("mion-biometric-lock", enabled).apply()
+    }
+
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        _backgroundSyncEnabled.value = enabled
+        appPrefs.edit().putBoolean("mion-gpodder-background-sync", enabled).apply()
+        GpodderBackgroundSync.apply(getApplication(), enabled, _wifiOnlySync.value)
+    }
+
+    fun setWifiOnlySync(wifiOnly: Boolean) {
+        _wifiOnlySync.value = wifiOnly
+        appPrefs.edit().putBoolean("mion-gpodder-wifi-only", wifiOnly).apply()
+        if (_backgroundSyncEnabled.value) {
+            GpodderBackgroundSync.apply(getApplication(), true, wifiOnly)
+        }
+    }
+
+    fun setAutoDownloadEnabled(enabled: Boolean) {
+        _autoDownloadEnabled.value = enabled
+        appPrefs.edit().putBoolean("mion-auto-download", enabled).apply()
+        AutoDownloadScheduler.apply(getApplication(), enabled, _autoDownloadWifiOnly.value)
+    }
+
+    fun setAutoDownloadWifiOnly(wifiOnly: Boolean) {
+        _autoDownloadWifiOnly.value = wifiOnly
+        appPrefs.edit().putBoolean("mion-auto-download-wifi", wifiOnly).apply()
+        if (_autoDownloadEnabled.value) {
+            AutoDownloadScheduler.apply(getApplication(), true, wifiOnly)
+        }
+    }
+
+    fun setAutoDeletePlayed(enabled: Boolean) {
+        _autoDeletePlayed.value = enabled
+        appPrefs.edit().putBoolean("mion-auto-delete-played", enabled).apply()
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        _autoBackupEnabled.value = enabled
+        appPrefs.edit().putBoolean("mion-auto-backup", enabled).apply()
+        AutoBackupScheduler.apply(getApplication(), enabled)
+    }
+
+    fun setDownloadLimitCount(count: Int) {
+        _downloadLimitCount.value = count
+        appPrefs.edit().putInt("mion-download-limit-count", count).apply()
+        enforceDownloadLimits()
+    }
+
+    fun setDownloadLimitMb(mb: Int) {
+        _downloadLimitMb.value = mb
+        appPrefs.edit().putInt("mion-download-limit-mb", mb).apply()
+        enforceDownloadLimits()
+    }
+
+    private fun enforceDownloadLimits() {
+        viewModelScope.launch {
+            DownloadRetention.apply(
+                context = getApplication(),
+                repository = repository,
+                maxCount = _downloadLimitCount.value,
+                maxMb = _downloadLimitMb.value,
+            )
+            refreshDownloads()
+        }
+    }
+
+    fun notifySqliteRestoreFailed() {
+        _message.value = getApplication<Application>().getString(R.string.msg_sqlite_restore_failed)
+    }
+
+    fun restoreSqliteBackup(bytes: ByteArray) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = runCatching { repository.restoreDatabase(bytes) }.getOrDefault(false)
+            if (ok) {
+                refreshStats()
+                refreshRecentEpisodes()
+                refreshHistory()
+                refreshQueue()
+                refreshDownloads()
+                refreshPlaylists()
+                refreshAllBookmarks()
+                _message.value = app.getString(R.string.msg_sqlite_restored)
+            } else {
+                _message.value = app.getString(R.string.msg_sqlite_restore_failed)
+            }
+        }
+    }
+
+    private fun maybeAutoDeletePlayedDownload(episodeId: Long) {
+        if (!_autoDeletePlayed.value) return
+        val existing = _downloads.value[episodeId] ?: return
+        EpisodeDownloader.deleteFile(existing.localPath)
+        DownloadNotifier.cancel(getApplication(), episodeId)
+        viewModelScope.launch {
+            repository.deleteDownload(episodeId)
+            refreshDownloads()
+        }
+    }
+
+    fun loadPodcastSettings(podcastId: Long) {
+        viewModelScope.launch {
+            _podcastSettings.value = repository.podcastPlaybackSettings(podcastId)
+        }
+    }
+
+    fun savePodcastSettings(settings: PodcastPlaybackSettings) {
+        _podcastSettings.value = settings
+        viewModelScope.launch { repository.savePodcastPlaybackSettings(settings) }
+    }
+
+    suspend fun podcastPlaybackSettingsFor(podcastId: Long): PodcastPlaybackSettings? =
+        repository.podcastPlaybackSettings(podcastId)
+
+    fun loadPodcastMeta(podcastId: Long) {
+        viewModelScope.launch {
+            _podcastTags.value = repository.podcastTags(podcastId)
+            _podcastFolder.value = repository.podcastFolder(podcastId)
+            _folders.value = repository.folders()
+        }
+    }
+
+    fun savePodcastMeta(podcastId: Long, tags: List<String>, folderName: String) {
+        viewModelScope.launch {
+            repository.setPodcastTags(podcastId, tags)
+            repository.savePodcastFolder(podcastId, folderName)
+            _podcastTags.value = repository.podcastTags(podcastId)
+            _podcastFolder.value = repository.podcastFolder(podcastId)
+            _folders.value = repository.folders()
+        }
+    }
+
+    fun setNewEpisodeNotify(enabled: Boolean) {
+        _newEpisodeNotify.value = enabled
+        appPrefs.edit().putBoolean("mion-new-episode-notify", enabled).apply()
+        NewEpisodeScheduler.apply(getApplication(), enabled)
     }
 
     fun refreshDownloads() {
@@ -236,6 +495,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val existing = _downloads.value[episode.id]
         if (existing != null) {
             EpisodeDownloader.deleteFile(existing.localPath)
+            DownloadNotifier.cancel(getApplication(), episode.id)
             viewModelScope.launch {
                 repository.deleteDownload(episode.id)
                 refreshDownloads()
@@ -243,23 +503,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        if (episode.id in _downloadingIds.value) return
-        _downloadingIds.value = _downloadingIds.value + episode.id
-        viewModelScope.launch {
-            runCatching {
-                val (path, size) = EpisodeDownloader.download(downloadsDir, episode.id, episode.audioUrl)
-                repository.saveDownload(episode.id, path, size)
-            }.onSuccess {
-                refreshDownloads()
-                _message.value = getApplication<Application>().getString(R.string.msg_downloaded, episode.title)
-            }.onFailure { err ->
-                _message.value = formatErrorMessage(getApplication(), err, R.string.error_network)
-            }
+        val app = getApplication<Application>()
+        if (episode.id in _downloadingIds.value) {
+            downloadJobs.remove(episode.id)?.cancel()
             _downloadingIds.value = _downloadingIds.value - episode.id
+            _pausedDownloadIds.value = _pausedDownloadIds.value + episode.id
+            DownloadNotifier.cancel(app, episode.id)
+            return
         }
+        if (episode.id in _pausedDownloadIds.value) {
+            _pausedDownloadIds.value = _pausedDownloadIds.value - episode.id
+        }
+        DownloadNotifier.ensureChannel(app)
+        DownloadNotifier.progress(app, episode.id, episode.title, 0)
+        _downloadingIds.value = _downloadingIds.value + episode.id
+        val job = viewModelScope.launch {
+            var lastPercent = -1
+            try {
+                val (path, size) = EpisodeDownloader.download(
+                    downloadsDir = downloadsDir,
+                    episodeId = episode.id,
+                    audioUrl = episode.audioUrl,
+                    onProgress = { downloaded, total ->
+                        if (total > 0L) {
+                            val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                            if (percent >= lastPercent + 5 || percent == 100) {
+                                lastPercent = percent
+                                DownloadNotifier.progress(app, episode.id, episode.title, percent)
+                            }
+                        }
+                    },
+                )
+                repository.saveDownload(episode.id, path, size)
+                DownloadNotifier.complete(app, episode.id, episode.title)
+                refreshDownloads()
+                _message.value = app.getString(R.string.msg_downloaded, episode.title)
+                DownloadRetention.apply(
+                    context = app,
+                    repository = repository,
+                    maxCount = _downloadLimitCount.value,
+                    maxMb = _downloadLimitMb.value,
+                )
+                refreshDownloads()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                DownloadNotifier.failed(app, episode.id, episode.title)
+                _message.value = formatErrorMessage(app, err, R.string.error_network)
+            } finally {
+                downloadJobs.remove(episode.id)
+                _downloadingIds.value = _downloadingIds.value - episode.id
+            }
+        }
+        downloadJobs[episode.id] = job
     }
 
     fun clearAllDownloads() {
+        downloadJobs.values.forEach { it.cancel() }
+        downloadJobs.clear()
+        _downloadingIds.value = emptySet()
+        _pausedDownloadIds.value = emptySet()
         val current = _downloads.value.values.toList()
         EpisodeDownloader.clearDir(downloadsDir)
         viewModelScope.launch {
@@ -352,83 +655,126 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveAndTestMionServer(baseUrl: String, apiKey: String) {
-        val trimmedUrl = baseUrl.trim()
-        val trimmedKey = apiKey.trim()
-        saveMionCredentials(trimmedUrl, trimmedKey)
-        _mionTesting.value = true
-        _mionConnectionStatus.value = null
-        viewModelScope.launch {
-            val result = mionClient.testConnection(MionServerConfig(trimmedUrl, trimmedKey))
-            result.onSuccess { info ->
-                _mionConnectionStatus.value = getApplication<Application>()
-                    .getString(R.string.settings_mion_connected, info.version)
-            }.onFailure { err ->
-                _mionConnectionStatus.value = formatErrorMessage(getApplication(), err)
-            }
-            _mionTesting.value = false
-        }
+        mionSync.saveAndTestServer(baseUrl, apiKey)
     }
 
     fun syncSubscriptionsFromMion(baseUrl: String, apiKey: String) {
-        val trimmedUrl = baseUrl.trim()
-        val trimmedKey = apiKey.trim()
-        saveMionCredentials(trimmedUrl, trimmedKey)
-        _mionSyncing.value = true
-        _mionConnectionStatus.value = null
-        viewModelScope.launch {
-            val result = mionClient.fetchSubscriptions(MionServerConfig(trimmedUrl, trimmedKey))
-            result.onSuccess { remoteList ->
-                val active = remoteList.filter {
-                    it.subscribed && !it.isLocal &&
-                        (it.rssUrl.startsWith("http://") || it.rssUrl.startsWith("https://"))
-                }
-                val localByUrl = podcasts.value.associateBy { it.feedUrl }
-                var added = 0
-                for (remote in active) {
-                    val existing = localByUrl[remote.rssUrl]
-                    if (existing == null) {
-                        repository.addPodcast(remote.rssUrl).onSuccess { created ->
-                            added++
-                            if (remote.isFavorited) {
-                                repository.setPodcastFavorited(created.id, true)
-                            }
-                        }
-                    } else if (remote.isFavorited && !existing.isFavorited) {
-                        repository.setPodcastFavorited(existing.id, true)
-                    }
-                }
-                refreshStats()
-                refreshRecentEpisodes()
-                _mionConnectionStatus.value = getApplication<Application>()
-                    .getString(R.string.settings_mion_synced, added, active.size)
-            }.onFailure { err ->
-                _mionConnectionStatus.value = formatErrorMessage(getApplication(), err)
-            }
-            _mionSyncing.value = false
-        }
-    }
-
-    private fun saveMionCredentials(url: String, key: String) {
-        _mionServerUrl.value = url
-        _mionApiKey.value = key
-        queuePrefs.edit()
-            .putString("mion-server-url", url)
-            .putString("mion-api-key", key)
-            .apply()
+        mionSync.syncSubscriptions(baseUrl, apiKey)
     }
 
     fun applyMionQrPayload(raw: String) {
-        val parsed = MionPairingCodec.parse(raw)
-        if (parsed == null) {
-            _mionConnectionStatus.value = getApplication<Application>().getString(R.string.msg_qr_invalid)
-            return
-        }
-        val apiKey = parsed.apiKey.ifBlank { _mionApiKey.value }
-        saveAndTestMionServer(parsed.baseUrl, apiKey)
+        mionSync.applyQrPayload(raw)
     }
 
     fun notifyQrScanFailed() {
-        _mionConnectionStatus.value = getApplication<Application>().getString(R.string.msg_qr_failed)
+        mionSync.notifyQrScanFailed()
+    }
+
+    fun downloadMionBackup(onResult: (Result<ByteArray>) -> Unit) {
+        mionSync.downloadBackup(onResult)
+    }
+
+    fun notifyMionBackup(success: Boolean) {
+        _message.value = getApplication<Application>().getString(
+            if (success) R.string.msg_mion_backup_saved else R.string.msg_mion_backup_failed,
+        )
+    }
+
+    suspend fun remoteStreamUrl(episodeId: Long): String? {
+        val baseUrl = mionServerUrl.value.trim().trimEnd('/')
+        val apiKey = mionApiKey.value.trim()
+        if (baseUrl.isEmpty() || apiKey.isEmpty()) return null
+        val remoteId = repository.episodeRemoteId(episodeId) ?: return null
+        return "$baseUrl/media/episodes/$remoteId"
+    }
+
+    fun loadTranscript(episodeId: Long) {
+        viewModelScope.launch {
+            _transcriptLoading.value = true
+            _transcriptError.value = null
+            _transcript.value = null
+            val app = getApplication<Application>()
+            if (mionServerUrl.value.isBlank() || mionApiKey.value.isBlank()) {
+                _transcriptError.value = app.getString(R.string.transcript_mion_required)
+                _transcriptLoading.value = false
+                return@launch
+            }
+            val remoteId = repository.episodeRemoteId(episodeId)
+            if (remoteId == null) {
+                _transcriptError.value = app.getString(R.string.transcript_empty)
+                _transcriptLoading.value = false
+                return@launch
+            }
+            mionSync.fetchTranscript(remoteId)
+                .onSuccess { transcript ->
+                    _transcript.value = transcript
+                    if (transcript == null) {
+                        _transcriptError.value = app.getString(R.string.transcript_empty)
+                    }
+                }
+                .onFailure { err ->
+                    _transcriptError.value = formatErrorMessage(app, err)
+                }
+            _transcriptLoading.value = false
+        }
+    }
+
+    fun runSemanticSearch(query: String) {
+        val term = query.trim()
+        if (term.isEmpty()) return
+        _semanticLoading.value = true
+        _semanticError.value = null
+        _semanticAnswer.value = null
+        viewModelScope.launch {
+            mionSync.semanticSearch(term)
+                .onSuccess { _semanticResults.value = it }
+                .onFailure { err ->
+                    _semanticError.value = formatErrorMessage(getApplication(), err)
+                    _semanticResults.value = emptyList()
+                }
+            _semanticLoading.value = false
+        }
+    }
+
+    fun askLibrary(question: String) {
+        val term = question.trim()
+        if (term.isEmpty()) return
+        _semanticLoading.value = true
+        _semanticError.value = null
+        _semanticResults.value = emptyList()
+        viewModelScope.launch {
+            mionSync.askLibrary(term)
+                .onSuccess { _semanticAnswer.value = it }
+                .onFailure { err ->
+                    _semanticError.value = formatErrorMessage(getApplication(), err)
+                    _semanticAnswer.value = null
+                }
+            _semanticLoading.value = false
+        }
+    }
+
+    suspend fun resolveLocalEpisodeId(remoteId: Long): Long? = repository.findEpisodeIdByRemoteId(remoteId)
+
+    fun refreshMionStats() {
+        if (mionServerUrl.value.isBlank() || mionApiKey.value.isBlank()) {
+            _mionStats.value = null
+            _mionStatsError.value = null
+            return
+        }
+        _mionStatsLoading.value = true
+        _mionStatsError.value = null
+        viewModelScope.launch {
+            mionSync.fetchStatsOverview()
+                .onSuccess { _mionStats.value = it }
+                .onFailure { err ->
+                    _mionStatsError.value = formatErrorMessage(getApplication(), err)
+                }
+            _mionStatsLoading.value = false
+        }
+    }
+
+    fun syncGpodder(baseUrl: String, username: String, secret: String, deviceId: String) {
+        gpodderSync.sync(baseUrl, username, secret, deviceId)
     }
 
     fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)
@@ -500,6 +846,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun sortQueueByTitle() {
+        val next = _queue.value.sortedBy { it.episode.title.lowercase() }
+        if (next.size < 2) return
+        _queue.value = next
+        viewModelScope.launch { repository.reorderQueue(next.map { it.episode.id }) }
+    }
+
+    fun sortQueueByDuration() {
+        val next = _queue.value.sortedByDescending { it.episode.durationSeconds }
+        if (next.size < 2) return
+        _queue.value = next
+        viewModelScope.launch { repository.reorderQueue(next.map { it.episode.id }) }
+    }
+
     fun shuffleQueue() {
         val current = _queue.value
         if (current.size < 2) return
@@ -544,6 +904,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _stats.value = repository.libraryStats()
             _listeningStats.value = repository.listeningStats(days = 84)
+            val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            _yearReview.value = repository.yearReview(year)
+        }
+    }
+
+    fun importLocalAudio(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            var imported = 0
+            for (uri in uris) {
+                val title = runCatching {
+                    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }
+                }.getOrNull()?.substringBeforeLast('.') ?: uri.lastPathSegment ?: "Audio"
+                val durationMs = runCatching {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(app, uri)
+                        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                }.getOrDefault(0L)
+                runCatching {
+                    repository.importLocalAudio(
+                        podcastTitle = app.getString(R.string.local_audio_podcast),
+                        title = title,
+                        uri = uri.toString(),
+                        durationSeconds = durationMs / 1000L,
+                        publishedAt = currentTimeMillis(),
+                    )
+                }.onSuccess { imported++ }
+            }
+            refreshStats()
+            refreshRecentEpisodes()
+            _message.value = app.getString(R.string.msg_local_audio_imported, imported)
         }
     }
 
@@ -598,6 +998,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _recentEpisodes.value = _recentEpisodes.value.map { item ->
                 if (item.episode.id == view.episode.id) item.copy(completed = next) else item
             }
+            if (next) maybeAutoDeletePlayedDownload(view.episode.id)
             refreshHistory()
             refreshStats()
         }
@@ -611,6 +1012,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _recentEpisodes.value = _recentEpisodes.value.map {
                 if (it.episode.id == item.episode.id) it.copy(completed = next) else it
             }
+            if (next) maybeAutoDeletePlayedDownload(item.episode.id)
             loadEpisodeViews(item.episode.podcastId)
             refreshHistory()
             refreshStats()
@@ -710,6 +1112,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (trimmed.isBlank()) return
         if (trimmed in _subscribingUrls.value) return
         if (podcasts.value.any { it.feedUrl == trimmed && it.id !in _optimisticUnsubscribedIds.value }) return
+
+        val isYoutube = trimmed.contains("youtube.com", ignoreCase = true) ||
+            trimmed.contains("youtu.be", ignoreCase = true)
+        if (isYoutube && mionServerUrl.value.isNotBlank() && mionApiKey.value.isNotBlank()) {
+            if (_adding.value) return
+            _adding.value = true
+            viewModelScope.launch {
+                mionSync.addPodcastViaMion(trimmed)
+                    .onSuccess { added ->
+                        if (added.rssUrl.isNotBlank() && added.rssUrl != trimmed) {
+                            addPodcast(added.rssUrl)
+                        }
+                    }
+                    .onFailure { err ->
+                        _message.value = formatErrorMessage(getApplication(), err, R.string.error_add_failed)
+                    }
+                _adding.value = false
+            }
+            return
+        }
 
         val cachedFeed = if (_previewSeed.value?.rssUrl?.trim() == trimmed) _previewFeed.value else null
         val optimisticTitle = cachedFeed?.title?.takeIf { it.isNotBlank() }
@@ -885,7 +1307,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun savedPositionMs(episodeId: Long): Long = repository.progress(episodeId)?.positionMs ?: 0L
 
     fun saveProgress(episodeId: Long, positionMs: Long, durationMs: Long) {
-        viewModelScope.launch { repository.saveProgress(episodeId, positionMs, durationMs) }
+        val thresholdMs = _playbackSettings.value.autoCompleteRemainingSeconds * 1000L
+        viewModelScope.launch { repository.saveProgress(episodeId, positionMs, durationMs, thresholdMs) }
     }
 
     fun clearMessage() {

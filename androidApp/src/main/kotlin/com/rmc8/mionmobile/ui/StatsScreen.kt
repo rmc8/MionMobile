@@ -1,5 +1,11 @@
 package com.rmc8.mionmobile.ui
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -36,11 +47,90 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.rmc8.mionmobile.R
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.ListeningStatsSummary
+import com.rmc8.mionmobile.shared.MionStatsOverview
+import com.rmc8.mionmobile.shared.YearReviewSummary
+import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
+
+private fun shareYearReview(
+    context: Context,
+    review: YearReviewSummary,
+    totalLabel: String,
+    activeDaysLabel: String,
+    longestStreakLabel: String,
+    streakValue: String,
+    topLabel: String,
+) {
+    val shareText = buildString {
+        append("MionMobile ${review.year}\n")
+        append("$totalLabel: ${formatStatsDuration(review.totalSeconds)}\n")
+        append("$activeDaysLabel: ${review.activeDays}\n")
+        append("$longestStreakLabel: $streakValue\n")
+        if (review.topPodcasts.isNotEmpty()) {
+            append("$topLabel: ")
+            append(review.topPodcasts.take(3).joinToString(", ") { it.podcastTitle })
+        }
+    }
+    runCatching {
+        val size = 1080
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.parseColor("#0A0A0A"))
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 64f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val yearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 120f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CCCCCC")
+            textSize = 44f
+        }
+        canvas.drawText("MionMobile", 80f, 150f, titlePaint)
+        canvas.drawText(review.year.toString(), 80f, 290f, yearPaint)
+        var y = 420f
+        canvas.drawText("$totalLabel: ${formatStatsDuration(review.totalSeconds)}", 80f, y, bodyPaint)
+        y += 80f
+        canvas.drawText("$activeDaysLabel: ${review.activeDays}", 80f, y, bodyPaint)
+        y += 80f
+        canvas.drawText("$longestStreakLabel: $streakValue", 80f, y, bodyPaint)
+        y += 80f
+        if (review.topPodcasts.isNotEmpty()) {
+            canvas.drawText("$topLabel:", 80f, y, bodyPaint)
+            y += 70f
+            review.topPodcasts.take(3).forEach { stat ->
+                canvas.drawText(stat.podcastTitle.take(28), 80f, y, bodyPaint)
+                y += 64f
+            }
+        }
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val file = File(dir, "mion-year-${review.year}.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, null))
+    }.onFailure {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(Intent.createChooser(send, null))
+    }
+}
 
 private val WEEKDAY_LABELS_JA = listOf("月", "火", "水", "木", "金", "土", "日")
 private val WEEKDAY_FULL_JA = listOf("月曜", "火曜", "水曜", "木曜", "金曜", "土曜", "日曜")
@@ -52,6 +142,10 @@ private const val DAY_MS = 86_400_000L
 fun StatsScreen(
     libraryStats: LibraryStats,
     listeningStats: ListeningStatsSummary,
+    mionStats: MionStatsOverview? = null,
+    mionStatsLoading: Boolean = false,
+    mionStatsError: String? = null,
+    yearReview: YearReviewSummary? = null,
     contentPadding: PaddingValues,
     onOpenPodcast: (Long) -> Unit,
 ) {
@@ -68,6 +162,15 @@ fun StatsScreen(
     val numFmt = NumberFormat.getIntegerInstance()
     var selectedHeatmapDayIdx by remember { mutableStateOf<Int?>(null) }
     val todayMs = remember { System.currentTimeMillis() }
+    val context = LocalContext.current
+    val shareDescription = stringResource(R.string.common_share)
+    val shareTotalLabel = stringResource(R.string.stats_total_time)
+    val shareCompletedLabel = stringResource(R.string.stats_completed)
+    val shareStreakLabel = stringResource(R.string.stats_streak)
+    val shareDaysLabel = stringResource(R.string.stats_days, listeningStats.streakDays)
+    val shareTopLabel = stringResource(R.string.stats_top_shows)
+    val activeDaysLabel = stringResource(R.string.stats_active_days)
+    val longestStreakLabel = stringResource(R.string.stats_longest_streak)
 
     Column(
         modifier = Modifier
@@ -81,12 +184,45 @@ fun StatsScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        // Library summary caption
-        Text(
-            text = "${numFmt.format(libraryStats.podcastCount)} ${stringResource(R.string.common_podcasts_label)}  ·  ${numFmt.format(libraryStats.episodeCount)} ${stringResource(R.string.common_episodes_label)}",
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // Library summary caption with share action
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${numFmt.format(libraryStats.podcastCount)} ${stringResource(R.string.common_podcasts_label)}  ·  ${numFmt.format(libraryStats.episodeCount)} ${stringResource(R.string.common_episodes_label)}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = {
+                    val lines = buildString {
+                        append("MionMobile\n")
+                        append("$shareTotalLabel: ${formatStatsDuration(listeningStats.totalSeconds)}\n")
+                        append("$shareCompletedLabel: ${numFmt.format(listeningStats.completedCount)}\n")
+                        append("$shareStreakLabel: $shareDaysLabel\n")
+                        if (listeningStats.topPodcasts.isNotEmpty()) {
+                            append("$shareTopLabel: ")
+                            append(listeningStats.topPodcasts.take(3).joinToString(", ") { it.podcastTitle })
+                        }
+                    }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, lines)
+                    }
+                    context.startActivity(Intent.createChooser(send, null))
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = shareDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
 
         // Symmetric 2x3 KPI grid with aligned baselines
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -257,6 +393,169 @@ fun StatsScreen(
                 barSpacing = 14.dp,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+
+        // Year in review
+        yearReview?.let { review ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = review.year.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    IconButton(
+                        onClick = {
+                            shareYearReview(
+                                context = context,
+                                review = review,
+                                totalLabel = shareTotalLabel,
+                                activeDaysLabel = activeDaysLabel,
+                                longestStreakLabel = longestStreakLabel,
+                                streakValue = context.getString(R.string.stats_days, review.longestStreakDays),
+                                topLabel = shareTopLabel,
+                            )
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = shareDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    SummaryMetric(
+                        label = shareTotalLabel,
+                        value = formatStatsDuration(review.totalSeconds),
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryMetric(
+                        label = activeDaysLabel,
+                        value = numFmt.format(review.activeDays),
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryMetric(
+                        label = longestStreakLabel,
+                        value = stringResource(R.string.stats_days, review.longestStreakDays),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (review.topPodcasts.isNotEmpty()) {
+                    Text(
+                        text = shareTopLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    review.topPodcasts.take(3).forEach { stat ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stat.podcastTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = formatStatsDuration(stat.totalSeconds),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Mion (Web) stats reconciliation
+        if (mionStatsLoading || mionStatsError != null || mionStats != null) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Mion (Web)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                when {
+                    mionStatsLoading -> Text(
+                        text = stringResource(R.string.common_processing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    mionStatsError != null -> Text(
+                        text = mionStatsError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    mionStats != null -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            SummaryMetric(
+                                label = stringResource(R.string.stats_total_time),
+                                value = formatStatsDuration(mionStats.totalSeconds),
+                                modifier = Modifier.weight(1f),
+                            )
+                            SummaryMetric(
+                                label = stringResource(R.string.stats_mion_sessions),
+                                value = numFmt.format(mionStats.sessionCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        val savedSeconds = mionStats.speedSavedSeconds + mionStats.skipSavedSeconds
+                        if (savedSeconds > 0L) {
+                            Text(
+                                text = "${stringResource(R.string.stats_mion_saved)}: ${formatStatsDuration(savedSeconds)}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (mionStats.topPodcasts.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.stats_top_shows),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            mionStats.topPodcasts.forEach { stat ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stat.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = formatStatsDuration(stat.seconds),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Top shows

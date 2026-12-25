@@ -1,5 +1,6 @@
 package com.rmc8.mionmobile.ui
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +62,7 @@ fun EpisodeDetailScreen(
     isDownloaded: Boolean,
     isDownloading: Boolean,
     isCurrentPlayingEpisode: Boolean,
+    isDownloadPaused: Boolean = false,
     currentPositionMs: Long,
     contentPadding: PaddingValues,
     onPlay: (Episode, Long?) -> Unit,
@@ -69,6 +73,7 @@ fun EpisodeDetailScreen(
     onOpenPodcast: (Long) -> Unit,
     onAddBookmark: (positionSeconds: Long, note: String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    onOpenTranscript: () -> Unit = {},
 ) {
     if (view == null) {
         Column(
@@ -97,6 +102,12 @@ fun EpisodeDetailScreen(
     }
     var posInput by remember(ep.id, defaultPosSec) { mutableStateOf(formatDurationSeconds(defaultPosSec)) }
     var noteInput by remember(ep.id) { mutableStateOf("") }
+    var clipDialogOpen by remember(ep.id) { mutableStateOf(false) }
+    var clipStartInput by remember(ep.id, defaultPosSec) { mutableStateOf(formatDurationSeconds(defaultPosSec)) }
+    var clipEndInput by remember(ep.id, defaultPosSec) {
+        mutableStateOf(formatDurationSeconds(defaultPosSec + 30L))
+    }
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -253,8 +264,37 @@ fun EpisodeDetailScreen(
                         )
                     }
                     OutlinedButton(
+                        onClick = onOpenTranscript,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.transcript_open),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            clipStartInput = formatDurationSeconds(defaultPosSec)
+                            clipEndInput = formatDurationSeconds(defaultPosSec + 30L)
+                            clipDialogOpen = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.clip_share),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    OutlinedButton(
                         onClick = { onToggleDownload(ep) },
-                        enabled = !isDownloading,
                         shape = RoundedCornerShape(10.dp),
                         colors = if (isDownloaded) {
                             ButtonDefaults.outlinedButtonColors(
@@ -278,6 +318,7 @@ fun EpisodeDetailScreen(
                             text = stringResource(
                                 when {
                                     isDownloading -> R.string.download_in_progress
+                                    isDownloadPaused -> R.string.download_paused
                                     isDownloaded -> R.string.download_remove
                                     else -> R.string.download_save
                                 },
@@ -419,6 +460,32 @@ fun EpisodeDetailScreen(
                             )
                         }
                         IconButton(
+                            onClick = {
+                                val shareText = buildString {
+                                    append(ep.title)
+                                    append("\n")
+                                    if (!bm.note.isNullOrBlank()) {
+                                        append(bm.note)
+                                        append("\n")
+                                    }
+                                    append("${view.podcastTitle} @ ${formatDurationSeconds(bm.positionSeconds)}")
+                                }
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(send, null))
+                            },
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
                             onClick = { onDeleteBookmark(bm.id) },
                             modifier = Modifier.size(44.dp),
                         ) {
@@ -438,6 +505,79 @@ fun EpisodeDetailScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (clipDialogOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { clipDialogOpen = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.clip_share_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = clipStartInput,
+                            onValueChange = { clipStartInput = it },
+                            label = { Text(stringResource(R.string.clip_start)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = clipEndInput,
+                            onValueChange = { clipEndInput = it },
+                            label = { Text(stringResource(R.string.clip_end)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val start = (parseTimestamp(clipStartInput) ?: defaultPosSec).coerceAtLeast(0L)
+                        val end = (parseTimestamp(clipEndInput) ?: (start + 30L)).coerceAtLeast(start)
+                        val shareText = buildString {
+                            append(ep.title)
+                            append("\n")
+                            append(view.podcastTitle)
+                            append(" ")
+                            append(formatDurationSeconds(start))
+                            append("–")
+                            append(formatDurationSeconds(end))
+                            append("\n")
+                            append(ep.audioUrl)
+                        }
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(Intent.createChooser(send, null))
+                        clipDialogOpen = false
+                    },
+                ) {
+                    Text(stringResource(R.string.common_share))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { clipDialogOpen = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 }
 

@@ -56,6 +56,8 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
     ensureColumnExists(db, "playback_progress", "completed", "INTEGER NOT NULL DEFAULT 0")
     ensureColumnExists(db, "podcasts", "is_favorited", "INTEGER NOT NULL DEFAULT 0")
     ensureColumnExists(db, "episodes", "is_favorited", "INTEGER NOT NULL DEFAULT 0")
+    ensureColumnExists(db, "podcasts", "remote_id", "INTEGER")
+    ensureColumnExists(db, "episodes", "remote_id", "INTEGER")
     db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS bookmarks (
@@ -87,6 +89,41 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
             local_path TEXT NOT NULL,
             size_bytes INTEGER NOT NULL DEFAULT 0,
             downloaded_at INTEGER NOT NULL
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS podcast_tags (
+            podcast_id INTEGER NOT NULL,
+            tag TEXT NOT NULL,
+            PRIMARY KEY (podcast_id, tag)
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS folders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS podcast_folders (
+            podcast_id INTEGER PRIMARY KEY,
+            folder_id INTEGER NOT NULL
+        )
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS podcast_settings (
+            podcast_id INTEGER PRIMARY KEY,
+            speed REAL,
+            skip_intro_seconds INTEGER,
+            skip_outro_seconds INTEGER
         )
         """.trimIndent(),
     )

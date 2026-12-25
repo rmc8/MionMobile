@@ -1,15 +1,35 @@
 package com.rmc8.mionmobile
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.rmc8.mionmobile.shared.createPlatformStore
+import com.rmc8.mionmobile.shared.currentTimeMillis
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.io.File
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var volumeBoostDb = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -18,12 +38,21 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .build()
 
+        val prefs = getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(15_000L)
             .setSeekForwardIncrementMs(30_000L)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(MionHttpDataSourceFactory(this)))
             .build()
+        player.setSkipSilenceEnabled(prefs.getBoolean("mion-skip-silence", false))
+        volumeBoostDb = prefs.getInt("mion-volume-boost-db", 0)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                applyVolumeBoost(audioSessionId)
+            }
+        })
 
         val intent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
@@ -33,9 +62,85 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        val bookmarkButton = CommandButton.Builder()
+            .setDisplayName(getString(R.string.player_quick_bookmark))
+            .setIconResId(R.drawable.ic_bookmark)
+            .setSessionCommand(SessionCommand(ACTION_ADD_BOOKMARK, Bundle.EMPTY))
+            .build()
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(pendingIntent)
+            .setMediaButtonPreferences(listOf(bookmarkButton))
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                        .add(SessionCommand(ACTION_SET_SKIP_SILENCE, Bundle.EMPTY))
+                        .add(SessionCommand(ACTION_SET_VOLUME_BOOST, Bundle.EMPTY))
+                        .add(SessionCommand(ACTION_ADD_BOOKMARK, Bundle.EMPTY))
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands)
+                        .build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    when (customCommand.customAction) {
+                        ACTION_SET_SKIP_SILENCE -> {
+                            player.setSkipSilenceEnabled(args.getBoolean(EXTRA_ENABLED, false))
+                        }
+
+                        ACTION_SET_VOLUME_BOOST -> {
+                            volumeBoostDb = args.getInt(EXTRA_DB, 0)
+                            applyVolumeBoost(player.audioSessionId)
+                        }
+
+                        ACTION_ADD_BOOKMARK -> {
+                            val episodeId = session.player.currentMediaItem?.mediaId?.toLongOrNull()
+                            if (episodeId != null) {
+                                val positionSeconds = session.player.currentPosition.coerceAtLeast(0L) / 1000L
+                                CoroutineScope(Dispatchers.IO).launch {
+                                    runCatching {
+                                        val store = createPlatformStore(File(filesDir, "mionmobile.db").absolutePath)
+                                        store.addBookmark(episodeId, positionSeconds, null, currentTimeMillis())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+            })
             .build()
+    }
+
+    private fun applyVolumeBoost(audioSessionId: Int) {
+        runCatching {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = null
+            if (volumeBoostDb > 0 && audioSessionId != 0) {
+                val enhancer = LoudnessEnhancer(audioSessionId)
+                enhancer.setTargetGain(volumeBoostDb * 100)
+                enhancer.enabled = true
+                loudnessEnhancer = enhancer
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TOGGLE_PLAY) {
+            mediaSession?.player?.let { player ->
+                player.playWhenReady = !player.playWhenReady
+            }
+            return START_NOT_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -48,6 +153,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
         mediaSession?.run {
             player.release()
             release()
@@ -55,4 +162,32 @@ class PlaybackService : MediaSessionService() {
         mediaSession = null
         super.onDestroy()
     }
+
+    companion object {
+        const val ACTION_TOGGLE_PLAY = "com.rmc8.mionmobile.TOGGLE_PLAY"
+        const val ACTION_SET_SKIP_SILENCE = "com.rmc8.mionmobile.SET_SKIP_SILENCE"
+        const val ACTION_SET_VOLUME_BOOST = "com.rmc8.mionmobile.SET_VOLUME_BOOST"
+        const val ACTION_ADD_BOOKMARK = "com.rmc8.mionmobile.ADD_BOOKMARK"
+        const val EXTRA_ENABLED = "enabled"
+        const val EXTRA_DB = "db"
+    }
+}
+
+private class MionHttpDataSourceFactory(private val context: Context) : HttpDataSource.Factory {
+    override fun createDataSource(): HttpDataSource {
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        val connection = ConnectionSettings.load(prefs).toNetworkOptions()
+        val headers = connection.customHeaders.toMutableMap()
+        val apiKey = prefs.getString("mion-api-key", "").orEmpty().trim()
+        if (apiKey.isNotEmpty()) {
+            headers["X-API-Key"] = apiKey
+        }
+        return DefaultHttpDataSource.Factory()
+            .setUserAgent(connection.userAgent)
+            .setDefaultRequestProperties(headers)
+            .setAllowCrossProtocolRedirects(true)
+            .createDataSource()
+    }
+
+    override fun setDefaultRequestProperties(defaultRequestProperties: Map<String, String>): HttpDataSource.Factory = this
 }

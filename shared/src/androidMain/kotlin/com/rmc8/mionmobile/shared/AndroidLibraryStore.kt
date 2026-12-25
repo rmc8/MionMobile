@@ -6,10 +6,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class AndroidLibraryStore(path: String) : LibraryStore {
-    private val db = SQLiteDatabase.openOrCreateDatabase(path, null)
+    private val dbPath = path
+    private var db = SQLiteDatabase.openOrCreateDatabase(path, null)
 
     init {
         ensureLibrarySchema(db)
+    }
+
+    private fun openDatabase(): SQLiteDatabase =
+        SQLiteDatabase.openOrCreateDatabase(dbPath, null).also { ensureLibrarySchema(it) }
+
+    override suspend fun restoreDatabase(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            db.close()
+            java.io.File("$dbPath-wal").delete()
+            java.io.File("$dbPath-shm").delete()
+            java.io.File(dbPath).writeBytes(bytes)
+            db = openDatabase()
+            true
+        }.getOrElse {
+            runCatching { db = openDatabase() }
+            false
+        }
     }
 
     override suspend fun listPodcasts(): List<Podcast> = withContext(Dispatchers.IO) {
@@ -158,6 +176,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                 arrayOf(podcastId.toString()),
             )
             db.execSQL("DELETE FROM listening_events WHERE podcast_id = ?", arrayOf(podcastId.toString()))
+            db.delete("podcast_settings", "podcast_id = ?", arrayOf(podcastId.toString()))
+            db.delete("podcast_tags", "podcast_id = ?", arrayOf(podcastId.toString()))
+            db.delete("podcast_folders", "podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("episodes", "podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("podcasts", "id = ?", arrayOf(podcastId.toString()))
             db.setTransactionSuccessful()
@@ -256,14 +277,17 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         }
     }
 
-    override suspend fun saveProgress(progress: PlaybackProgress) = withContext(Dispatchers.IO) {
+    override suspend fun saveProgress(
+        progress: PlaybackProgress,
+        autoCompleteThresholdMs: Long,
+    ) = withContext(Dispatchers.IO) {
         val existingCompleted = db.rawQuery(
             "SELECT completed FROM playback_progress WHERE episode_id = ?",
             arrayOf(progress.episodeId.toString()),
         ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) != 0 else false }
 
         val reachedEnd = progress.durationMs > 0L && (
-            progress.positionMs >= progress.durationMs - 15_000L ||
+            progress.positionMs >= progress.durationMs - autoCompleteThresholdMs ||
                 progress.positionMs >= (progress.durationMs * 98L) / 100L
             )
         val completed = existingCompleted || reachedEnd
@@ -277,6 +301,137 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         }
         db.insertWithOnConflict("playback_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         Unit
+    }
+
+    override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, p.feed_url, e.guid, e.audio_url, e.duration_seconds,
+                   pp.position_ms, pp.duration_ms, pp.updated_at, pp.completed
+            FROM playback_progress pp
+            INNER JOIN episodes e ON e.id = pp.episode_id
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            WHERE pp.updated_at >= ?
+            ORDER BY pp.updated_at ASC
+            """.trimIndent(),
+            arrayOf(sinceMs.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        EpisodeSyncState(
+                            episodeId = cursor.getLong(0),
+                            podcastFeedUrl = cursor.getString(1),
+                            episodeGuid = cursor.getString(2),
+                            episodeAudioUrl = cursor.getString(3),
+                            episodeDurationSeconds = cursor.getLong(4),
+                            positionMs = cursor.getLong(5),
+                            durationMs = cursor.getLong(6),
+                            updatedAt = cursor.getLong(7),
+                            completed = cursor.getInt(8) != 0,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? =
+        withContext(Dispatchers.IO) {
+            db.rawQuery(
+                """
+                SELECT e.id
+                FROM episodes e
+                INNER JOIN podcasts p ON p.id = e.podcast_id
+                WHERE p.feed_url = ? AND e.audio_url = ?
+                LIMIT 1
+                """.trimIndent(),
+                arrayOf(podcastFeedUrl.trim(), episodeAudioUrl.trim()),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+        }
+
+    override suspend fun applyRemoteProgress(
+        episodeId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        completed: Boolean,
+        observedAtMs: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val existing = db.rawQuery(
+            "SELECT updated_at, completed FROM playback_progress WHERE episode_id = ?",
+            arrayOf(episodeId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to (cursor.getInt(1) != 0) else null
+        }
+        if (existing != null && existing.first >= observedAtMs) return@withContext false
+
+        val reachedEnd = durationMs > 0L && positionMs >= durationMs - 15_000L
+        val nextCompleted = completed || reachedEnd
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("position_ms", positionMs)
+            put("duration_ms", durationMs)
+            put("updated_at", observedAtMs)
+            put("completed", if (nextCompleted) 1 else 0)
+        }
+        db.insertWithOnConflict("playback_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        true
+    }
+
+    override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply { put("remote_id", remoteId) }
+        db.update("podcasts", values, "feed_url = ?", arrayOf(feedUrl.trim()))
+        Unit
+    }
+
+    override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) =
+        withContext(Dispatchers.IO) {
+            val values = ContentValues().apply { put("remote_id", remoteId) }
+            db.update(
+                "episodes",
+                values,
+                "guid = ? AND podcast_id IN (SELECT id FROM podcasts WHERE feed_url = ?)",
+                arrayOf(episodeGuid, podcastFeedUrl.trim()),
+            )
+            Unit
+        }
+
+    override suspend fun getEpisodeRemoteId(episodeId: Long): Long? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT remote_id FROM episodes WHERE id = ? AND remote_id IS NOT NULL",
+            arrayOf(episodeId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    }
+
+    override suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT id FROM episodes WHERE remote_id = ? LIMIT 1",
+            arrayOf(remoteId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    }
+
+    override suspend fun listBookmarkSyncStates(): List<BookmarkSyncState> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.guid, b.position_seconds, b.note
+            FROM bookmarks b
+            INNER JOIN episodes e ON e.id = b.episode_id
+            ORDER BY b.created_at ASC, b.id ASC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        BookmarkSyncState(
+                            episodeGuid = cursor.getString(0),
+                            positionSeconds = cursor.getLong(1),
+                            note = cursor.getStringOrNull(2),
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     override suspend fun listQueue(): List<QueueItemView> = withContext(Dispatchers.IO) {
@@ -707,5 +862,240 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         val values = ContentValues().apply { put("is_favorited", if (favorited) 1 else 0) }
         db.update("episodes", values, "id = ?", arrayOf(episodeId.toString()))
         Unit
+    }
+
+    override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =
+        withContext(Dispatchers.IO) {
+            db.rawQuery(
+                "SELECT speed, skip_intro_seconds, skip_outro_seconds FROM podcast_settings WHERE podcast_id = ?",
+                arrayOf(podcastId.toString()),
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return@withContext null
+                PodcastPlaybackSettings(
+                    podcastId = podcastId,
+                    speed = if (cursor.isNull(0)) null else cursor.getFloat(0),
+                    skipIntroSeconds = if (cursor.isNull(1)) null else cursor.getInt(1),
+                    skipOutroSeconds = if (cursor.isNull(2)) null else cursor.getInt(2),
+                )
+            }
+        }
+
+    override suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings) = withContext(Dispatchers.IO) {
+        if (settings.speed == null && settings.skipIntroSeconds == null && settings.skipOutroSeconds == null) {
+            db.delete("podcast_settings", "podcast_id = ?", arrayOf(settings.podcastId.toString()))
+            return@withContext
+        }
+        val values = ContentValues().apply {
+            put("podcast_id", settings.podcastId)
+            if (settings.speed != null) put("speed", settings.speed) else putNull("speed")
+            if (settings.skipIntroSeconds != null) put("skip_intro_seconds", settings.skipIntroSeconds) else putNull("skip_intro_seconds")
+            if (settings.skipOutroSeconds != null) put("skip_outro_seconds", settings.skipOutroSeconds) else putNull("skip_outro_seconds")
+        }
+        db.insertWithOnConflict("podcast_settings", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        Unit
+    }
+
+    override suspend fun getYearReview(year: Int, startMs: Long, endMs: Long): YearReviewSummary =
+        withContext(Dispatchers.IO) {
+            val daySeconds = mutableMapOf<Long, Long>()
+            var total = 0L
+            db.rawQuery(
+                "SELECT occurred_at, listened_seconds FROM listening_events WHERE occurred_at >= ? AND occurred_at < ?",
+                arrayOf(startMs.toString(), endMs.toString()),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val at = cursor.getLong(0)
+                    val seconds = cursor.getLong(1)
+                    total += seconds
+                    val day = at.floorDiv(86_400_000L)
+                    daySeconds[day] = (daySeconds[day] ?: 0L) + seconds
+                }
+            }
+            val days = daySeconds.filterValues { it > 0L }.keys.sorted()
+            var longest = 0
+            var current = 0
+            var previous: Long? = null
+            for (day in days) {
+                current = if (previous != null && day == previous + 1) current + 1 else 1
+                if (current > longest) longest = current
+                previous = day
+            }
+            val topPodcasts = db.rawQuery(
+                """
+                SELECT p.id, p.title, p.image_url, SUM(le.listened_seconds) AS total
+                FROM listening_events le
+                INNER JOIN podcasts p ON p.id = le.podcast_id
+                WHERE le.occurred_at >= ? AND le.occurred_at < ?
+                GROUP BY p.id, p.title, p.image_url
+                ORDER BY total DESC
+                LIMIT 5
+                """.trimIndent(),
+                arrayOf(startMs.toString(), endMs.toString()),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(
+                            PodcastListeningStat(
+                                podcastId = cursor.getLong(0),
+                                podcastTitle = cursor.getString(1),
+                                podcastImageUrl = cursor.getStringOrNull(2),
+                                totalSeconds = cursor.getLong(3),
+                            ),
+                        )
+                    }
+                }
+            }
+            val completedCount = db.rawQuery(
+                "SELECT COUNT(*) FROM playback_progress WHERE completed = 1 AND updated_at >= ? AND updated_at < ?",
+                arrayOf(startMs.toString(), endMs.toString()),
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+            YearReviewSummary(
+                year = year,
+                totalSeconds = total,
+                activeDays = days.size,
+                longestStreakDays = longest,
+                completedCount = completedCount,
+                topPodcasts = topPodcasts,
+            )
+        }
+
+    override suspend fun ensureLocalPodcast(feedUrl: String, title: String): Podcast = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT id, title, author, feed_url, image_url, description, is_favorited FROM podcasts WHERE feed_url = ?",
+            arrayOf(feedUrl),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return@withContext Podcast(
+                    id = cursor.getLong(0),
+                    title = cursor.getString(1),
+                    author = cursor.getStringOrNull(2),
+                    feedUrl = cursor.getString(3),
+                    imageUrl = cursor.getStringOrNull(4),
+                    description = cursor.getStringOrNull(5),
+                    isFavorited = cursor.getInt(6) != 0,
+                )
+            }
+        }
+        val values = ContentValues().apply {
+            put("title", title)
+            put("feed_url", feedUrl)
+        }
+        val id = db.insertOrThrow("podcasts", null, values)
+        Podcast(id = id, title = title, author = null, feedUrl = feedUrl, imageUrl = null, description = null)
+    }
+
+    override suspend fun upsertLocalEpisode(
+        podcastId: Long,
+        guid: String,
+        title: String,
+        audioUrl: String,
+        durationSeconds: Long,
+        publishedAt: Long,
+    ): Episode = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("podcast_id", podcastId)
+            put("guid", guid)
+            put("title", title)
+            put("audio_url", audioUrl)
+            put("duration_seconds", durationSeconds)
+            put("published_at", publishedAt)
+        }
+        db.insertWithOnConflict("episodes", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        val id = db.rawQuery(
+            "SELECT id FROM episodes WHERE podcast_id = ? AND guid = ?",
+            arrayOf(podcastId.toString(), guid),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+        Episode(
+            id = id,
+            podcastId = podcastId,
+            guid = guid,
+            title = title,
+            audioUrl = audioUrl,
+            durationSeconds = durationSeconds,
+            publishedAt = publishedAt,
+            description = null,
+        )
+    }
+
+    override suspend fun listPodcastTags(podcastId: Long): List<String> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT tag FROM podcast_tags WHERE podcast_id = ? ORDER BY tag COLLATE NOCASE",
+            arrayOf(podcastId.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getString(0))
+            }
+        }
+    }
+
+    override suspend fun setPodcastTags(podcastId: Long, tags: List<String>) = withContext(Dispatchers.IO) {
+        val cleaned = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        db.beginTransaction()
+        try {
+            db.delete("podcast_tags", "podcast_id = ?", arrayOf(podcastId.toString()))
+            for (tag in cleaned) {
+                val values = ContentValues().apply {
+                    put("podcast_id", podcastId)
+                    put("tag", tag)
+                }
+                db.insertWithOnConflict("podcast_tags", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun findOrCreateFolder(name: String): PodcastFolder = withContext(Dispatchers.IO) {
+        val trimmed = name.trim()
+        db.rawQuery("SELECT id, name FROM folders WHERE name = ?", arrayOf(trimmed)).use { cursor ->
+            if (cursor.moveToFirst()) return@withContext PodcastFolder(cursor.getLong(0), cursor.getString(1))
+        }
+        val values = ContentValues().apply { put("name", trimmed) }
+        val id = db.insertWithOnConflict("folders", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        if (id > 0) {
+            PodcastFolder(id, trimmed)
+        } else {
+            db.rawQuery("SELECT id, name FROM folders WHERE name = ?", arrayOf(trimmed)).use { cursor ->
+                if (cursor.moveToFirst()) PodcastFolder(cursor.getLong(0), cursor.getString(1))
+                else PodcastFolder(0, trimmed)
+            }
+        }
+    }
+
+    override suspend fun listFolders(): List<PodcastFolder> = withContext(Dispatchers.IO) {
+        db.rawQuery("SELECT id, name FROM folders ORDER BY name COLLATE NOCASE", null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(PodcastFolder(cursor.getLong(0), cursor.getString(1)))
+            }
+        }
+    }
+
+    override suspend fun getPodcastFolder(podcastId: Long): PodcastFolder? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT f.id, f.name
+            FROM podcast_folders pf
+            INNER JOIN folders f ON f.id = pf.folder_id
+            WHERE pf.podcast_id = ?
+            """.trimIndent(),
+            arrayOf(podcastId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) PodcastFolder(cursor.getLong(0), cursor.getString(1)) else null
+        }
+    }
+
+    override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) {
+        withContext(Dispatchers.IO) {
+            if (folderId == null) {
+                db.delete("podcast_folders", "podcast_id = ?", arrayOf(podcastId.toString()))
+            } else {
+                val values = ContentValues().apply {
+                    put("podcast_id", podcastId)
+                    put("folder_id", folderId)
+                }
+                db.insertWithOnConflict("podcast_folders", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
     }
 }

@@ -86,8 +86,70 @@ class LibraryRepositoryTest {
 
         override suspend fun getProgress(episodeId: Long) = progress[episodeId]
 
-        override suspend fun saveProgress(progress: PlaybackProgress) {
+        override suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long) {
             this.progress[progress.episodeId] = progress
+            val reachedEnd = progress.durationMs > 0L &&
+                progress.positionMs >= progress.durationMs - autoCompleteThresholdMs
+            if (reachedEnd) completedIds.add(progress.episodeId)
+        }
+
+        override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> =
+            progress.values.filter { it.updatedAt >= sinceMs }.mapNotNull { p ->
+                val ep = episodes.firstOrNull { it.id == p.episodeId } ?: return@mapNotNull null
+                val podcast = podcasts.firstOrNull { it.id == ep.podcastId } ?: return@mapNotNull null
+                EpisodeSyncState(
+                    episodeId = ep.id,
+                    podcastFeedUrl = podcast.feedUrl,
+                    episodeGuid = ep.guid,
+                    episodeAudioUrl = ep.audioUrl,
+                    episodeDurationSeconds = ep.durationSeconds,
+                    positionMs = p.positionMs,
+                    durationMs = p.durationMs,
+                    updatedAt = p.updatedAt,
+                    completed = ep.id in completedIds,
+                )
+            }
+
+        override suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? {
+            val podcast = podcasts.firstOrNull { it.feedUrl == podcastFeedUrl } ?: return null
+            return episodes.firstOrNull { it.podcastId == podcast.id && it.audioUrl == episodeAudioUrl }?.id
+        }
+
+        override suspend fun applyRemoteProgress(
+            episodeId: Long,
+            positionMs: Long,
+            durationMs: Long,
+            completed: Boolean,
+            observedAtMs: Long,
+        ): Boolean {
+            val existing = progress[episodeId]
+            if (existing != null && existing.updatedAt >= observedAtMs) return false
+            progress[episodeId] = PlaybackProgress(episodeId, positionMs, durationMs, observedAtMs)
+            if (completed) completedIds.add(episodeId) else completedIds.remove(episodeId)
+            return true
+        }
+
+        val podcastRemoteIds = mutableMapOf<String, Long>()
+        val episodeRemoteIds = mutableMapOf<Long, Long>()
+
+        override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) {
+            podcastRemoteIds[feedUrl] = remoteId
+        }
+
+        override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) {
+            val podcast = podcasts.firstOrNull { it.feedUrl == podcastFeedUrl } ?: return
+            val ep = episodes.firstOrNull { it.podcastId == podcast.id && it.guid == episodeGuid } ?: return
+            episodeRemoteIds[ep.id] = remoteId
+        }
+
+        override suspend fun getEpisodeRemoteId(episodeId: Long): Long? = episodeRemoteIds[episodeId]
+
+        override suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long? =
+            episodeRemoteIds.entries.firstOrNull { it.value == remoteId }?.key
+
+        override suspend fun listBookmarkSyncStates(): List<BookmarkSyncState> = bookmarks.mapNotNull { bm ->
+            val ep = episodes.firstOrNull { it.id == bm.episodeId } ?: return@mapNotNull null
+            BookmarkSyncState(ep.guid, bm.positionSeconds, bm.note)
         }
 
         override suspend fun listQueue(): List<QueueItemView> {
@@ -237,6 +299,75 @@ class LibraryRepositoryTest {
 
         override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
             if (favorited) favEpisodeIds.add(episodeId) else favEpisodeIds.remove(episodeId)
+        }
+
+        val podcastSettings = mutableMapOf<Long, PodcastPlaybackSettings>()
+
+        override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =
+            podcastSettings[podcastId]
+
+        override suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings) {
+            if (settings.speed == null && settings.skipIntroSeconds == null && settings.skipOutroSeconds == null) {
+                podcastSettings.remove(settings.podcastId)
+            } else {
+                podcastSettings[settings.podcastId] = settings
+            }
+        }
+
+        override suspend fun restoreDatabase(bytes: ByteArray): Boolean = true
+
+        override suspend fun getYearReview(year: Int, startMs: Long, endMs: Long): YearReviewSummary {
+            val total = events.sumOf { it.third }
+            val byPod = events.groupBy { it.second }.mapNotNull { (pid, list) ->
+                val p = podcasts.firstOrNull { it.id == pid } ?: return@mapNotNull null
+                PodcastListeningStat(pid, p.title, p.imageUrl, list.sumOf { it.third })
+            }.sortedByDescending { it.totalSeconds }
+            return YearReviewSummary(
+                year = year,
+                totalSeconds = total,
+                activeDays = if (total > 0) 1 else 0,
+                longestStreakDays = if (total > 0) 1 else 0,
+                completedCount = completedIds.size,
+                topPodcasts = byPod,
+            )
+        }
+
+        override suspend fun ensureLocalPodcast(feedUrl: String, title: String): Podcast {
+            podcasts.firstOrNull { it.feedUrl == feedUrl }?.let { return it }
+            val podcast = Podcast(nextPodcastId++, title, null, feedUrl, null, null)
+            podcasts += podcast
+            return podcast
+        }
+
+        override suspend fun listPodcastTags(podcastId: Long): List<String> = emptyList()
+        override suspend fun setPodcastTags(podcastId: Long, tags: List<String>) {}
+        override suspend fun findOrCreateFolder(name: String): PodcastFolder = PodcastFolder(1, name)
+        override suspend fun listFolders(): List<PodcastFolder> = emptyList()
+        override suspend fun getPodcastFolder(podcastId: Long): PodcastFolder? = null
+        override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) {}
+
+        override suspend fun upsertLocalEpisode(
+            podcastId: Long,
+            guid: String,
+            title: String,
+            audioUrl: String,
+            durationSeconds: Long,
+            publishedAt: Long,
+        ): Episode {
+            val existing = episodes.firstOrNull { it.podcastId == podcastId && it.guid == guid }
+            val episode = Episode(
+                id = existing?.id ?: nextEpisodeId++,
+                podcastId = podcastId,
+                guid = guid,
+                title = title,
+                audioUrl = audioUrl,
+                durationSeconds = durationSeconds,
+                publishedAt = publishedAt,
+                description = null,
+            )
+            episodes.removeAll { it.id == episode.id }
+            episodes += episode
+            return episode
         }
     }
 
@@ -474,5 +605,270 @@ class LibraryRepositoryTest {
         assertTrue(repo.episodeView(ep.id)?.isFavorited == true)
         repo.setEpisodeFavorited(ep.id, false)
         assertTrue(repo.episodeView(ep.id)?.isFavorited == false)
+    }
+
+    private class FakeGpodderClient : GpodderClient {
+        var remoteDelta = GpodderSubscriptionDelta()
+        var remoteActions = emptyList<GpodderEpisodeAction>()
+        var uploadedAdds = emptyList<String>()
+        var uploadedRemoves = emptyList<String>()
+        var uploadedActions = emptyList<GpodderEpisodeAction>()
+
+        override suspend fun fetchSubscriptionChanges(
+            config: GpodderServerConfig,
+            sinceSeconds: Long,
+        ): Result<GpodderSubscriptionDelta> = Result.success(remoteDelta)
+
+        override suspend fun uploadSubscriptionChanges(
+            config: GpodderServerConfig,
+            add: List<String>,
+            remove: List<String>,
+        ): Result<Long?> {
+            uploadedAdds = add
+            uploadedRemoves = remove
+            return Result.success(1L)
+        }
+
+        override suspend fun fetchEpisodeActions(
+            config: GpodderServerConfig,
+            sinceSeconds: Long,
+        ): Result<List<GpodderEpisodeAction>> = Result.success(remoteActions)
+
+        override suspend fun uploadEpisodeActions(
+            config: GpodderServerConfig,
+            actions: List<GpodderEpisodeAction>,
+        ): Result<Long?> {
+            uploadedActions = actions
+            return Result.success(1L)
+        }
+    }
+
+    @Test
+    fun gpodderTimestampsRoundTrip() {
+        assertEquals("1970-01-01T00:00:00Z", GpodderTimestamps.formatRfc3339(0L))
+        assertEquals("2026-12-25T12:34:56Z", GpodderTimestamps.formatRfc3339(GpodderTimestamps.parseRfc3339("2026-12-25T12:34:56")!!))
+        assertEquals(
+            GpodderTimestamps.parseRfc3339("2026-12-25T12:34:56Z"),
+            GpodderTimestamps.parseRfc3339("2026-12-25T21:34:56+09:00"),
+        )
+        assertEquals(null, GpodderTimestamps.parseRfc3339("not-a-date"))
+    }
+
+    @Test
+    fun gpodderSyncUploadsLocalProgressAndAppliesNewerRemote() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 5_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        repo.saveProgress(episode.id, 12_000L, 60_000L)
+
+        val client = FakeGpodderClient().apply {
+            remoteActions = listOf(
+                GpodderEpisodeAction(
+                    podcastUrl = "https://example.com/feed.xml",
+                    episodeUrl = "https://example.com/1.mp3",
+                    action = "play",
+                    positionSeconds = 30L,
+                    totalSeconds = 60L,
+                    timestampSeconds = 6L,
+                ),
+            )
+        }
+        val service = GpodderSyncService(repo, client)
+        val config = GpodderServerConfig("https://mion.example.com", "user", "key", "device")
+        val report = service.sync(config, lastSyncAtMs = 1_000L, knownSubscriptions = setOf("https://example.com/feed.xml")).getOrThrow()
+
+        assertEquals(1, report.uploadedActions)
+        assertEquals(0, report.uploadedSubscriptions)
+        assertEquals(1, report.appliedActions)
+        assertEquals(30_000L, repo.progress(episode.id)?.positionMs)
+    }
+
+    @Test
+    fun gpodderBaseUrlAcceptsApi2Suffix() {
+        assertEquals(
+            "https://mion.example.com",
+            GpodderServerConfig("https://mion.example.com/api/2/", "user", "key", "device").normalizedBaseUrl,
+        )
+        assertEquals(
+            "https://mion.example.com/sub",
+            GpodderServerConfig("https://mion.example.com/sub/", "user", "key", "device").normalizedBaseUrl,
+        )
+    }
+
+    @Test
+    fun gpodderSyncPushesLocalUnsubscribe() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        })
+        val client = FakeGpodderClient()
+        val service = GpodderSyncService(repo, client)
+        val config = GpodderServerConfig("https://mion.example.com", "user", "key", "device")
+
+        val report = service.sync(
+            config,
+            lastSyncAtMs = 1_000L,
+            knownSubscriptions = setOf("https://example.com/removed.xml"),
+        ).getOrThrow()
+
+        assertEquals(listOf("https://example.com/removed.xml"), client.uploadedRemoves)
+        assertEquals(1, report.uploadedSubscriptions)
+    }
+
+    private class FakeMionClient : MionClient {
+        var remotePodcasts = emptyList<MionRemotePodcast>()
+        var remoteEpisodes = emptyList<MionRemoteEpisode>()
+        var uploadedProgress = emptyList<MionProgressUpdate>()
+        var importedBookmarks = emptyList<MionBookmarkImport>()
+
+        override suspend fun testConnection(config: MionServerConfig) = Result.success(MionServerInfo("0.1.0"))
+
+        override suspend fun fetchSubscriptions(config: MionServerConfig): Result<List<MionRemotePodcast>> =
+            Result.success(remotePodcasts)
+
+        override suspend fun fetchEpisodes(
+            config: MionServerConfig,
+            podcastRemoteId: Long,
+            limit: Int,
+            offset: Int,
+        ): Result<List<MionRemoteEpisode>> =
+            Result.success(if (offset == 0) remoteEpisodes.take(limit) else emptyList())
+
+        override suspend fun uploadProgress(
+            config: MionServerConfig,
+            updates: List<MionProgressUpdate>,
+        ): Result<Unit> {
+            uploadedProgress = updates
+            return Result.success(Unit)
+        }
+
+        override suspend fun importBookmarks(
+            config: MionServerConfig,
+            bookmarks: List<MionBookmarkImport>,
+        ): Result<Unit> {
+            importedBookmarks = bookmarks
+            return Result.success(Unit)
+        }
+
+        override suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray> =
+            Result.success(byteArrayOf(1, 2, 3))
+
+        override suspend fun fetchQueueEpisodeIds(config: MionServerConfig): Result<List<Long>> =
+            Result.success(emptyList())
+
+        override suspend fun addQueueItem(config: MionServerConfig, episodeId: Long, playNext: Boolean): Result<Unit> =
+            Result.success(Unit)
+
+        override suspend fun removeQueueItem(config: MionServerConfig, episodeId: Long): Result<Unit> =
+            Result.success(Unit)
+
+        override suspend fun reorderQueue(config: MionServerConfig, episodeIds: List<Long>): Result<Unit> =
+            Result.success(Unit)
+
+        override suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>> =
+            Result.success(emptyList())
+
+        override suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long> =
+            Result.success(1L)
+
+        override suspend fun fetchPlaylistEpisodeIds(config: MionServerConfig, playlistId: Long): Result<List<Long>> =
+            Result.success(emptyList())
+
+        override suspend fun addPlaylistItem(
+            config: MionServerConfig,
+            playlistId: Long,
+            episodeId: Long,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun removePlaylistItem(
+            config: MionServerConfig,
+            playlistId: Long,
+            episodeId: Long,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun reorderPlaylist(
+            config: MionServerConfig,
+            playlistId: Long,
+            episodeIds: List<Long>,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun fetchTranscript(
+            config: MionServerConfig,
+            remoteEpisodeId: Long,
+        ): Result<MionTranscript?> = Result.success(null)
+
+        override suspend fun semanticSearch(
+            config: MionServerConfig,
+            query: String,
+            limit: Int,
+        ): Result<List<MionSearchResult>> = Result.success(emptyList())
+
+        override suspend fun askLibrary(
+            config: MionServerConfig,
+            question: String,
+            limit: Int,
+        ): Result<MionAskAnswer> = Result.success(MionAskAnswer("", emptyList()))
+
+        override suspend fun addPodcast(config: MionServerConfig, rssUrl: String): Result<MionAddedPodcast> =
+            Result.success(MionAddedPodcast(1L, rssUrl, "Show", null))
+
+        override suspend fun fetchStatsOverview(config: MionServerConfig): Result<MionStatsOverview> =
+            Result.success(
+                MionStatsOverview(
+                    totalSeconds = 0L,
+                    sessionCount = 0L,
+                    avgSessionSeconds = 0L,
+                    speedSavedSeconds = 0L,
+                    skipSavedSeconds = 0L,
+                    topPodcasts = emptyList(),
+                ),
+            )
+    }
+
+    @Test
+    fun mionLibrarySyncMapsRemoteIdsAndUploadsProgressAndBookmarks() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 5_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        repo.saveProgress(episode.id, 12_000L, 60_000L)
+        repo.addBookmark(episode.id, 30L, "note")
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(
+                    id = 10L,
+                    rssUrl = "https://example.com/feed.xml",
+                    title = "Test Show",
+                    author = null,
+                    imageUrl = null,
+                    isFavorited = false,
+                    subscribed = true,
+                    isLocal = false,
+                ),
+            )
+            remoteEpisodes = listOf(
+                MionRemoteEpisode(id = 101L, guid = "ep-1", audioUrl = "https://example.com/1.mp3"),
+            )
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val report = service.sync(
+            MionServerConfig("https://mion.example.com", "key"),
+            lastSyncAtMs = 1_000L,
+        ).getOrThrow()
+
+        assertEquals(1, report.mappedPodcasts)
+        assertEquals(1, report.mappedEpisodes)
+        assertEquals(1, report.uploadedProgress)
+        assertEquals(1, report.importedBookmarks)
+        assertEquals(101L, client.uploadedProgress.single().episodeId)
+        assertEquals(12L, client.uploadedProgress.single().positionSeconds)
+        assertEquals("ep-1", client.importedBookmarks.single().episodeGuid)
+        assertEquals(101L, repo.episodeRemoteId(episode.id))
     }
 }

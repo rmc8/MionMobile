@@ -1,0 +1,32 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new"
+        android:enabled="true"
+        android:icon="@drawable/ic_mion_mark"
+        android:shortcutShortLabel="@string/nav_new"
+        android:shortcutLongLabel="@string/nav_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mionmobile://new" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="queue"
+        android:enabled="true"
+        android:icon="@drawable/ic_queue"
+        android:shortcutShortLabel="@string/nav_queue"
+        android:shortcutLongLabel="@string/nav_queue">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mionmobile://queue" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_library"
+        android:shortcutShortLabel="@string/nav_semantic_search"
+        android:shortcutLongLabel="@string/nav_semantic_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mionmobile://search" />
+    </shortcut>
+</shortcuts>

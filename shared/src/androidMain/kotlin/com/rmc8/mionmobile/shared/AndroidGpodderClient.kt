@@ -1,0 +1,184 @@
+package com.rmc8.mionmobile.shared
+
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.URLEncoder
+import javax.net.ssl.SSLException
+
+class AndroidGpodderClient : GpodderClient {
+    override suspend fun fetchSubscriptionChanges(
+        config: GpodderServerConfig,
+        sinceSeconds: Long,
+    ): Result<GpodderSubscriptionDelta> = runRequest(config, "GET", subscriptionsPath(config, sinceSeconds), null) { body ->
+        val obj = JSONObject(body)
+        GpodderSubscriptionDelta(
+            add = obj.optJSONArray("add").toStringList(),
+            remove = obj.optJSONArray("remove").toStringList(),
+            timestampSeconds = obj.optLong("timestamp", 0L).takeIf { it > 0L },
+        )
+    }
+
+    override suspend fun uploadSubscriptionChanges(
+        config: GpodderServerConfig,
+        add: List<String>,
+        remove: List<String>,
+    ): Result<Long?> = runRequest(config, "POST", subscriptionsPath(config, null), subscriptionBody(add, remove)) { body ->
+        runCatching { JSONObject(body).optLong("timestamp", 0L).takeIf { it > 0L } }.getOrNull()
+    }
+
+    override suspend fun fetchEpisodeActions(
+        config: GpodderServerConfig,
+        sinceSeconds: Long,
+    ): Result<List<GpodderEpisodeAction>> = runRequest(config, "GET", episodesPath(config, sinceSeconds), null) { body ->
+        val obj = JSONObject(body)
+        val array = obj.optJSONArray("actions") ?: JSONArray()
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val podcast = item.optString("podcast").trim()
+                val episode = item.optString("episode").trim()
+                if (podcast.isEmpty() || episode.isEmpty()) continue
+                add(
+                    GpodderEpisodeAction(
+                        podcastUrl = podcast,
+                        episodeUrl = episode,
+                        action = item.optString("action", "play"),
+                        positionSeconds = item.optLongOrNull("position")?.coerceAtLeast(0L),
+                        totalSeconds = item.optLongOrNull("total")?.coerceAtLeast(0L),
+                        timestampSeconds = GpodderTimestamps.parseRfc3339(item.optString("timestamp"))?.div(1000L),
+                    ),
+                )
+            }
+        }
+    }
+
+    override suspend fun uploadEpisodeActions(
+        config: GpodderServerConfig,
+        actions: List<GpodderEpisodeAction>,
+    ): Result<Long?> = runRequest(config, "POST", episodesPath(config, null), episodeActionsBody(actions)) { body ->
+        runCatching { JSONObject(body).optLong("timestamp", 0L).takeIf { it > 0L } }.getOrNull()
+    }
+
+    private fun subscriptionsPath(config: GpodderServerConfig, sinceSeconds: Long?): String {
+        val user = encodePathSegment(config.normalizedUsername)
+        val device = encodePathSegment(config.normalizedDeviceId)
+        val query = sinceSeconds?.let { "?since=$it" }.orEmpty()
+        return "/api/2/subscriptions/$user/$device$query"
+    }
+
+    private fun episodesPath(config: GpodderServerConfig, sinceSeconds: Long?): String {
+        val user = encodePathSegment(config.normalizedUsername)
+        val query = sinceSeconds?.let { "?since=$it" }.orEmpty()
+        return "/api/2/episodes/$user$query"
+    }
+
+    private fun encodePathSegment(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private fun subscriptionBody(add: List<String>, remove: List<String>): String =
+        JSONObject()
+            .put("add", JSONArray(add))
+            .put("remove", JSONArray(remove))
+            .toString()
+
+    private fun episodeActionsBody(actions: List<GpodderEpisodeAction>): String {
+        val array = JSONArray()
+        for (action in actions) {
+            val item = JSONObject()
+                .put("podcast", action.podcastUrl)
+                .put("episode", action.episodeUrl)
+                .put("action", action.action)
+            action.positionSeconds?.let { item.put("position", it) }
+            action.totalSeconds?.let { item.put("total", it) }
+            action.timestampSeconds?.let { seconds ->
+                item.put("timestamp", GpodderTimestamps.formatRfc3339(seconds * 1000L))
+            }
+            array.put(item)
+        }
+        return array.toString()
+    }
+
+    private suspend fun <T> runRequest(
+        config: GpodderServerConfig,
+        method: String,
+        path: String,
+        requestBody: String?,
+        parse: (String) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!config.isValid) {
+                throw MionException(MionErrorCode.INVALID_FEED_URL)
+            }
+            val endpoint = "${config.normalizedBaseUrl}$path"
+            val connection = openHttpConnection(endpoint, config.network, method).apply {
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                setRequestProperty("Accept", "application/json")
+                val credentials = Base64.encodeToString(
+                    "${config.normalizedUsername}:${config.secret}".toByteArray(Charsets.UTF_8),
+                    Base64.NO_WRAP,
+                )
+                setRequestProperty("Authorization", "Basic $credentials")
+                setRequestProperty("X-API-Key", config.secret)
+                if (requestBody != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+            }
+            try {
+                if (requestBody != null) {
+                    connection.outputStream.use { out ->
+                        out.write(requestBody.toByteArray(Charsets.UTF_8))
+                    }
+                }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    throw MionException(MionErrorCode.HTTP_ERROR, httpStatus = status)
+                }
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                runCatching { parse(body) }.getOrElse {
+                    throw MionException(MionErrorCode.PARSE_ERROR, cause = it)
+                }
+            } catch (e: MionException) {
+                throw e
+            } catch (e: SocketTimeoutException) {
+                throw MionException(MionErrorCode.TIMEOUT, cause = e)
+            } catch (e: SSLException) {
+                throw MionException(MionErrorCode.TLS_ERROR, cause = e)
+            } catch (e: IOException) {
+                val msg = e.message.orEmpty()
+                if (msg.contains("CLEARTEXT", ignoreCase = true)) {
+                    throw MionException(MionErrorCode.CLEARTEXT_HTTP_BLOCKED, cause = e)
+                }
+                throw MionException(MionErrorCode.NETWORK_ERROR, cause = e)
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    private fun JSONArray?.toStringList(): List<String> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) {
+                val value = optString(i).trim()
+                if (value.isNotEmpty()) add(value)
+            }
+        }
+    }
+
+    private fun JSONObject.optLongOrNull(key: String): Long? =
+        if (has(key) && !isNull(key)) optLong(key) else null
+
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 10_000
+        private const val READ_TIMEOUT_MS = 20_000
+    }
+}

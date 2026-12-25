@@ -60,6 +60,8 @@ fun QueueScreen(
     onRemove: (Long) -> Unit,
     onClear: () -> Unit,
     onOpenNewEpisodes: () -> Unit,
+    onSortTitle: () -> Unit = {},
+    onSortDuration: () -> Unit = {},
 ) {
     val totalRemainingSeconds = items.sumOf { it.remainingSeconds }
     val adjustedSeconds = (totalRemainingSeconds / playbackSpeed.coerceAtLeast(0.5f)).toLong()
@@ -102,6 +104,34 @@ fun QueueScreen(
                                 maxLines = 1,
                             )
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onSortTitle,
+                        enabled = items.size >= 2,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sort_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onSortDuration,
+                        enabled = items.size >= 2,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sort_longest),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                     OutlinedButton(
                         onClick = onShuffle,

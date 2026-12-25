@@ -62,7 +62,12 @@ class LibraryRepository(
 
     suspend fun progress(episodeId: Long): PlaybackProgress? = store.getProgress(episodeId)
 
-    suspend fun saveProgress(episodeId: Long, positionMs: Long, durationMs: Long) {
+    suspend fun saveProgress(
+        episodeId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        autoCompleteRemainingMs: Long = 15_000L,
+    ) {
         store.saveProgress(
             PlaybackProgress(
                 episodeId = episodeId,
@@ -70,8 +75,43 @@ class LibraryRepository(
                 durationMs = durationMs.coerceAtLeast(0),
                 updatedAt = now(),
             ),
+            autoCompleteThresholdMs = autoCompleteRemainingMs.coerceAtLeast(0L),
         )
     }
+
+    suspend fun syncStatesSince(sinceMs: Long): List<EpisodeSyncState> =
+        store.listEpisodeSyncStates(sinceMs.coerceAtLeast(0L))
+
+    suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? =
+        store.findEpisodeByUrls(podcastFeedUrl, episodeAudioUrl)
+
+    suspend fun applyRemoteProgress(
+        episodeId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        completed: Boolean,
+        observedAtMs: Long,
+    ): Boolean = store.applyRemoteProgress(
+        episodeId = episodeId,
+        positionMs = positionMs.coerceAtLeast(0L),
+        durationMs = durationMs.coerceAtLeast(0L),
+        completed = completed,
+        observedAtMs = observedAtMs,
+    )
+
+    suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) {
+        store.setPodcastRemoteId(feedUrl, remoteId)
+    }
+
+    suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) {
+        store.setEpisodeRemoteId(podcastFeedUrl, episodeGuid, remoteId)
+    }
+
+    suspend fun episodeRemoteId(episodeId: Long): Long? = store.getEpisodeRemoteId(episodeId)
+
+    suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long? = store.findEpisodeIdByRemoteId(remoteId)
+
+    suspend fun bookmarkSyncStates(): List<BookmarkSyncState> = store.listBookmarkSyncStates()
 
     suspend fun queue(): List<QueueItemView> = store.listQueue()
 
@@ -181,5 +221,68 @@ class LibraryRepository(
 
     suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
         store.setEpisodeFavorited(episodeId, favorited)
+    }
+
+    suspend fun podcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =
+        store.getPodcastPlaybackSettings(podcastId)
+
+    suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings) {
+        store.savePodcastPlaybackSettings(settings)
+    }
+
+    suspend fun restoreDatabase(bytes: ByteArray): Boolean {
+        val ok = store.restoreDatabase(bytes)
+        if (ok) {
+            _podcasts.value = store.listPodcasts()
+        }
+        return ok
+    }
+
+    suspend fun yearReview(year: Int): YearReviewSummary =
+        store.getYearReview(
+            year = year,
+            startMs = GpodderTimestamps.yearStartMs(year),
+            endMs = GpodderTimestamps.yearStartMs(year + 1),
+        )
+
+    suspend fun podcastTags(podcastId: Long): List<String> = store.listPodcastTags(podcastId)
+
+    suspend fun setPodcastTags(podcastId: Long, tags: List<String>) {
+        store.setPodcastTags(podcastId, tags)
+    }
+
+    suspend fun folders(): List<PodcastFolder> = store.listFolders()
+
+    suspend fun podcastFolder(podcastId: Long): PodcastFolder? = store.getPodcastFolder(podcastId)
+
+    suspend fun savePodcastFolder(podcastId: Long, folderName: String) {
+        val name = folderName.trim()
+        if (name.isEmpty()) {
+            store.setPodcastFolder(podcastId, null)
+            return
+        }
+        val folder = store.findOrCreateFolder(name)
+        if (folder.id > 0L) {
+            store.setPodcastFolder(podcastId, folder.id)
+        }
+    }
+
+    suspend fun importLocalAudio(
+        podcastTitle: String,
+        title: String,
+        uri: String,
+        durationSeconds: Long,
+        publishedAt: Long,
+    ): Episode {
+        val podcast = store.ensureLocalPodcast("local://audio", podcastTitle)
+        _podcasts.value = store.listPodcasts()
+        return store.upsertLocalEpisode(
+            podcastId = podcast.id,
+            guid = uri,
+            title = title,
+            audioUrl = uri,
+            durationSeconds = durationSeconds,
+            publishedAt = publishedAt,
+        )
     }
 }

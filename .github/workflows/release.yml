@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build release APK
+        env:
+          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0' }}
+          VERSION_CODE: ${{ github.run_number }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:testAndroidHostTest :androidApp:assembleRelease :androidApp:bundleRelease
+      - name: Collect APK and AAB
+        run: |
+          mkdir -p dist
+          APK=$(find androidApp/build/outputs/apk/release -name '*.apk' | head -1)
+          AAB=$(find androidApp/build/outputs/bundle/release -name '*.aab' | head -1)
+          cp "$APK" "dist/mionmobile-${GITHUB_REF_NAME}.apk"
+          cp "$AAB" "dist/mionmobile-${GITHUB_REF_NAME}.aab"
+          ls -lh dist
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mionmobile-release
+          path: |
+            dist/*.apk
+            dist/*.aab
+          if-no-files-found: error
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.apk
+            dist/*.aab
+          generate_release_notes: true

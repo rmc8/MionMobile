@@ -1,0 +1,357 @@
+package com.rmc8.mionmobile
+
+import android.Manifest
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
+import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.Podcast
+import com.rmc8.mionmobile.ui.PlaybackSettings
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.io.File
+
+@Stable
+internal class PlayerController(private val viewModel: MainViewModel) {
+    internal var mediaController by mutableStateOf<MediaController?>(null)
+    internal var currentEpisode: Episode? = null
+    internal var podcasts: List<Podcast> = emptyList()
+    internal var settings: PlaybackSettings = PlaybackSettings()
+    internal var pausedPositionMs: Long? = null
+
+    var isPlaying by mutableStateOf(false)
+        internal set
+    var positionMs by mutableLongStateOf(0L)
+        internal set
+    var durationMs by mutableLongStateOf(0L)
+        internal set
+    var playbackSpeed by mutableFloatStateOf(1.0f)
+        internal set
+    var sleepTimerRemainingSeconds by mutableStateOf<Long?>(null)
+        internal set
+    var sleepAtEpisodeEnd by mutableStateOf(false)
+        internal set
+
+    fun togglePlayPause() {
+        val active = mediaController ?: return
+        if (active.playWhenReady) {
+            pausedPositionMs = active.currentPosition.coerceAtLeast(0)
+            active.playWhenReady = false
+            isPlaying = false
+            currentEpisode?.let { ep ->
+                viewModel.saveProgress(ep.id, active.currentPosition, active.duration.coerceAtLeast(0))
+            }
+            return
+        }
+        val rewindSeconds = settings.resumeRewindSeconds
+        val pausedAt = pausedPositionMs
+        if (rewindSeconds > 0 && pausedAt != null && pausedAt > 0L) {
+            val target = (pausedAt - rewindSeconds * 1000L).coerceAtLeast(0L)
+            active.seekTo(target)
+            positionMs = target
+        }
+        pausedPositionMs = null
+        active.playWhenReady = true
+        isPlaying = true
+    }
+
+    fun seekTo(targetMs: Long) {
+        val active = mediaController ?: return
+        val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        active.seekTo(clamped)
+        positionMs = clamped
+    }
+
+    fun skipBy(deltaMs: Long) {
+        val active = mediaController ?: return
+        seekTo(active.currentPosition + deltaMs)
+    }
+
+    fun setSpeed(speed: Float) {
+        playbackSpeed = speed
+        mediaController?.setPlaybackSpeed(speed)
+    }
+
+    fun setSleepTimerMinutes(minutes: Int?) {
+        sleepAtEpisodeEnd = false
+        sleepTimerRemainingSeconds = minutes?.let { it * 60L }
+    }
+
+    fun toggleSleepAtEpisodeEnd() {
+        sleepTimerRemainingSeconds = null
+        sleepAtEpisodeEnd = !sleepAtEpisodeEnd
+    }
+}
+
+@Composable
+internal fun rememberPlayerController(
+    viewModel: MainViewModel,
+    selectedEpisode: Episode?,
+    podcasts: List<Podcast>,
+    playbackSettings: PlaybackSettings,
+): PlayerController {
+    val context = LocalContext.current
+    val controller = remember(viewModel) { PlayerController(viewModel) }
+    controller.currentEpisode = selectedEpisode
+    controller.podcasts = podcasts
+    controller.settings = playbackSettings
+
+    LaunchedEffect(controller.mediaController, playbackSettings.skipSilence, playbackSettings.volumeBoostDb) {
+        val active = controller.mediaController ?: return@LaunchedEffect
+        runCatching {
+            active.sendCustomCommand(
+                SessionCommand(PlaybackService.ACTION_SET_SKIP_SILENCE, Bundle.EMPTY),
+                Bundle().apply { putBoolean(PlaybackService.EXTRA_ENABLED, playbackSettings.skipSilence) },
+            )
+            active.sendCustomCommand(
+                SessionCommand(PlaybackService.ACTION_SET_VOLUME_BOOST, Bundle.EMPTY),
+                Bundle().apply { putInt(PlaybackService.EXTRA_DB, playbackSettings.volumeBoostDb) },
+            )
+        }
+    }
+
+    LaunchedEffect(controller.sleepTimerRemainingSeconds) {
+        val current = controller.sleepTimerRemainingSeconds ?: return@LaunchedEffect
+        if (current <= 0L) {
+            controller.mediaController?.playWhenReady = false
+            controller.sleepTimerRemainingSeconds = null
+            return@LaunchedEffect
+        }
+        delay(1000)
+        controller.sleepTimerRemainingSeconds = (current - 1L).coerceAtLeast(0L)
+    }
+
+    DisposableEffect(context) {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        var activeController: MediaController? = null
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                controller.isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    if (controller.sleepAtEpisodeEnd) {
+                        controller.sleepAtEpisodeEnd = false
+                        activeController?.playWhenReady = false
+                        return
+                    }
+                    val finishedId = controller.currentEpisode?.id ?: return
+                    viewModel.advanceQueueAfter(finishedId)
+                }
+            }
+        }
+        future.addListener(
+            {
+                runCatching { future.get() }.onSuccess { mc ->
+                    activeController = mc
+                    mc.addListener(listener)
+                    controller.isPlaying = mc.isPlaying
+                    controller.mediaController = mc
+                }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+        onDispose {
+            activeController?.removeListener(listener)
+            MediaController.releaseFuture(future)
+            controller.mediaController = null
+        }
+    }
+
+    DisposableEffect(context, controller.mediaController, playbackSettings.bluetoothAutoPause, playbackSettings.bluetoothAutoPlay) {
+        val active = controller.mediaController ?: return@DisposableEffect onDispose { }
+        val autoPause = playbackSettings.bluetoothAutoPause
+        val autoPlay = playbackSettings.bluetoothAutoPlay
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    AudioManager.ACTION_AUDIO_BECOMING_NOISY -> if (autoPause) active.playWhenReady = false
+                    Intent.ACTION_HEADSET_PLUG -> {
+                        val state = intent.getIntExtra("state", 0)
+                        if (state == 0 && autoPause) active.playWhenReady = false
+                    }
+                }
+            }
+        }
+        val registerNoisy = runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                noisyReceiver,
+                IntentFilter().apply {
+                    addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+                    addAction(Intent.ACTION_HEADSET_PLUG)
+                },
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.isSuccess
+
+        val bluetoothReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED) return
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
+                when {
+                    state == BluetoothProfile.STATE_CONNECTED && autoPlay && active.mediaItemCount > 0 -> {
+                        active.playWhenReady = true
+                    }
+
+                    state == BluetoothProfile.STATE_DISCONNECTED && autoPause -> {
+                        active.playWhenReady = false
+                    }
+                }
+            }
+        }
+        val hasBluetoothPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val registerBluetooth = (autoPause || autoPlay) && hasBluetoothPermission && runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                bluetoothReceiver,
+                IntentFilter(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.isSuccess
+
+        onDispose {
+            if (registerNoisy) runCatching { context.unregisterReceiver(noisyReceiver) }
+            if (registerBluetooth) runCatching { context.unregisterReceiver(bluetoothReceiver) }
+        }
+    }
+
+    DisposableEffect(selectedEpisode?.id, controller.mediaController) {
+        val episodeId = selectedEpisode?.id
+        val active = controller.mediaController
+        onDispose {
+            if (episodeId != null && active != null) {
+                viewModel.saveProgress(episodeId, active.currentPosition, active.duration.coerceAtLeast(0))
+            }
+        }
+    }
+
+    LaunchedEffect(selectedEpisode?.id, controller.mediaController) {
+        val active = controller.mediaController ?: return@LaunchedEffect
+        val episode = selectedEpisode ?: run {
+            active.stop()
+            active.clearMediaItems()
+            controller.positionMs = 0L
+            controller.durationMs = 0L
+            return@LaunchedEffect
+        }
+        val currentId = active.currentMediaItem?.mediaId
+        val requestedSeek = viewModel.consumePendingSeekMs()
+        if (currentId == episode.id.toString() && requestedSeek == null) {
+            controller.positionMs = active.currentPosition.coerceAtLeast(0)
+            controller.durationMs = active.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
+            controller.isPlaying = active.isPlaying
+            return@LaunchedEffect
+        }
+        val savedPos = viewModel.savedPositionMs(episode.id)
+        val podcastOverride = viewModel.podcastPlaybackSettingsFor(episode.podcastId)
+        val introMs = (podcastOverride?.skipIntroSeconds ?: playbackSettings.skipIntroSeconds) * 1000L
+        val episodeDurationMs = episode.durationSeconds * 1000L
+        val startPos = when {
+            requestedSeek != null -> requestedSeek
+            savedPos == 0L && introMs > 0L && episodeDurationMs > introMs -> introMs
+            else -> savedPos
+        }
+        val podcast = controller.podcasts.firstOrNull { it.id == episode.podcastId }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(episode.title)
+            .setArtist(podcast?.title)
+            .apply {
+                podcast?.imageUrl?.takeIf { it.isNotBlank() }?.let {
+                    setArtworkUri(Uri.parse(it))
+                }
+            }
+            .build()
+        val localPath = viewModel.localAudioPath(episode.id)
+        val remoteUrl = if (localPath == null) viewModel.remoteStreamUrl(episode.id) else null
+        val audioUri = when {
+            localPath != null -> Uri.fromFile(File(localPath))
+            remoteUrl != null -> Uri.parse(remoteUrl)
+            else -> Uri.parse(episode.audioUrl)
+        }
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(episode.id.toString())
+            .setUri(audioUri)
+            .setMediaMetadata(metadata)
+            .build()
+        val overrideSpeed = podcastOverride?.speed
+        val effectiveSpeed = overrideSpeed ?: controller.playbackSpeed
+        if (overrideSpeed != null) {
+            controller.playbackSpeed = overrideSpeed
+        }
+        controller.pausedPositionMs = null
+        active.stop()
+        active.clearMediaItems()
+        active.setMediaItem(mediaItem)
+        active.setPlaybackSpeed(effectiveSpeed)
+        if (startPos > 0) active.seekTo(startPos)
+        active.prepare()
+        active.playWhenReady = true
+        controller.durationMs = episode.durationSeconds * 1000
+        controller.positionMs = startPos
+    }
+
+    LaunchedEffect(selectedEpisode?.id, controller.mediaController, playbackSettings.skipOutroSeconds) {
+        val active = controller.mediaController ?: return@LaunchedEffect
+        val episode = selectedEpisode ?: return@LaunchedEffect
+        val podcastOverride = viewModel.podcastPlaybackSettingsFor(episode.podcastId)
+        val outroMs = (podcastOverride?.skipOutroSeconds ?: playbackSettings.skipOutroSeconds) * 1000L
+        var outroSkipped = false
+        var ticks = 0
+        var listenedAccum = 0L
+        while (isActive) {
+            delay(1000)
+            controller.positionMs = active.currentPosition.coerceAtLeast(0)
+            controller.durationMs = active.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
+            ticks++
+            if (!outroSkipped && outroMs > 0L && controller.durationMs > outroMs &&
+                controller.positionMs >= controller.durationMs - outroMs && controller.positionMs < controller.durationMs
+            ) {
+                outroSkipped = true
+                active.seekTo(controller.durationMs)
+            }
+            if (active.isPlaying) {
+                listenedAccum += 1L
+                if (ticks % 5 == 0) {
+                    viewModel.saveProgress(episode.id, controller.positionMs, controller.durationMs)
+                }
+                if (listenedAccum >= 10L) {
+                    viewModel.recordListening(episode.id, episode.podcastId, listenedAccum)
+                    listenedAccum = 0L
+                }
+            }
+        }
+    }
+
+    return controller
+}
