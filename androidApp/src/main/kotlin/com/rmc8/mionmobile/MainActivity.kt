@@ -483,8 +483,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
             playerSheetOpen = true
             return
         }
-        active.playWhenReady = !active.playWhenReady
-        if (!active.playWhenReady) {
+        val nextPlaying = !active.playWhenReady
+        active.playWhenReady = nextPlaying
+        isPlaying = nextPlaying
+        if (!nextPlaying) {
             selectedEpisode?.let { ep ->
                 viewModel.saveProgress(ep.id, active.currentPosition, active.duration.coerceAtLeast(0))
             }
@@ -629,6 +631,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             positionMs = positionMs,
                             durationMs = durationMs,
                             applyBottomInset = !isTopLevel,
+                            showPlayToggle = !isTopLevel,
                             onTogglePlay = ::togglePlayPause,
                             onOpenSheet = { playerSheetOpen = true },
                         )
@@ -644,6 +647,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             isPlaying = isPlaying,
                             hasActiveEpisode = selectedEpisode != null,
                             onSelect = ::selectTopLevel,
+                            onTogglePlay = ::togglePlayPause,
                             onOpenPlayer = { playerSheetOpen = true },
                         )
                     }

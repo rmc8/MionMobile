@@ -1,6 +1,7 @@
 package com.rmc8.mionmobile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -172,6 +174,7 @@ internal fun MionBottomBar(
     isPlaying: Boolean,
     hasActiveEpisode: Boolean,
     onSelect: (NavKey) -> Unit,
+    onTogglePlay: () -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
     Row(
@@ -208,7 +211,9 @@ internal fun MionBottomBar(
                             MaterialTheme.colorScheme.surfaceVariant
                         },
                     )
-                    .clickable(onClick = onOpenPlayer),
+                    .clickable {
+                        if (hasActiveEpisode) onTogglePlay() else onOpenPlayer()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (isPlaying) {
@@ -308,6 +313,7 @@ internal fun PlayerBar(
     positionMs: Long,
     durationMs: Long,
     applyBottomInset: Boolean,
+    showPlayToggle: Boolean,
     onTogglePlay: () -> Unit,
     onOpenSheet: () -> Unit,
 ) {
@@ -338,8 +344,13 @@ internal fun PlayerBar(
                     Text(
                         text = episode.title,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                         style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            velocity = 28.dp,
+                            repeatDelayMillis = 2000,
+                        ),
                     )
                     Text(
                         text = "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}",
@@ -347,18 +358,29 @@ internal fun PlayerBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onTogglePlay) {
-                    if (isPlaying) {
+                if (showPlayToggle) {
+                    IconButton(onClick = onTogglePlay) {
+                        if (isPlaying) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_pause),
+                                contentDescription = stringResource(R.string.common_pause),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = stringResource(R.string.common_play),
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                } else {
+                    IconButton(onClick = onOpenSheet) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_pause),
-                            contentDescription = stringResource(R.string.common_pause),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = stringResource(R.string.common_play),
-                            modifier = Modifier.size(26.dp),
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.nav_open_player),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
