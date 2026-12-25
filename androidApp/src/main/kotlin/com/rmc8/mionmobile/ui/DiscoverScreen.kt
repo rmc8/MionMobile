@@ -301,7 +301,11 @@ fun DiscoverScreen(
                                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                             ) {
                                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                                itemsIndexed(searchResults, key = { _, item -> item.id + (item.rssUrl ?: "") }) { index, item ->
+                                itemsIndexed(
+                                    items = searchResults,
+                                    key = { _, item -> item.id + (item.rssUrl ?: "") },
+                                    contentType = { _, _ -> "search_result" },
+                                ) { index, item ->
                                     DirectoryPodcastRow(
                                         item = item,
                                         showRank = false,
@@ -432,7 +436,11 @@ fun DiscoverScreen(
                                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                             ) {
                                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                                itemsIndexed(charts, key = { _, item -> item.id }) { index, item ->
+                                itemsIndexed(
+                                    items = charts,
+                                    key = { _, item -> item.id },
+                                    contentType = { _, _ -> "chart_item" },
+                                ) { index, item ->
                                     DirectoryPodcastRow(
                                         item = item,
                                         showRank = true,
@@ -795,8 +803,8 @@ private fun PreviewSheetContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
-                                val date = formatPreviewDate(ep.publishedAt)
-                                val dur = formatPreviewDuration(ep.durationSeconds)
+                                val date = formatDate(ep.publishedAt)
+                                val dur = formatDurationSeconds(ep.durationSeconds)
                                 val meta = if (date != null) "$date · $dur" else dur
                                 Text(
                                     text = meta,
@@ -846,16 +854,3 @@ private fun mionTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = MaterialTheme.colorScheme.background,
     unfocusedContainerColor = MaterialTheme.colorScheme.background,
 )
-
-private fun formatPreviewDate(epochMs: Long): String? {
-    if (epochMs <= 0) return null
-    return SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(epochMs))
-}
-
-private fun formatPreviewDuration(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0)
-    val hours = safe / 3600
-    val minutes = (safe % 3600) / 60
-    val secs = safe % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, secs) else "%d:%02d".format(minutes, secs)
-}

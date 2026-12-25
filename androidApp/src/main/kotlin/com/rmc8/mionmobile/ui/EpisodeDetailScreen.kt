@@ -95,7 +95,7 @@ fun EpisodeDetailScreen(
     } else {
         (view.positionMs / 1000L).coerceAtLeast(0L)
     }
-    var posInput by remember(ep.id, defaultPosSec) { mutableStateOf(formatTimestamp(defaultPosSec)) }
+    var posInput by remember(ep.id, defaultPosSec) { mutableStateOf(formatDurationSeconds(defaultPosSec)) }
     var noteInput by remember(ep.id) { mutableStateOf("") }
 
     Column(
@@ -137,8 +137,8 @@ fun EpisodeDetailScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { onOpenPodcast(ep.podcastId) },
                     )
-                    val date = formatDetailDate(ep.publishedAt)
-                    val dur = formatTimestamp(ep.durationSeconds)
+                    val date = formatDate(ep.publishedAt)
+                    val dur = formatDurationSeconds(ep.durationSeconds)
                     val meta = if (date != null) "$date · $dur" else dur
                     Text(
                         text = meta,
@@ -396,7 +396,7 @@ fun EpisodeDetailScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = formatTimestamp(bm.positionSeconds),
+                            text = formatDurationSeconds(bm.positionSeconds),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
@@ -439,19 +439,6 @@ fun EpisodeDetailScreen(
         }
         Spacer(Modifier.height(8.dp))
     }
-}
-
-private fun formatDetailDate(epochMs: Long): String? {
-    if (epochMs <= 0) return null
-    return SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(epochMs))
-}
-
-private fun formatTimestamp(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0L)
-    val h = safe / 3600
-    val m = (safe % 3600) / 60
-    val s = safe % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 private fun parseTimestamp(raw: String): Long? {

@@ -339,7 +339,11 @@ fun PodcastDetailScreen(
                 )
             }
         } else {
-            itemsIndexed(filteredEpisodes, key = { _, view -> view.episode.id }) { index, view ->
+            itemsIndexed(
+                items = filteredEpisodes,
+                key = { _, view -> view.episode.id },
+                contentType = { _, _ -> "podcast_episode" },
+            ) { index, view ->
                 PodcastEpisodeDetailRow(
                     view = view,
                     isDownloaded = view.episode.id in downloadedIds,
@@ -456,7 +460,7 @@ private fun PodcastEpisodeDetailRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                formatEpDate(ep.publishedAt)?.let {
+                formatDate(ep.publishedAt)?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -480,7 +484,7 @@ private fun PodcastEpisodeDetailRow(
 
                     posSec > 0 && durationSec > 0 -> {
                         Text(
-                            text = stringResource(R.string.episode_remaining, formatEpDuration(remainingSec)),
+                            text = stringResource(R.string.episode_remaining, formatDurationSeconds(remainingSec)),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -488,7 +492,7 @@ private fun PodcastEpisodeDetailRow(
 
                     durationSec > 0 -> {
                         Text(
-                            text = formatEpDuration(durationSec),
+                            text = formatDurationSeconds(durationSec),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -522,93 +526,17 @@ private fun PodcastEpisodeDetailRow(
                     modifier = Modifier.size(26.dp),
                 )
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_horizontal),
-                        contentDescription = stringResource(R.string.action_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    shape = RoundedCornerShape(10.dp),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_start), null, Modifier.size(18.dp)) },
-                        text = { Text(stringResource(R.string.action_play_next), style = MaterialTheme.typography.bodySmall) },
-                        onClick = { menuOpen = false; onPlayNext() },
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_plus), null, Modifier.size(18.dp)) },
-                        text = { Text(stringResource(R.string.queue_add), style = MaterialTheme.typography.bodySmall) },
-                        onClick = { menuOpen = false; onEnqueue() },
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                painterResource(if (view.isFavorited) R.drawable.ic_heart_filled else R.drawable.ic_heart),
-                                null,
-                                Modifier.size(18.dp),
-                            )
-                        },
-                        text = {
-                            Text(
-                                stringResource(if (view.isFavorited) R.string.favorite_remove else R.string.favorite_add),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        onClick = { menuOpen = false; onToggleFavorite() },
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) },
-                        text = {
-                            Text(
-                                stringResource(if (view.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        onClick = { menuOpen = false; onToggleCompleted() },
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                painterResource(if (isDownloaded) R.drawable.ic_trash else R.drawable.ic_download),
-                                null,
-                                Modifier.size(18.dp),
-                            )
-                        },
-                        text = {
-                            Text(
-                                stringResource(if (isDownloaded) R.string.download_remove else R.string.download_save),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        onClick = { menuOpen = false; onToggleDownload() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_view_details), style = MaterialTheme.typography.bodySmall) },
-                        onClick = { menuOpen = false; onOpenDetail() },
-                    )
-                }
-            }
+            EpisodeMoreMenu(
+                isFavorited = view.isFavorited,
+                completed = view.completed,
+                isDownloaded = isDownloaded,
+                onPlayNext = onPlayNext,
+                onEnqueue = onEnqueue,
+                onToggleFavorite = onToggleFavorite,
+                onToggleCompleted = onToggleCompleted,
+                onToggleDownload = onToggleDownload,
+                onOpenDetail = onOpenDetail,
+            )
         }
     }
-}
-
-private fun formatEpDate(epochMs: Long): String? {
-    if (epochMs <= 0) return null
-    return SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(epochMs))
-}
-
-private fun formatEpDuration(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0)
-    val h = safe / 3600
-    val m = (safe % 3600) / 60
-    val s = safe % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }

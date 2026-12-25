@@ -147,12 +147,12 @@ fun PlayerSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = formatPlayerDuration(positionMs),
+                        text = formatDurationMs(positionMs),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = formatPlayerDuration(durationMs),
+                        text = formatDurationMs(durationMs),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -327,7 +327,7 @@ fun PlayerSheet(
                     Text(
                         text = stringResource(
                             R.string.sleep_remaining,
-                            formatPlayerDuration(sleepTimerRemainingSeconds * 1000L),
+                            formatDurationMs(sleepTimerRemainingSeconds * 1000L),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -357,11 +357,3 @@ fun PlayerSheet(
 
 private fun formatSpeed(speed: Float): String =
     if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()
-
-private fun formatPlayerDuration(ms: Long): String {
-    val totalSeconds = ms.coerceAtLeast(0) / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
-}

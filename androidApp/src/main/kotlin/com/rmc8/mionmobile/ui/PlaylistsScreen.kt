@@ -106,7 +106,11 @@ fun PlaylistsScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
-                itemsIndexed(playlists, key = { _, pl -> pl.id }) { index, playlist ->
+                itemsIndexed(
+                    items = playlists,
+                    key = { _, pl -> pl.id },
+                    contentType = { _, _ -> "playlist" },
+                ) { index, playlist ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -200,7 +200,11 @@ fun QueueScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
-                itemsIndexed(items, key = { _, item -> item.episode.id }) { index, item ->
+                itemsIndexed(
+                    items = items,
+                    key = { _, item -> item.episode.id },
+                    contentType = { _, _ -> "queue_item" },
+                ) { index, item ->
                     QueueRow(
                         index = index,
                         total = items.size,
@@ -263,7 +267,7 @@ private fun QueueRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = "${formatQueueDuration(item.remainingSeconds)} · ${item.podcastTitle}"
+            val meta = "${formatDurationSeconds(item.remainingSeconds)} · ${item.podcastTitle}"
             Text(
                 text = meta,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -318,14 +322,6 @@ private fun QueueRow(
             }
         }
     }
-}
-
-private fun formatQueueDuration(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0)
-    val hours = safe / 3600
-    val minutes = (safe % 3600) / 60
-    val secs = safe % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, secs) else "%d:%02d".format(minutes, secs)
 }
 
 private fun formatHumanDuration(seconds: Long): String {

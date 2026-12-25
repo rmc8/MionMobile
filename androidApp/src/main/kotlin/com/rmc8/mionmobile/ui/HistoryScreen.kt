@@ -70,7 +70,11 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                itemsIndexed(items, key = { _, view -> view.episode.id }) { index, view ->
+                itemsIndexed(
+                    items = items,
+                    key = { _, view -> view.episode.id },
+                    contentType = { _, _ -> "history_episode" },
+                ) { index, view ->
                     HistoryRow(
                         view = view,
                         onOpenDetail = { onOpenEpisode(view.episode.id) },
@@ -186,6 +190,3 @@ private fun HistoryRow(
         }
     }
 }
-
-private fun formatHistoryDate(epochMs: Long): String =
-    SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(epochMs))

@@ -60,7 +60,11 @@ fun BookmarksScreen(
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                itemsIndexed(items, key = { _, item -> item.bookmark.id }) { index, item ->
+                itemsIndexed(
+                    items = items,
+                    key = { _, item -> item.bookmark.id },
+                    contentType = { _, _ -> "bookmark" },
+                ) { index, item ->
                     val bm = item.bookmark
                     Row(
                         modifier = Modifier
@@ -83,7 +87,7 @@ fun BookmarksScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${formatBmTime(bm.positionSeconds)} · ${item.podcastTitle}",
+                                text = "${formatDurationSeconds(bm.positionSeconds)} · ${item.podcastTitle}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -132,12 +136,4 @@ fun BookmarksScreen(
             }
         }
     }
-}
-
-private fun formatBmTime(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0L)
-    val h = safe / 3600
-    val m = (safe % 3600) / 60
-    val s = safe % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
