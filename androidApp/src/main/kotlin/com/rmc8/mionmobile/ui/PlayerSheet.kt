@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +49,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
+import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.QueueItemView
 
 private val SPEED_OPTIONS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+
+private enum class PlayerTab(val labelRes: Int) {
+    QUEUE(R.string.player_tab_queue),
+    NOTES(R.string.player_tab_notes),
+    BOOKMARKS(R.string.player_tab_bookmarks),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,12 +71,22 @@ fun PlayerSheet(
     positionMs: Long,
     durationMs: Long,
     playbackSpeed: Float,
+    autoPlay: Boolean,
+    queueItems: List<QueueItemView>,
+    bookmarks: List<Bookmark>,
     sleepTimerRemainingSeconds: Long?,
     sleepAtEpisodeEnd: Boolean,
     onDismiss: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSkipBy: (Long) -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onToggleAutoPlay: () -> Unit,
+    onPlayQueueItem: (Episode) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Long) -> Unit,
+    onDeleteBookmark: (Long) -> Unit,
     onSetSpeed: (Float) -> Unit,
     onSetSleepTimerMinutes: (Int?) -> Unit,
     onSetSleepAtEpisodeEnd: () -> Unit,
@@ -108,12 +129,15 @@ fun PlayerSheet(
         } else {
             val safeDuration = durationMs.coerceAtLeast(1L)
             val progress = (positionMs.coerceIn(0L, safeDuration)).toFloat() / safeDuration.toFloat()
+            val hasNext = queueItems.isNotEmpty()
             var speedMenuOpen by remember { mutableStateOf(false) }
             var sleepMenuOpen by remember { mutableStateOf(false) }
+            var selectedTab by remember { mutableStateOf(PlayerTab.QUEUE) }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -141,7 +165,7 @@ fun PlayerSheet(
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
 
                 // Large square artwork matching Mion Web
                 PodcastArtwork(
@@ -152,7 +176,7 @@ fun PlayerSheet(
                         .aspectRatio(1f),
                 )
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(24.dp))
 
                 Text(
                     text = episode.title,
@@ -174,7 +198,7 @@ fun PlayerSheet(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
 
                 // Slim Mion-style seek bar with small crisp thumb
                 val interactionSource = remember { MutableInteractionSource() }
@@ -222,13 +246,24 @@ fun PlayerSheet(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
 
-                // Minimal transport row: -15s / solid Play-Pause circle / +30s
+                // Symmetric 5-button transport row with Play-Pause centered
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    IconButton(
+                        onClick = onSkipPrevious,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_skip_previous),
+                            contentDescription = stringResource(R.string.player_skip_previous),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     IconButton(
                         onClick = { onSkipBy(-15_000L) },
                         modifier = Modifier.size(48.dp),
@@ -237,7 +272,7 @@ fun PlayerSheet(
                             painter = painterResource(R.drawable.ic_replay_15),
                             contentDescription = stringResource(R.string.player_skip_back_15),
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                     Box(
@@ -272,17 +307,33 @@ fun PlayerSheet(
                             painter = painterResource(R.drawable.ic_forward_30),
                             contentDescription = stringResource(R.string.player_skip_forward_30),
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipNext,
+                        enabled = hasNext,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_skip_next),
+                            contentDescription = stringResource(R.string.player_skip_next),
+                            tint = if (hasNext) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            },
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(20.dp))
 
-                // Single quiet utility row matching Mion Web (Speed / Sleep timer / Bookmark)
+                // Single quiet utility row matching Mion Web (Speed / Sleep / Auto-play / Bookmark)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Playback speed picker
@@ -291,7 +342,7 @@ fun PlayerSheet(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { speedMenuOpen = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -350,16 +401,14 @@ fun PlayerSheet(
                             sleepTimerRemainingSeconds != null -> formatDurationMs(sleepTimerRemainingSeconds * 1000L)
                             else -> stringResource(R.string.player_sleep_timer)
                         }
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
                                     if (sleepActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
                                 )
                                 .clickable { sleepMenuOpen = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = sleepLabel,
@@ -424,27 +473,236 @@ fun PlayerSheet(
                         }
                     }
 
-                    // Quick bookmark
-                    Row(
+                    // Auto-play toggle matching Mion Web's "連続再生" pill
+                    Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onQuickBookmark)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .background(
+                                if (autoPlay) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
+                            )
+                            .clickable(onClick = onToggleAutoPlay)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_auto_play),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (autoPlay) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+
+                    // Quick bookmark icon button
+                    IconButton(
+                        onClick = onQuickBookmark,
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_bookmark),
                             contentDescription = stringResource(R.string.player_quick_bookmark),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                // Segmented tab pill matching Mion Web (キュー / 概要 / ブックマーク)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    PlayerTab.entries.forEach { tab ->
+                        val selected = tab == selectedTab
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                .clickable { selectedTab = tab }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(tab.labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onBackground
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                when (selectedTab) {
+                    PlayerTab.QUEUE -> {
+                        if (queueItems.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.empty_queue_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 20.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            queueItems.forEachIndexed { index, item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onPlayQueueItem(item.episode) }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    PodcastArtwork(
+                                        url = item.podcastImageUrl,
+                                        contentDescription = item.podcastTitle,
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.episode.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = formatDurationSeconds(item.remainingSeconds),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onMoveQueueItem(index, -1) },
+                                            enabled = index > 0,
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = null,
+                                                tint = if (index > 0) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.outline
+                                                },
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onMoveQueueItem(index, 1) },
+                                            enabled = index < queueItems.lastIndex,
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = null,
+                                                tint = if (index < queueItems.lastIndex) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.outline
+                                                },
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveQueueItem(item.episode.id) },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_trash),
+                                                contentDescription = stringResource(R.string.common_delete),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
+
+                    PlayerTab.NOTES -> {
+                        val notes = episode.description?.trim().orEmpty()
                         Text(
-                            text = stringResource(R.string.player_bookmark_short),
-                            style = MaterialTheme.typography.labelLarge,
+                            text = notes.ifEmpty { stringResource(R.string.player_notes_empty) },
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
                         )
+                    }
+
+                    PlayerTab.BOOKMARKS -> {
+                        if (bookmarks.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.empty_bookmarks_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 20.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            bookmarks.forEach { bm ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSeekTo(bm.positionSeconds * 1000L) }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = formatDurationSeconds(bm.positionSeconds),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    Text(
+                                        text = bm.note?.takeIf { it.isNotBlank() } ?: "—",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { onDeleteBookmark(bm.id) },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_trash),
+                                            contentDescription = stringResource(R.string.common_delete),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
                     }
                 }
             }

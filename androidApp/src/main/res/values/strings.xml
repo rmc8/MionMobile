@@ -236,6 +236,13 @@
     <string name="player_now_playing">Now playing</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_bookmark_short">Bookmark</string>
+    <string name="player_skip_next">Next episode</string>
+    <string name="player_skip_previous">Restart episode</string>
+    <string name="player_auto_play">Auto-play</string>
+    <string name="player_tab_queue">Queue</string>
+    <string name="player_tab_notes">Notes</string>
+    <string name="player_tab_bookmarks">Bookmarks</string>
+    <string name="player_notes_empty">No show notes.</string>
 
     <!-- Favorites & more actions -->
     <string name="favorites_filter">Favorites</string>

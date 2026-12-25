@@ -236,6 +236,13 @@
     <string name="player_now_playing">再生中</string>
     <string name="player_sleep_timer">スリープ</string>
     <string name="player_bookmark_short">保存</string>
+    <string name="player_skip_next">次のエピソード</string>
+    <string name="player_skip_previous">最初に戻る</string>
+    <string name="player_auto_play">連続再生</string>
+    <string name="player_tab_queue">キュー</string>
+    <string name="player_tab_notes">概要</string>
+    <string name="player_tab_bookmarks">ブックマーク</string>
+    <string name="player_notes_empty">概要はありません。</string>
 
     <!-- Favorites & more actions -->
     <string name="favorites_filter">お気に入り</string>

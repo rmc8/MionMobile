@@ -948,6 +948,9 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     }
 
     if (playerSheetOpen) {
+        LaunchedEffect(selectedEpisode?.id) {
+            selectedEpisode?.id?.let(viewModel::loadEpisodeDetail)
+        }
         PlayerSheet(
             episode = selectedEpisode,
             podcastTitle = selectedPodcast?.title,
@@ -956,12 +959,31 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
             positionMs = positionMs,
             durationMs = durationMs,
             playbackSpeed = playbackSpeed,
+            autoPlay = autoPlay,
+            queueItems = queueItems,
+            bookmarks = episodeBookmarks,
             sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
             sleepAtEpisodeEnd = sleepAtEpisodeEnd,
             onDismiss = { playerSheetOpen = false },
             onTogglePlay = ::togglePlayPause,
             onSeekTo = ::seekTo,
             onSkipBy = ::skipBy,
+            onSkipPrevious = { seekTo(0L) },
+            onSkipNext = {
+                val next = queueItems.firstOrNull { it.episode.id != selectedEpisode?.id }
+                    ?: queueItems.firstOrNull()
+                if (next != null) {
+                    viewModel.selectEpisode(next.episode)
+                    viewModel.removeFromQueue(next.episode.id, showMessage = false)
+                }
+            },
+            onToggleAutoPlay = viewModel::toggleAutoPlay,
+            onPlayQueueItem = { ep -> viewModel.selectEpisode(ep) },
+            onMoveQueueItem = viewModel::moveQueueItem,
+            onRemoveQueueItem = { id -> viewModel.removeFromQueue(id) },
+            onDeleteBookmark = { bmId ->
+                selectedEpisode?.id?.let { epId -> viewModel.deleteBookmark(epId, bmId) }
+            },
             onSetSpeed = ::setSpeed,
             onSetSleepTimerMinutes = { minutes ->
                 sleepAtEpisodeEnd = false
