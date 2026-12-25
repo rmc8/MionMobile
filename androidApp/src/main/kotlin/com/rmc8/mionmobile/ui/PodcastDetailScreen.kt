@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,7 @@ private enum class EpisodeStatusFilter(val labelRes: Int) {
     UNPLAYED(R.string.status_unplayed),
     IN_PROGRESS(R.string.status_in_progress),
     COMPLETED(R.string.status_completed),
+    FAVORITES(R.string.status_favorites),
 }
 
 private enum class EpisodeSortOrder(val labelRes: Int) {
@@ -82,14 +85,19 @@ private enum class EpisodeSortOrder(val labelRes: Int) {
 fun PodcastDetailScreen(
     podcast: Podcast?,
     episodes: List<EpisodeView>,
+    downloadedIds: Set<Long>,
     refreshing: Boolean,
     selectedEpisodeId: Long?,
     contentPadding: PaddingValues,
     onRefresh: () -> Unit,
+    onTogglePodcastFavorite: () -> Unit,
     onUnsubscribe: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueue: (Long) -> Unit,
+    onPlayNext: (Long) -> Unit,
     onToggleCompleted: (EpisodeView) -> Unit,
+    onToggleFavorite: (EpisodeView) -> Unit,
+    onToggleDownload: (Episode) -> Unit,
     onOpenEpisode: (Long) -> Unit,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -109,6 +117,7 @@ fun PodcastDetailScreen(
                 EpisodeStatusFilter.UNPLAYED -> !view.completed && view.positionMs <= 0L
                 EpisodeStatusFilter.IN_PROGRESS -> !view.completed && view.positionMs > 0L
                 EpisodeStatusFilter.COMPLETED -> view.completed
+                EpisodeStatusFilter.FAVORITES -> view.isFavorited
             }
             matchQuery && matchStatus
         }
@@ -176,6 +185,37 @@ fun PodcastDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    OutlinedButton(
+                                        onClick = onTogglePodcastFavorite,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = if (podcast.isFavorited) {
+                                            ButtonDefaults.outlinedButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.secondary,
+                                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                                            )
+                                        } else {
+                                            ButtonDefaults.outlinedButtonColors()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (podcast.isFavorited) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (podcast.isFavorited) R.string.favorite_remove else R.string.favorite_add,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
                                     OutlinedButton(
                                         onClick = onRefresh,
                                         enabled = !refreshing,
@@ -302,11 +342,15 @@ fun PodcastDetailScreen(
             itemsIndexed(filteredEpisodes, key = { _, view -> view.episode.id }) { index, view ->
                 PodcastEpisodeDetailRow(
                     view = view,
+                    isDownloaded = view.episode.id in downloadedIds,
                     isPlaying = view.episode.id == selectedEpisodeId,
                     onOpenDetail = { onOpenEpisode(view.episode.id) },
                     onPlay = { onPlayEpisode(view.episode) },
                     onEnqueue = { onEnqueue(view.episode.id) },
+                    onPlayNext = { onPlayNext(view.episode.id) },
                     onToggleCompleted = { onToggleCompleted(view) },
+                    onToggleFavorite = { onToggleFavorite(view) },
+                    onToggleDownload = { onToggleDownload(view.episode) },
                 )
                 if (index < filteredEpisodes.lastIndex) {
                     HorizontalDivider(
@@ -352,12 +396,17 @@ fun PodcastDetailScreen(
 @Composable
 private fun PodcastEpisodeDetailRow(
     view: EpisodeView,
+    isDownloaded: Boolean,
     isPlaying: Boolean,
     onOpenDetail: () -> Unit,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
     onToggleCompleted: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleDownload: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     val ep = view.episode
     val durationSec = if (view.durationMs > 0) view.durationMs / 1000L else ep.durationSeconds
     val posSec = view.positionMs / 1000L
@@ -383,12 +432,26 @@ private fun PodcastEpisodeDetailRow(
                 .background(if (isPlaying) MaterialTheme.colorScheme.primary else Color.Transparent),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = ep.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = ep.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (view.isFavorited) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_heart_filled),
+                        contentDescription = stringResource(R.string.favorites_filter),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -451,35 +514,87 @@ private fun PodcastEpisodeDetailRow(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onToggleCompleted, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = stringResource(
-                        if (view.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed,
-                    ),
-                    tint = if (view.completed) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            IconButton(onClick = onEnqueue, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_list_plus),
-                    contentDescription = stringResource(R.string.queue_add),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            IconButton(onClick = onPlay, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = stringResource(R.string.common_play),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(26.dp),
                 )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_horizontal),
+                        contentDescription = stringResource(R.string.action_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_start), null, Modifier.size(18.dp)) },
+                        text = { Text(stringResource(R.string.action_play_next), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onPlayNext() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_plus), null, Modifier.size(18.dp)) },
+                        text = { Text(stringResource(R.string.queue_add), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (view.isFavorited) R.drawable.ic_heart_filled else R.drawable.ic_heart),
+                                null,
+                                Modifier.size(18.dp),
+                            )
+                        },
+                        text = {
+                            Text(
+                                stringResource(if (view.isFavorited) R.string.favorite_remove else R.string.favorite_add),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleFavorite() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) },
+                        text = {
+                            Text(
+                                stringResource(if (view.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleCompleted() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (isDownloaded) R.drawable.ic_trash else R.drawable.ic_download),
+                                null,
+                                Modifier.size(18.dp),
+                            )
+                        },
+                        text = {
+                            Text(
+                                stringResource(if (isDownloaded) R.string.download_remove else R.string.download_save),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleDownload() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_view_details), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onOpenDetail() },
+                    )
+                }
             }
         }
     }

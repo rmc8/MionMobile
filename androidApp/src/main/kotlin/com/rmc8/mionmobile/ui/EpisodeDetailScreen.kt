@@ -56,12 +56,16 @@ import java.util.Locale
 fun EpisodeDetailScreen(
     view: EpisodeView?,
     bookmarks: List<Bookmark>,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
     isCurrentPlayingEpisode: Boolean,
     currentPositionMs: Long,
     contentPadding: PaddingValues,
     onPlay: (Episode, Long?) -> Unit,
     onEnqueue: (Long) -> Unit,
     onToggleCompleted: (EpisodeView) -> Unit,
+    onToggleFavorite: (EpisodeView) -> Unit,
+    onToggleDownload: (Episode) -> Unit,
     onOpenPodcast: (Long) -> Unit,
     onAddBookmark: (positionSeconds: Long, note: String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -217,6 +221,73 @@ fun EpisodeDetailScreen(
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }
+                    OutlinedButton(
+                        onClick = { onToggleFavorite(view) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = if (view.isFavorited) {
+                            ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            )
+                        } else {
+                            ButtonDefaults.outlinedButtonColors()
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (view.isFavorited) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (view.isFavorited) R.string.favorite_remove else R.string.favorite_add,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onToggleDownload(ep) },
+                        enabled = !isDownloading,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = if (isDownloaded) {
+                            ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            )
+                        } else {
+                            ButtonDefaults.outlinedButtonColors()
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isDownloaded) R.drawable.ic_trash else R.drawable.ic_download,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                when {
+                                    isDownloading -> R.string.download_in_progress
+                                    isDownloaded -> R.string.download_remove
+                                    else -> R.string.download_save
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -339,23 +410,23 @@ fun EpisodeDetailScreen(
                         )
                         IconButton(
                             onClick = { onPlay(ep, bm.positionSeconds * 1000L) },
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = stringResource(R.string.common_play),
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                         IconButton(
                             onClick = { onDeleteBookmark(bm.id) },
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_trash),
                                 contentDescription = stringResource(R.string.common_delete),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }

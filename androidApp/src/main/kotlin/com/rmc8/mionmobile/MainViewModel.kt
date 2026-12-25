@@ -4,19 +4,24 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmc8.mionmobile.shared.Bookmark
+import com.rmc8.mionmobile.shared.BookmarkView
 import com.rmc8.mionmobile.shared.DirectoryPodcast
+import com.rmc8.mionmobile.shared.DownloadRecord
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.EpisodeView
 import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.ListeningStatsSummary
+import com.rmc8.mionmobile.shared.OpmlCodec
 import com.rmc8.mionmobile.shared.ParsedFeed
+import com.rmc8.mionmobile.shared.Playlist
 import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.shared.QueueItemView
 import com.rmc8.mionmobile.shared.RecentEpisode
 import com.rmc8.mionmobile.shared.createPlatformStore
 import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.ui.ThemeMode
 import com.rmc8.mionmobile.ui.formatErrorMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +62,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingSeekMs = MutableStateFlow<Long?>(null)
     val pendingSeekMs: StateFlow<Long?> = _pendingSeekMs.asStateFlow()
+
+    private val downloadsDir = File(application.filesDir, "downloads")
+
+    private val _downloads = MutableStateFlow<Map<Long, DownloadRecord>>(emptyMap())
+    val downloads: StateFlow<Map<Long, DownloadRecord>> = _downloads.asStateFlow()
+
+    private val _downloadingIds = MutableStateFlow<Set<Long>>(emptySet())
+    val downloadingIds: StateFlow<Set<Long>> = _downloadingIds.asStateFlow()
+
+    private val _allBookmarks = MutableStateFlow<List<BookmarkView>>(emptyList())
+    val allBookmarks: StateFlow<List<BookmarkView>> = _allBookmarks.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(
+        ThemeMode.fromStorage(
+            application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("mion-theme-mode", null),
+        ),
+    )
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _selectedEpisode = MutableStateFlow<Episode?>(null)
     val selectedEpisode: StateFlow<Episode?> = _selectedEpisode.asStateFlow()
@@ -147,7 +174,113 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshStats()
             refreshRecentEpisodes()
             refreshQueue()
+            refreshDownloads()
         }
+    }
+
+    fun refreshDownloads() {
+        viewModelScope.launch {
+            _downloads.value = repository.downloads().associateBy { it.episodeId }
+        }
+    }
+
+    fun localAudioPath(episodeId: Long): String? =
+        _downloads.value[episodeId]?.localPath?.takeIf { File(it).exists() }
+
+    fun toggleDownload(episode: Episode) {
+        val existing = _downloads.value[episode.id]
+        if (existing != null) {
+            EpisodeDownloader.deleteFile(existing.localPath)
+            viewModelScope.launch {
+                repository.deleteDownload(episode.id)
+                refreshDownloads()
+                _message.value = getApplication<Application>().getString(R.string.msg_download_deleted)
+            }
+            return
+        }
+        if (episode.id in _downloadingIds.value) return
+        _downloadingIds.value = _downloadingIds.value + episode.id
+        viewModelScope.launch {
+            runCatching {
+                val (path, size) = EpisodeDownloader.download(downloadsDir, episode.id, episode.audioUrl)
+                repository.saveDownload(episode.id, path, size)
+            }.onSuccess {
+                refreshDownloads()
+                _message.value = getApplication<Application>().getString(R.string.msg_downloaded, episode.title)
+            }.onFailure { err ->
+                _message.value = formatErrorMessage(getApplication(), err, R.string.error_network)
+            }
+            _downloadingIds.value = _downloadingIds.value - episode.id
+        }
+    }
+
+    fun clearAllDownloads() {
+        val current = _downloads.value.values.toList()
+        EpisodeDownloader.clearDir(downloadsDir)
+        viewModelScope.launch {
+            current.forEach { repository.deleteDownload(it.episodeId) }
+            refreshDownloads()
+            _message.value = getApplication<Application>().getString(R.string.msg_downloads_cleared)
+        }
+    }
+
+    fun refreshAllBookmarks() {
+        viewModelScope.launch {
+            _allBookmarks.value = repository.allBookmarks()
+        }
+    }
+
+    fun refreshPlaylists() {
+        viewModelScope.launch {
+            _playlists.value = repository.playlists()
+        }
+    }
+
+    fun createPlaylist(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.createPlaylist(name)
+            refreshPlaylists()
+            _message.value = getApplication<Application>().getString(R.string.msg_playlist_created)
+        }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            repository.deletePlaylist(playlistId)
+            refreshPlaylists()
+            _message.value = getApplication<Application>().getString(R.string.msg_playlist_deleted)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        queuePrefs.edit().putString("mion-theme-mode", mode.storageValue).apply()
+    }
+
+    fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)
+
+    fun notifyOpmlExported() {
+        _message.value = getApplication<Application>().getString(R.string.msg_opml_exported)
+    }
+
+    fun importOpmlText(xml: String) {
+        viewModelScope.launch {
+            val urls = OpmlCodec.parseFeedUrls(xml)
+            val existing = podcasts.value.mapTo(mutableSetOf()) { it.feedUrl }
+            val fresh = urls.filter { it !in existing }
+            var added = 0
+            for (url in fresh) {
+                repository.addPodcast(url).onSuccess { added++ }
+            }
+            refreshStats()
+            refreshRecentEpisodes()
+            _message.value = getApplication<Application>().getString(R.string.msg_opml_imported, added)
+        }
+    }
+
+    fun notifyOpmlImportFailed() {
+        _message.value = getApplication<Application>().getString(R.string.msg_opml_import_failed)
     }
 
     fun refreshQueue() {
@@ -289,8 +422,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_currentEpisodeView.value?.episode?.id == view.episode.id) {
                 _currentEpisodeView.value = repository.episodeView(view.episode.id)
             }
+            _recentEpisodes.value = _recentEpisodes.value.map { item ->
+                if (item.episode.id == view.episode.id) item.copy(completed = next) else item
+            }
             refreshHistory()
             refreshStats()
+        }
+    }
+
+    fun toggleRecentEpisodeCompleted(item: RecentEpisode) {
+        val next = !item.completed
+        val durMs = item.episode.durationSeconds * 1000L
+        viewModelScope.launch {
+            repository.setEpisodeCompleted(item.episode.id, next, durMs)
+            _recentEpisodes.value = _recentEpisodes.value.map {
+                if (it.episode.id == item.episode.id) it.copy(completed = next) else it
+            }
+            loadEpisodeViews(item.episode.podcastId)
+            refreshHistory()
+            refreshStats()
+        }
+    }
+
+    fun togglePodcastFavorite(podcast: Podcast) {
+        val next = !podcast.isFavorited
+        viewModelScope.launch {
+            repository.setPodcastFavorited(podcast.id, next)
+        }
+    }
+
+    fun toggleEpisodeFavorite(episodeId: Long, podcastId: Long, current: Boolean) {
+        val next = !current
+        viewModelScope.launch {
+            repository.setEpisodeFavorited(episodeId, next)
+            _recentEpisodes.value = _recentEpisodes.value.map { item ->
+                if (item.episode.id == episodeId) item.copy(isFavorited = next) else item
+            }
+            _episodeViews.value = _episodeViews.value.map { view ->
+                if (view.episode.id == episodeId) view.copy(isFavorited = next) else view
+            }
+            if (_currentEpisodeView.value?.episode?.id == episodeId) {
+                _currentEpisodeView.value = _currentEpisodeView.value?.copy(isFavorited = next)
+            }
         }
     }
 
@@ -306,6 +479,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.deleteBookmark(bookmarkId)
             _episodeBookmarks.value = repository.bookmarks(episodeId)
+            _allBookmarks.value = repository.allBookmarks()
             _message.value = getApplication<Application>().getString(R.string.msg_bookmark_deleted)
         }
     }

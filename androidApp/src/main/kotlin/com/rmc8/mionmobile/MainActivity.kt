@@ -6,10 +6,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +58,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,14 +118,18 @@ import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.shared.RecentEpisode
+import com.rmc8.mionmobile.ui.BookmarksScreen
 import com.rmc8.mionmobile.ui.DiscoverScreen
 import com.rmc8.mionmobile.ui.EpisodeDetailScreen
 import com.rmc8.mionmobile.ui.HistoryScreen
 import com.rmc8.mionmobile.ui.PlayerSheet
+import com.rmc8.mionmobile.ui.PlaylistsScreen
 import com.rmc8.mionmobile.ui.PodcastArtwork
 import com.rmc8.mionmobile.ui.PodcastDetailScreen
 import com.rmc8.mionmobile.ui.QueueScreen
+import com.rmc8.mionmobile.ui.SettingsScreen
 import com.rmc8.mionmobile.ui.StatsScreen
+import com.rmc8.mionmobile.ui.ThemeMode
 import com.rmc8.mionmobile.ui.theme.MionMobileTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -223,8 +233,15 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         setContent {
-            MionMobileTheme {
-                MionMobileApp()
+            val viewModel: MainViewModel = viewModel()
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            MionMobileTheme(darkTheme = darkTheme) {
+                MionMobileApp(viewModel = viewModel)
             }
         }
     }
@@ -266,6 +283,11 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val queueItems by viewModel.queue.collectAsStateWithLifecycle()
     val autoPlay by viewModel.autoPlay.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val downloadingIds by viewModel.downloadingIds.collectAsStateWithLifecycle()
+    val allBookmarks by viewModel.allBookmarks.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 
     val visiblePodcasts = remember(podcasts, optimisticPodcasts, optimisticUnsubscribedIds) {
         val realFiltered = podcasts.filter { it.id !in optimisticUnsubscribedIds }
@@ -285,8 +307,50 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     var durationMs by remember { mutableLongStateOf(0L) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var playerSheetOpen by remember { mutableStateOf(false) }
+    var sleepTimerRemainingSeconds by remember { mutableStateOf<Long?>(null) }
+    var sleepAtEpisodeEnd by remember { mutableStateOf(false) }
 
     val latestEpisodeId by rememberUpdatedState(selectedEpisode?.id)
+    val latestSleepAtEpisodeEnd by rememberUpdatedState(sleepAtEpisodeEnd)
+
+    val exportOpmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/x-opml"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(viewModel.exportOpmlText())
+                }
+            }.onSuccess { viewModel.notifyOpmlExported() }
+        }
+    }
+
+    val importOpmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                }.orEmpty()
+            }.onSuccess { xml ->
+                viewModel.importOpmlText(xml)
+            }.onFailure {
+                viewModel.notifyOpmlImportFailed()
+            }
+        }
+    }
+
+    LaunchedEffect(sleepTimerRemainingSeconds) {
+        val current = sleepTimerRemainingSeconds ?: return@LaunchedEffect
+        if (current <= 0L) {
+            controller?.playWhenReady = false
+            sleepTimerRemainingSeconds = null
+            return@LaunchedEffect
+        }
+        delay(1000)
+        sleepTimerRemainingSeconds = (current - 1L).coerceAtLeast(0L)
+    }
 
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -299,6 +363,11 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
+                    if (latestSleepAtEpisodeEnd) {
+                        sleepAtEpisodeEnd = false
+                        activeController?.playWhenReady = false
+                        return
+                    }
                     val finishedId = latestEpisodeId ?: return
                     viewModel.advanceQueueAfter(finishedId)
                 }
@@ -360,9 +429,11 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                 }
             }
             .build()
+        val localPath = viewModel.localAudioPath(episode.id)
+        val audioUri = if (localPath != null) Uri.fromFile(java.io.File(localPath)) else Uri.parse(episode.audioUrl)
         val mediaItem = MediaItem.Builder()
             .setMediaId(episode.id.toString())
-            .setUri(episode.audioUrl)
+            .setUri(audioUri)
             .setMediaMetadata(metadata)
             .build()
         active.stop()
@@ -583,6 +654,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             onLoadMore = viewModel::loadMoreRecentEpisodes,
                             onPlayEpisode = viewModel::selectEpisode,
                             onEnqueue = { id -> viewModel.enqueueEpisode(id) },
+                            onPlayNext = { id -> viewModel.enqueueEpisode(id, playNext = true) },
+                            onToggleFavorite = { item ->
+                                viewModel.toggleEpisodeFavorite(item.episode.id, item.episode.podcastId, item.isFavorited)
+                            },
+                            onToggleCompleted = { item -> viewModel.toggleRecentEpisodeCompleted(item) },
+                            onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
                             onOpenPodcast = { podcastId -> backStack.add(PodcastRoute(podcastId)) },
                             onOpenDiscover = { selectTopLevel(DiscoverRoute) },
                         )
@@ -644,17 +721,27 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<BookmarksRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_bookmarks_title),
-                            description = stringResource(R.string.empty_bookmarks_desc),
+                        LaunchedEffect(Unit) { viewModel.refreshAllBookmarks() }
+                        BookmarksScreen(
+                            items = allBookmarks,
                             contentPadding = innerPadding,
+                            onOpenEpisode = { epId, posMs ->
+                                if (posMs != null) {
+                                    viewModel.loadEpisodeDetail(epId)
+                                }
+                                backStack.add(EpisodeRoute(epId))
+                            },
+                            onDeleteBookmark = { epId, bmId -> viewModel.deleteBookmark(epId, bmId) },
                         )
                     }
                     entry<PlaylistsRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_playlists_title),
-                            description = stringResource(R.string.empty_playlists_desc),
+                        LaunchedEffect(Unit) { viewModel.refreshPlaylists() }
+                        PlaylistsScreen(
+                            playlists = playlists,
                             contentPadding = innerPadding,
+                            onCreatePlaylist = viewModel::createPlaylist,
+                            onDeletePlaylist = viewModel::deletePlaylist,
+                            onOpenPlaylist = { /* detail screen planned */ },
                         )
                     }
                     entry<QueueRoute> {
@@ -683,10 +770,16 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<SettingsRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_settings_title),
-                            description = stringResource(R.string.empty_settings_desc),
+                        SettingsScreen(
+                            themeMode = themeMode,
+                            downloadCount = downloads.size,
+                            downloadBytes = downloads.values.sumOf { it.sizeBytes },
+                            podcastCount = podcasts.size,
                             contentPadding = innerPadding,
+                            onSelectTheme = viewModel::setThemeMode,
+                            onClearDownloads = viewModel::clearAllDownloads,
+                            onExportOpml = { exportOpmlLauncher.launch("mion-subscriptions.opml") },
+                            onImportOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
                         )
                     }
                     entry<PodcastRoute> { route ->
@@ -695,10 +788,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         PodcastDetailScreen(
                             podcast = targetPodcast,
                             episodes = episodeViews,
+                            downloadedIds = downloads.keys,
                             refreshing = refreshingPodcastId == route.podcastId,
                             selectedEpisodeId = selectedEpisode?.id,
                             contentPadding = innerPadding,
                             onRefresh = { targetPodcast?.let(viewModel::refreshPodcast) },
+                            onTogglePodcastFavorite = { targetPodcast?.let(viewModel::togglePodcastFavorite) },
                             onUnsubscribe = {
                                 targetPodcast?.let {
                                     viewModel.unsubscribePodcast(it.id, it.title, it.feedUrl)
@@ -707,7 +802,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             },
                             onPlayEpisode = { ep -> viewModel.playEpisodeAt(ep) },
                             onEnqueue = { id -> viewModel.enqueueEpisode(id) },
+                            onPlayNext = { id -> viewModel.enqueueEpisode(id, playNext = true) },
                             onToggleCompleted = viewModel::toggleEpisodeCompleted,
+                            onToggleFavorite = { view ->
+                                viewModel.toggleEpisodeFavorite(view.episode.id, view.episode.podcastId, view.isFavorited)
+                            },
+                            onToggleDownload = viewModel::toggleDownload,
                             onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
                         )
                     }
@@ -716,12 +816,18 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         EpisodeDetailScreen(
                             view = currentEpisodeView,
                             bookmarks = episodeBookmarks,
+                            isDownloaded = route.episodeId in downloads,
+                            isDownloading = route.episodeId in downloadingIds,
                             isCurrentPlayingEpisode = selectedEpisode?.id == route.episodeId,
                             currentPositionMs = positionMs,
                             contentPadding = innerPadding,
                             onPlay = { ep, seekMs -> viewModel.playEpisodeAt(ep, seekMs) },
                             onEnqueue = { id -> viewModel.enqueueEpisode(id) },
                             onToggleCompleted = viewModel::toggleEpisodeCompleted,
+                            onToggleFavorite = { view ->
+                                viewModel.toggleEpisodeFavorite(view.episode.id, view.episode.podcastId, view.isFavorited)
+                            },
+                            onToggleDownload = viewModel::toggleDownload,
                             onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
                             onAddBookmark = { posSec, note -> viewModel.addBookmark(route.episodeId, posSec, note) },
                             onDeleteBookmark = { bmId -> viewModel.deleteBookmark(route.episodeId, bmId) },
@@ -741,11 +847,26 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
             positionMs = positionMs,
             durationMs = durationMs,
             playbackSpeed = playbackSpeed,
+            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+            sleepAtEpisodeEnd = sleepAtEpisodeEnd,
             onDismiss = { playerSheetOpen = false },
             onTogglePlay = ::togglePlayPause,
             onSeekTo = ::seekTo,
             onSkipBy = ::skipBy,
             onSetSpeed = ::setSpeed,
+            onSetSleepTimerMinutes = { minutes ->
+                sleepAtEpisodeEnd = false
+                sleepTimerRemainingSeconds = minutes?.let { it * 60L }
+            },
+            onSetSleepAtEpisodeEnd = {
+                sleepTimerRemainingSeconds = null
+                sleepAtEpisodeEnd = !sleepAtEpisodeEnd
+            },
+            onQuickBookmark = {
+                selectedEpisode?.let { ep ->
+                    viewModel.addBookmark(ep.id, positionMs / 1000L, "")
+                }
+            },
             onOpenNewEpisodes = { selectTopLevel(NewEpisodesRoute) },
         )
     }
@@ -888,6 +1009,10 @@ private fun NewEpisodesScreen(
     onLoadMore: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueue: (Long) -> Unit,
+    onPlayNext: (Long) -> Unit,
+    onToggleFavorite: (RecentEpisode) -> Unit,
+    onToggleCompleted: (RecentEpisode) -> Unit,
+    onOpenEpisode: (Long) -> Unit,
     onOpenPodcast: (Long) -> Unit,
     onOpenDiscover: () -> Unit,
 ) {
@@ -968,6 +1093,10 @@ private fun NewEpisodesScreen(
                             isPlaying = item.episode.id == selectedEpisodeId,
                             onPlay = { onPlayEpisode(item.episode) },
                             onEnqueue = { onEnqueue(item.episode.id) },
+                            onPlayNext = { onPlayNext(item.episode.id) },
+                            onToggleFavorite = { onToggleFavorite(item) },
+                            onToggleCompleted = { onToggleCompleted(item) },
+                            onOpenDetail = { onOpenEpisode(item.episode.id) },
                             onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
                         )
                         if (index < items.lastIndex) {
@@ -1016,9 +1145,14 @@ private fun RecentEpisodeRow(
     isPlaying: Boolean,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleCompleted: () -> Unit,
+    onOpenDetail: () -> Unit,
     onOpenPodcast: () -> Unit,
 ) {
     val episode = item.episode
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1055,7 +1189,16 @@ private fun RecentEpisodeRow(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (item.isFavorited) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_heart_filled),
+                        contentDescription = stringResource(R.string.favorites_filter),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
             }
             val date = formatDate(episode.publishedAt)
             val duration = formatDuration(episode.durationSeconds * 1000)
@@ -1079,20 +1222,71 @@ private fun RecentEpisodeRow(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onEnqueue, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_list_plus),
-                    contentDescription = stringResource(R.string.queue_add),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onPlay, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = stringResource(R.string.common_play),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp),
                 )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_horizontal),
+                        contentDescription = stringResource(R.string.action_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_start), null, Modifier.size(18.dp)) },
+                        text = { Text(stringResource(R.string.action_play_next), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onPlayNext() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_list_plus), null, Modifier.size(18.dp)) },
+                        text = { Text(stringResource(R.string.queue_add), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (item.isFavorited) R.drawable.ic_heart_filled else R.drawable.ic_heart),
+                                null,
+                                Modifier.size(18.dp),
+                            )
+                        },
+                        text = {
+                            Text(
+                                stringResource(if (item.isFavorited) R.string.favorite_remove else R.string.favorite_add),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleFavorite() },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) },
+                        text = {
+                            Text(
+                                stringResource(if (item.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleCompleted() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_view_details), style = MaterialTheme.typography.bodySmall) },
+                        onClick = { menuOpen = false; onOpenDetail() },
+                    )
+                }
             }
         }
     }
@@ -1124,6 +1318,10 @@ private fun SubscriptionsScreen(
     var viewMode by remember {
         mutableStateOf(PodcastsViewMode.fromStorage(prefs.getString(PODCASTS_VIEW_KEY, null)))
     }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    val displayedPodcasts = remember(podcasts, favoritesOnly) {
+        if (favoritesOnly) podcasts.filter { it.isFavorited } else podcasts
+    }
 
     fun selectViewMode(mode: PodcastsViewMode) {
         viewMode = mode
@@ -1146,8 +1344,50 @@ private fun SubscriptionsScreen(
                 text = stringResource(R.string.subscriptions_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Surface(
+                    onClick = { favoritesOnly = !favoritesOnly },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (favoritesOnly) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (favoritesOnly) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                            ),
+                            contentDescription = null,
+                            tint = if (favoritesOnly) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.favorites_filter),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (favoritesOnly) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
                 ViewModeButton(
                     iconRes = R.drawable.ic_view_list,
                     contentDescription = stringResource(R.string.subscriptions_view_list),
@@ -1164,7 +1404,7 @@ private fun SubscriptionsScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-        if (podcasts.isEmpty()) {
+        if (displayedPodcasts.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1172,15 +1412,19 @@ private fun SubscriptionsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.subscriptions_empty),
+                    text = stringResource(
+                        if (favoritesOnly) R.string.favorites_empty_podcasts else R.string.subscriptions_empty,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
-                    onClick = onOpenDiscover,
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Text(stringResource(R.string.recent_find_podcasts))
+                if (!favoritesOnly) {
+                    OutlinedButton(
+                        onClick = onOpenDiscover,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(stringResource(R.string.recent_find_podcasts))
+                    }
                 }
             }
         } else if (viewMode == PodcastsViewMode.LIST) {
@@ -1188,12 +1432,12 @@ private fun SubscriptionsScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
-                itemsIndexed(podcasts, key = { _, podcast -> podcast.id }) { index, podcast ->
+                itemsIndexed(displayedPodcasts, key = { _, podcast -> podcast.id }) { index, podcast ->
                     PodcastListRow(
                         podcast = podcast,
                         onClick = { onOpenPodcast(podcast) },
                     )
-                    if (index < podcasts.lastIndex) {
+                    if (index < displayedPodcasts.lastIndex) {
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outline,
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -1215,7 +1459,7 @@ private fun SubscriptionsScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                gridItems(podcasts, key = { it.id }) { podcast ->
+                gridItems(displayedPodcasts, key = { it.id }) { podcast ->
                     PodcastGridTile(
                         podcast = podcast,
                         onClick = { onOpenPodcast(podcast) },
@@ -1274,12 +1518,26 @@ private fun PodcastListRow(
             modifier = Modifier.size(48.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = podcast.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = podcast.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (podcast.isFavorited) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_heart_filled),
+                        contentDescription = stringResource(R.string.favorites_filter),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             podcast.author?.let {
                 Text(
                     text = it,
@@ -1312,12 +1570,26 @@ private fun PodcastGridTile(
                 .aspectRatio(1f),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = podcast.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = podcast.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (podcast.isFavorited) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_heart_filled),
+                        contentDescription = stringResource(R.string.favorites_filter),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             podcast.author?.let {
                 Text(
                     text = it,
@@ -1415,19 +1687,20 @@ private fun EpisodeRow(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onEnqueue, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_list_plus),
-                    contentDescription = stringResource(R.string.queue_add),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onPlay, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = stringResource(R.string.common_play),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            IconButton(onClick = onEnqueue, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_list_plus),
+                    contentDescription = stringResource(R.string.queue_add),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

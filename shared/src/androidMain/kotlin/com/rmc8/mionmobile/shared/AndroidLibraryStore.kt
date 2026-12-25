@@ -60,6 +60,8 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             """.trimIndent(),
         )
         ensureColumnExists("playback_progress", "completed", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumnExists("podcasts", "is_favorited", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumnExists("episodes", "is_favorited", "INTEGER NOT NULL DEFAULT 0")
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS bookmarks (
@@ -84,6 +86,36 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_listening_events_occurred_at ON listening_events(occurred_at)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS downloads (
+                episode_id INTEGER PRIMARY KEY,
+                local_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                downloaded_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlist_items (
+                playlist_id INTEGER NOT NULL,
+                episode_id INTEGER NOT NULL,
+                position INTEGER NOT NULL,
+                added_at INTEGER NOT NULL,
+                PRIMARY KEY (playlist_id, episode_id)
+            )
+            """.trimIndent(),
+        )
     }
 
     private fun ensureColumnExists(table: String, column: String, definition: String) {
@@ -104,7 +136,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun listPodcasts(): List<Podcast> = withContext(Dispatchers.IO) {
         db.rawQuery(
-            "SELECT id, title, author, feed_url, image_url, description FROM podcasts ORDER BY title COLLATE NOCASE",
+            "SELECT id, title, author, feed_url, image_url, description, is_favorited FROM podcasts ORDER BY title COLLATE NOCASE",
             null,
         ).use { cursor ->
             buildList {
@@ -117,6 +149,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                             feedUrl = cursor.getString(3),
                             imageUrl = cursor.getStringOrNull(4),
                             description = cursor.getStringOrNull(5),
+                            isFavorited = cursor.getInt(6) != 0,
                         ),
                     )
                 }
@@ -126,9 +159,14 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun upsertPodcast(feedUrl: String, feed: ParsedFeed): Podcast = withContext(Dispatchers.IO) {
         val title = feed.title.ifBlank { feedUrl }
-        val existingId = db.rawQuery("SELECT id FROM podcasts WHERE feed_url = ?", arrayOf(feedUrl)).use { cursor ->
-            if (cursor.moveToFirst()) cursor.getLong(0) else null
+        val existingRow = db.rawQuery(
+            "SELECT id, is_favorited FROM podcasts WHERE feed_url = ?",
+            arrayOf(feedUrl),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to (cursor.getInt(1) != 0) else null
         }
+        val existingId = existingRow?.first
+        val isFavorited = existingRow?.second ?: false
         val values = ContentValues().apply {
             put("title", title)
             put("author", feed.author)
@@ -150,6 +188,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             feedUrl = feedUrl,
             imageUrl = feed.imageUrl,
             description = feed.description,
+            isFavorited = isFavorited,
         )
     }
 
@@ -232,6 +271,14 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                 "DELETE FROM bookmarks WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
                 arrayOf(podcastId.toString()),
             )
+            db.execSQL(
+                "DELETE FROM downloads WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
+                arrayOf(podcastId.toString()),
+            )
+            db.execSQL(
+                "DELETE FROM playlist_items WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
+                arrayOf(podcastId.toString()),
+            )
             db.execSQL("DELETE FROM listening_events WHERE podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("episodes", "podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("podcasts", "id = ?", arrayOf(podcastId.toString()))
@@ -273,9 +320,10 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         db.rawQuery(
             """
             SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url
+                   p.title, p.image_url, e.is_favorited, COALESCE(pp.completed, 0)
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
             ORDER BY e.published_at DESC, e.id DESC
             LIMIT ? OFFSET ?
             """.trimIndent(),
@@ -297,6 +345,8 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                             ),
                             podcastTitle = cursor.getString(8),
                             podcastImageUrl = cursor.getStringOrNull(9),
+                            isFavorited = cursor.getInt(10) != 0,
+                            completed = cursor.getInt(11) != 0,
                         ),
                     )
                 }
@@ -476,7 +526,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
                    p.title, p.image_url,
                    COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
-                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0)
+                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
             LEFT JOIN playback_progress pp ON pp.episode_id = e.id
@@ -497,7 +547,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
                    p.title, p.image_url,
                    COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
-                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0)
+                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
             LEFT JOIN playback_progress pp ON pp.episode_id = e.id
@@ -529,7 +579,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             """
             SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
                    p.title, p.image_url,
-                   pp.position_ms, pp.duration_ms, pp.completed, pp.updated_at
+                   pp.position_ms, pp.duration_ms, pp.completed, pp.updated_at, e.is_favorited
             FROM playback_progress pp
             INNER JOIN episodes e ON e.id = pp.episode_id
             INNER JOIN podcasts p ON p.id = e.podcast_id
@@ -704,7 +754,200 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         durationMs = getLong(11),
         completed = getInt(12) != 0,
         updatedAt = getLong(13),
+        isFavorited = getInt(14) != 0,
     )
+
+    override suspend fun listDownloads(): List<DownloadRecord> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT episode_id, local_path, size_bytes, downloaded_at FROM downloads ORDER BY downloaded_at DESC",
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        DownloadRecord(
+                            episodeId = cursor.getLong(0),
+                            localPath = cursor.getString(1),
+                            sizeBytes = cursor.getLong(2),
+                            downloadedAt = cursor.getLong(3),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun getDownload(episodeId: Long): DownloadRecord? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT episode_id, local_path, size_bytes, downloaded_at FROM downloads WHERE episode_id = ?",
+            arrayOf(episodeId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                DownloadRecord(
+                    episodeId = cursor.getLong(0),
+                    localPath = cursor.getString(1),
+                    sizeBytes = cursor.getLong(2),
+                    downloadedAt = cursor.getLong(3),
+                )
+            } else {
+                null
+            }
+        }
+    }
+
+    override suspend fun saveDownload(record: DownloadRecord) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("episode_id", record.episodeId)
+            put("local_path", record.localPath)
+            put("size_bytes", record.sizeBytes)
+            put("downloaded_at", record.downloadedAt)
+        }
+        db.insertWithOnConflict("downloads", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        Unit
+    }
+
+    override suspend fun deleteDownload(episodeId: Long) = withContext(Dispatchers.IO) {
+        db.delete("downloads", "episode_id = ?", arrayOf(episodeId.toString()))
+        Unit
+    }
+
+    override suspend fun listAllBookmarks(): List<BookmarkView> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT b.id, b.episode_id, b.position_seconds, b.note, b.created_at,
+                   e.title, p.id, p.title, p.image_url
+            FROM bookmarks b
+            INNER JOIN episodes e ON e.id = b.episode_id
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            ORDER BY b.created_at DESC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        BookmarkView(
+                            bookmark = Bookmark(
+                                id = cursor.getLong(0),
+                                episodeId = cursor.getLong(1),
+                                positionSeconds = cursor.getLong(2),
+                                note = cursor.getStringOrNull(3),
+                                createdAt = cursor.getLong(4),
+                            ),
+                            episodeTitle = cursor.getString(5),
+                            podcastId = cursor.getLong(6),
+                            podcastTitle = cursor.getString(7),
+                            podcastImageUrl = cursor.getStringOrNull(8),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun listPlaylists(): List<Playlist> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT pl.id, pl.name, COUNT(pi.episode_id), pl.created_at
+            FROM playlists pl
+            LEFT JOIN playlist_items pi ON pi.playlist_id = pl.id
+            GROUP BY pl.id, pl.name, pl.created_at
+            ORDER BY pl.created_at DESC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        Playlist(
+                            id = cursor.getLong(0),
+                            name = cursor.getString(1),
+                            episodeCount = cursor.getInt(2),
+                            createdAt = cursor.getLong(3),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun createPlaylist(name: String, createdAt: Long): Playlist = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("name", name)
+            put("created_at", createdAt)
+        }
+        val id = db.insertOrThrow("playlists", null, values)
+        Playlist(id = id, name = name, episodeCount = 0, createdAt = createdAt)
+    }
+
+    override suspend fun deletePlaylist(playlistId: Long) = withContext(Dispatchers.IO) {
+        db.beginTransaction()
+        try {
+            db.delete("playlist_items", "playlist_id = ?", arrayOf(playlistId.toString()))
+            db.delete("playlists", "id = ?", arrayOf(playlistId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) = withContext(Dispatchers.IO) {
+        val nextPos = db.rawQuery(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?",
+            arrayOf(playlistId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+        val values = ContentValues().apply {
+            put("playlist_id", playlistId)
+            put("episode_id", episodeId)
+            put("position", nextPos)
+            put("added_at", addedAt)
+        }
+        db.insertWithOnConflict("playlist_items", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        Unit
+    }
+
+    override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) = withContext(Dispatchers.IO) {
+        db.delete(
+            "playlist_items",
+            "playlist_id = ? AND episode_id = ?",
+            arrayOf(playlistId.toString(), episodeId.toString()),
+        )
+        Unit
+    }
+
+    override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url,
+                   COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
+                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
+            FROM playlist_items pi
+            INNER JOIN episodes e ON e.id = pi.episode_id
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            WHERE pi.playlist_id = ?
+            ORDER BY pi.position ASC, pi.added_at ASC
+            """.trimIndent(),
+            arrayOf(playlistId.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toEpisodeView())
+            }
+        }
+    }
+
+    override suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply { put("is_favorited", if (favorited) 1 else 0) }
+        db.update("podcasts", values, "id = ?", arrayOf(podcastId.toString()))
+        Unit
+    }
+
+    override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply { put("is_favorited", if (favorited) 1 else 0) }
+        db.update("episodes", values, "id = ?", arrayOf(episodeId.toString()))
+        Unit
+    }
 }
 
 private fun android.database.Cursor.getStringOrNull(index: Int): String? =

@@ -276,44 +276,44 @@ private fun QueueRow(
             IconButton(
                 onClick = onMoveUp,
                 enabled = index > 0,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_up),
                     contentDescription = stringResource(R.string.queue_move_up),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
                 onClick = onMoveDown,
                 enabled = index < total - 1,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_down),
                     contentDescription = stringResource(R.string.queue_move_down),
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            IconButton(
-                onClick = onPlay,
-                modifier = Modifier.size(34.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.common_play),
                     modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
+                onClick = onPlay,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.common_play),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_trash),
                     contentDescription = stringResource(R.string.queue_remove),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

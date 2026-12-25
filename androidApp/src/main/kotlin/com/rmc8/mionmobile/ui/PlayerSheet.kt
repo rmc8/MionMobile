@@ -52,11 +52,16 @@ fun PlayerSheet(
     positionMs: Long,
     durationMs: Long,
     playbackSpeed: Float,
+    sleepTimerRemainingSeconds: Long?,
+    sleepAtEpisodeEnd: Boolean,
     onDismiss: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSkipBy: (Long) -> Unit,
     onSetSpeed: (Float) -> Unit,
+    onSetSleepTimerMinutes: (Int?) -> Unit,
+    onSetSleepAtEpisodeEnd: () -> Unit,
+    onQuickBookmark: () -> Unit,
     onOpenNewEpisodes: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -245,6 +250,105 @@ fun PlayerSheet(
                             )
                         }
                     }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val sleepOptions = listOf(
+                        null to stringResource(R.string.sleep_off),
+                        15 to "15m",
+                        30 to "30m",
+                        60 to "60m",
+                    )
+                    sleepOptions.forEach { (mins, label) ->
+                        val selected = if (mins == null) {
+                            sleepTimerRemainingSeconds == null && !sleepAtEpisodeEnd
+                        } else {
+                            false
+                        }
+                        Surface(
+                            onClick = { onSetSleepTimerMinutes(mins) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onBackground
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onSetSleepAtEpisodeEnd,
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (sleepAtEpisodeEnd) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (sleepAtEpisodeEnd) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
+                        ),
+                        modifier = Modifier.weight(1.2f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sleep_end_of_ep),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (sleepAtEpisodeEnd) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                if (sleepTimerRemainingSeconds != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.sleep_remaining,
+                            formatPlayerDuration(sleepTimerRemainingSeconds * 1000L),
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onQuickBookmark,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_bookmark),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.player_quick_bookmark),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
             }
         }

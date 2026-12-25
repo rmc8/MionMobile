@@ -132,4 +132,54 @@ class LibraryRepository(
 
     suspend fun listeningStats(days: Int = 84): ListeningStatsSummary =
         store.getListeningStats(days = days.coerceAtLeast(7), nowMs = now())
+
+    suspend fun downloads(): List<DownloadRecord> = store.listDownloads()
+
+    suspend fun download(episodeId: Long): DownloadRecord? = store.getDownload(episodeId)
+
+    suspend fun saveDownload(episodeId: Long, localPath: String, sizeBytes: Long) {
+        store.saveDownload(
+            DownloadRecord(
+                episodeId = episodeId,
+                localPath = localPath,
+                sizeBytes = sizeBytes.coerceAtLeast(0L),
+                downloadedAt = now(),
+            ),
+        )
+    }
+
+    suspend fun deleteDownload(episodeId: Long) {
+        store.deleteDownload(episodeId)
+    }
+
+    suspend fun allBookmarks(): List<BookmarkView> = store.listAllBookmarks()
+
+    suspend fun playlists(): List<Playlist> = store.listPlaylists()
+
+    suspend fun createPlaylist(name: String): Playlist =
+        store.createPlaylist(name.trim(), now())
+
+    suspend fun deletePlaylist(playlistId: Long) {
+        store.deletePlaylist(playlistId)
+    }
+
+    suspend fun addToPlaylist(playlistId: Long, episodeId: Long) {
+        store.addToPlaylist(playlistId, episodeId, now())
+    }
+
+    suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
+        store.removeFromPlaylist(playlistId, episodeId)
+    }
+
+    suspend fun playlistEpisodes(playlistId: Long): List<EpisodeView> =
+        store.listPlaylistEpisodes(playlistId)
+
+    suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) {
+        store.setPodcastFavorited(podcastId, favorited)
+        _podcasts.value = store.listPodcasts()
+    }
+
+    suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
+        store.setEpisodeFavorited(episodeId, favorited)
+    }
 }

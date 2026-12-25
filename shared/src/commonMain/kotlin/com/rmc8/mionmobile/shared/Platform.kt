@@ -23,6 +23,19 @@ interface LibraryStore {
     suspend fun deleteBookmark(bookmarkId: Long)
     suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long)
     suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary
+    suspend fun listDownloads(): List<DownloadRecord>
+    suspend fun getDownload(episodeId: Long): DownloadRecord?
+    suspend fun saveDownload(record: DownloadRecord)
+    suspend fun deleteDownload(episodeId: Long)
+    suspend fun listAllBookmarks(): List<BookmarkView>
+    suspend fun listPlaylists(): List<Playlist>
+    suspend fun createPlaylist(name: String, createdAt: Long): Playlist
+    suspend fun deletePlaylist(playlistId: Long)
+    suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long)
+    suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long)
+    suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView>
+    suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean)
+    suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean)
 }
 
 interface RssFetcher {

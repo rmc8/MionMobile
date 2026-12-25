@@ -7,6 +7,7 @@ data class Podcast(
     val feedUrl: String,
     val imageUrl: String?,
     val description: String?,
+    val isFavorited: Boolean = false,
 )
 
 data class Episode(
@@ -53,6 +54,8 @@ data class RecentEpisode(
     val episode: Episode,
     val podcastTitle: String,
     val podcastImageUrl: String?,
+    val isFavorited: Boolean = false,
+    val completed: Boolean = false,
 )
 
 data class DirectoryPodcast(
@@ -88,6 +91,7 @@ data class EpisodeView(
     val durationMs: Long,
     val completed: Boolean,
     val updatedAt: Long,
+    val isFavorited: Boolean = false,
 )
 
 data class Bookmark(
@@ -116,4 +120,26 @@ data class ListeningStatsSummary(
     val streakDays: Int,
     val daily: List<DailyListening>,
     val topPodcasts: List<PodcastListeningStat>,
+)
+
+data class DownloadRecord(
+    val episodeId: Long,
+    val localPath: String,
+    val sizeBytes: Long,
+    val downloadedAt: Long,
+)
+
+data class BookmarkView(
+    val bookmark: Bookmark,
+    val episodeTitle: String,
+    val podcastId: Long,
+    val podcastTitle: String,
+    val podcastImageUrl: String?,
+)
+
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val episodeCount: Int,
+    val createdAt: Long,
 )

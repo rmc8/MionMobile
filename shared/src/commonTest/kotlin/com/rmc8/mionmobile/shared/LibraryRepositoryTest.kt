@@ -12,8 +12,14 @@ class LibraryRepositoryTest {
         val progress = mutableMapOf<Long, PlaybackProgress>()
         val queueIds = mutableListOf<Long>()
         val completedIds = mutableSetOf<Long>()
+        val favPodcastIds = mutableSetOf<Long>()
+        val favEpisodeIds = mutableSetOf<Long>()
         val bookmarks = mutableListOf<Bookmark>()
         val events = mutableListOf<Triple<Long, Long, Long>>() // epId, podId, sec
+        val downloads = mutableMapOf<Long, DownloadRecord>()
+        val playlists = mutableListOf<Playlist>()
+        val playlistItems = mutableMapOf<Long, MutableList<Long>>()
+        private var nextPlaylistId = 1L
         private var nextBookmarkId = 1L
         private var nextPodcastId = 1L
         private var nextEpisodeId = 1L
@@ -124,7 +130,7 @@ class LibraryRepositoryTest {
             return episodes.filter { it.podcastId == podcastId }.mapNotNull { ep ->
                 val p = podcastMap[ep.podcastId] ?: return@mapNotNull null
                 val prog = progress[ep.id]
-                EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L)
+                EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L, isFavorited = ep.id in favEpisodeIds)
             }
         }
 
@@ -132,7 +138,7 @@ class LibraryRepositoryTest {
             val ep = episodes.firstOrNull { it.id == episodeId } ?: return null
             val p = podcasts.firstOrNull { it.id == ep.podcastId } ?: return null
             val prog = progress[ep.id]
-            return EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L)
+            return EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L, isFavorited = ep.id in favEpisodeIds)
         }
 
         override suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long, updatedAt: Long) {
@@ -175,6 +181,62 @@ class LibraryRepositoryTest {
                 daily = List(days) { DailyListening(it, if (it == days - 1) total else 0L) },
                 topPodcasts = byPod,
             )
+        }
+
+        override suspend fun listDownloads(): List<DownloadRecord> = downloads.values.toList()
+
+        override suspend fun getDownload(episodeId: Long): DownloadRecord? = downloads[episodeId]
+
+        override suspend fun saveDownload(record: DownloadRecord) {
+            downloads[record.episodeId] = record
+        }
+
+        override suspend fun deleteDownload(episodeId: Long) {
+            downloads.remove(episodeId)
+        }
+
+        override suspend fun listAllBookmarks(): List<BookmarkView> = bookmarks.mapNotNull { bm ->
+            val ep = episodes.firstOrNull { it.id == bm.episodeId } ?: return@mapNotNull null
+            val p = podcasts.firstOrNull { it.id == ep.podcastId } ?: return@mapNotNull null
+            BookmarkView(bm, ep.title, p.id, p.title, p.imageUrl)
+        }
+
+        override suspend fun listPlaylists(): List<Playlist> = playlists.map { pl ->
+            pl.copy(episodeCount = playlistItems[pl.id]?.size ?: 0)
+        }
+
+        override suspend fun createPlaylist(name: String, createdAt: Long): Playlist {
+            val pl = Playlist(nextPlaylistId++, name, 0, createdAt)
+            playlists.add(pl)
+            playlistItems[pl.id] = mutableListOf()
+            return pl
+        }
+
+        override suspend fun deletePlaylist(playlistId: Long) {
+            playlists.removeAll { it.id == playlistId }
+            playlistItems.remove(playlistId)
+        }
+
+        override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) {
+            val list = playlistItems.getOrPut(playlistId) { mutableListOf() }
+            if (episodeId !in list) list.add(episodeId)
+        }
+
+        override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
+            playlistItems[playlistId]?.remove(episodeId)
+        }
+
+        override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> =
+            playlistItems[playlistId].orEmpty().mapNotNull { getEpisodeView(it) }
+
+        override suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) {
+            if (favorited) favPodcastIds.add(podcastId) else favPodcastIds.remove(podcastId)
+            val idx = podcasts.indexOfFirst { it.id == podcastId }
+            if (idx >= 0) podcasts[idx] = podcasts[idx].copy(isFavorited = favorited)
+        }
+
+        override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
+            if (favorited) favEpisodeIds.add(episodeId) else favEpisodeIds.remove(episodeId)
         }
     }
 
@@ -378,5 +440,39 @@ class LibraryRepositoryTest {
         assertEquals(120L, stats.totalSeconds)
         assertEquals(1, stats.completedCount)
         assertEquals(1, stats.topPodcasts.size)
+    }
+
+    @Test
+    fun opmlExportAndParseRoundTrip() = runTest {
+        val sample = listOf(
+            Podcast(1, "Show & One", "A", "https://example.com/a.xml", null, null),
+            Podcast(2, "Show \"Two\"", "B", "https://example.com/b.xml?x=1&y=2", null, null),
+        )
+        val xml = OpmlCodec.export(sample)
+        val urls = OpmlCodec.parseFeedUrls(xml)
+        assertEquals(
+            listOf("https://example.com/a.xml", "https://example.com/b.xml?x=1&y=2"),
+            urls,
+        )
+    }
+
+    @Test
+    fun favoritesToggleForPodcastAndEpisode() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        })
+        val added = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val ep = repo.episodes(added.id).single()
+
+        repo.setPodcastFavorited(added.id, true)
+        assertTrue(repo.podcasts.value.single().isFavorited)
+        repo.setPodcastFavorited(added.id, false)
+        assertTrue(!repo.podcasts.value.single().isFavorited)
+
+        repo.setEpisodeFavorited(ep.id, true)
+        assertTrue(repo.episodeView(ep.id)?.isFavorited == true)
+        repo.setEpisodeFavorited(ep.id, false)
+        assertTrue(repo.episodeView(ep.id)?.isFavorited == false)
     }
 }

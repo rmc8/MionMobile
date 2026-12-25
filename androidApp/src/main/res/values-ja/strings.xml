@@ -194,4 +194,53 @@
     <string name="stats_days">%1$d日</string>
     <string name="stats_heatmap_title">直近 12 週間</string>
     <string name="stats_top_shows">よく聴く番組</string>
+
+    <!-- Downloads -->
+    <string name="download_save">ダウンロード</string>
+    <string name="download_in_progress">DL中…</string>
+    <string name="download_remove">DL削除</string>
+    <string name="msg_downloaded">ダウンロードしました: %1$s</string>
+    <string name="msg_download_deleted">ダウンロードを削除しました</string>
+    <string name="msg_downloads_cleared">ダウンロードをすべて削除しました</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">新しいプレイリスト名</string>
+    <string name="playlist_create">作成</string>
+    <string name="msg_playlist_created">プレイリストを作成しました</string>
+    <string name="msg_playlist_deleted">プレイリストを削除しました</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">外観</string>
+    <string name="settings_theme">テーマ</string>
+    <string name="settings_theme_system">システム</string>
+    <string name="settings_theme_light">ライト</string>
+    <string name="settings_theme_dark">ダーク</string>
+    <string name="settings_storage">ストレージ</string>
+    <string name="settings_downloads_usage">オフラインダウンロード</string>
+    <string name="settings_clear_downloads">すべて削除</string>
+    <string name="settings_backup">バックアップ</string>
+    <string name="settings_opml">OPML 購読リスト</string>
+    <string name="settings_opml_desc">%1$d番組</string>
+    <string name="settings_import">インポート</string>
+    <string name="settings_export">エクスポート</string>
+    <string name="settings_about">アプリ情報</string>
+    <string name="msg_opml_exported">OPML を書き出しました</string>
+    <string name="msg_opml_imported">%1$d件の新規フィードを取り込みました</string>
+    <string name="msg_opml_import_failed">OPML の読み込みに失敗しました</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">OFF</string>
+    <string name="sleep_end_of_ep">終了時</string>
+    <string name="sleep_remaining">スリープまで %1$s</string>
+    <string name="player_quick_bookmark">現在位置をブックマーク</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">お気に入り</string>
+    <string name="favorite_add">お気に入り</string>
+    <string name="favorite_remove">お気に入り解除</string>
+    <string name="action_more">その他の操作</string>
+    <string name="action_play_next">次に再生</string>
+    <string name="action_view_details">詳細を開く</string>
+    <string name="status_favorites">お気に入り</string>
+    <string name="favorites_empty_podcasts">お気に入りの番組はまだありません。</string>
 </resources>

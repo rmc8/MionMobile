@@ -176,11 +176,12 @@ private fun HistoryRow(
                 }
             }
         }
-        IconButton(onClick = onPlay, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = Icons.Default.PlayArrow,
                 contentDescription = stringResource(R.string.common_play),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp),
             )
         }
     }
