@@ -233,6 +233,9 @@
     <string name="sleep_end_of_ep">End</string>
     <string name="sleep_remaining">Sleep in %1$s</string>
     <string name="player_quick_bookmark">Bookmark this spot</string>
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_bookmark_short">Bookmark</string>
 
     <!-- Favorites & more actions -->
     <string name="favorites_filter">Favorites</string>

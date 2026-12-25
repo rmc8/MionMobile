@@ -233,6 +233,9 @@
     <string name="sleep_end_of_ep">終了時</string>
     <string name="sleep_remaining">スリープまで %1$s</string>
     <string name="player_quick_bookmark">現在位置をブックマーク</string>
+    <string name="player_now_playing">再生中</string>
+    <string name="player_sleep_timer">スリープ</string>
+    <string name="player_bookmark_short">保存</string>
 
     <!-- Favorites & more actions -->
     <string name="favorites_filter">お気に入り</string>
