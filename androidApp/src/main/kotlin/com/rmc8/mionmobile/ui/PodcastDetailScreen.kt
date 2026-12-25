@@ -345,19 +345,25 @@ fun PodcastDetailScreen(
                 key = { _, view -> view.episode.id },
                 contentType = { _, _ -> "podcast_episode" },
             ) { index, view ->
-                PodcastEpisodeDetailRow(
-                    view = view,
-                    isDownloaded = view.episode.id in downloadedIds,
-                    isPlaying = view.episode.id == selectedEpisodeId,
-                    onOpenDetail = { onOpenEpisode(view.episode.id) },
-                    onPlay = { onPlayEpisode(view.episode) },
+                EpisodeSwipeRow(
+                    completed = view.completed,
                     onEnqueue = { onEnqueue(view.episode.id) },
-                    onPlayNext = { onPlayNext(view.episode.id) },
                     onToggleCompleted = { onToggleCompleted(view) },
-                    onToggleFavorite = { onToggleFavorite(view) },
-                    onToggleDownload = { onToggleDownload(view.episode) },
-                    onAddToPlaylist = { onAddToPlaylist(view.episode.id) },
-                )
+                ) {
+                    PodcastEpisodeDetailRow(
+                        view = view,
+                        isDownloaded = view.episode.id in downloadedIds,
+                        isPlaying = view.episode.id == selectedEpisodeId,
+                        onOpenDetail = { onOpenEpisode(view.episode.id) },
+                        onPlay = { onPlayEpisode(view.episode) },
+                        onEnqueue = { onEnqueue(view.episode.id) },
+                        onPlayNext = { onPlayNext(view.episode.id) },
+                        onToggleCompleted = { onToggleCompleted(view) },
+                        onToggleFavorite = { onToggleFavorite(view) },
+                        onToggleDownload = { onToggleDownload(view.episode) },
+                        onAddToPlaylist = { onAddToPlaylist(view.episode.id) },
+                    )
+                }
                 if (index < filteredEpisodes.lastIndex) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outline,
@@ -426,6 +432,7 @@ private fun PodcastEpisodeDetailRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onOpenDetail)
             .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

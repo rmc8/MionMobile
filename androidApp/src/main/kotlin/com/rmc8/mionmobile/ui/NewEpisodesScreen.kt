@@ -136,18 +136,24 @@ internal fun NewEpisodesScreen(
                         key = { _, item -> item.episode.id },
                         contentType = { _, _ -> "recent_episode" },
                     ) { index, item ->
-                        RecentEpisodeRow(
-                            item = item,
-                            isPlaying = item.episode.id == selectedEpisodeId,
-                            onPlay = { onPlayEpisode(item.episode) },
+                        EpisodeSwipeRow(
+                            completed = item.completed,
                             onEnqueue = { onEnqueue(item.episode.id) },
-                            onPlayNext = { onPlayNext(item.episode.id) },
-                            onToggleFavorite = { onToggleFavorite(item) },
                             onToggleCompleted = { onToggleCompleted(item) },
-                            onAddToPlaylist = { onAddToPlaylist(item.episode.id) },
-                            onOpenDetail = { onOpenEpisode(item.episode.id) },
-                            onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
-                        )
+                        ) {
+                            RecentEpisodeRow(
+                                item = item,
+                                isPlaying = item.episode.id == selectedEpisodeId,
+                                onPlay = { onPlayEpisode(item.episode) },
+                                onEnqueue = { onEnqueue(item.episode.id) },
+                                onPlayNext = { onPlayNext(item.episode.id) },
+                                onToggleFavorite = { onToggleFavorite(item) },
+                                onToggleCompleted = { onToggleCompleted(item) },
+                                onAddToPlaylist = { onAddToPlaylist(item.episode.id) },
+                                onOpenDetail = { onOpenEpisode(item.episode.id) },
+                                onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
+                            )
+                        }
                         if (index < items.lastIndex) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outline,
@@ -205,6 +211,7 @@ private fun RecentEpisodeRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onPlay)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
