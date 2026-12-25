@@ -51,6 +51,7 @@ jobs:
           ./gradlew :shared:testAndroidHostTest :androidApp:assembleRelease :androidApp:bundleRelease
       - name: Collect APK and AAB
         run: |
+          rm -rf dist
           mkdir -p dist
           APK=$(find androidApp/build/outputs/apk/release -name '*.apk' | head -1)
           AAB=$(find androidApp/build/outputs/bundle/release -name '*.aab' | head -1)
