@@ -26,8 +26,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -261,15 +259,15 @@ fun DiscoverScreen(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompactSelect(
+                            MionSelect(
                                 selectedValue = country,
-                                options = countryOptions,
+                                options = countryOptions.map { it.value to it.label },
                                 onSelect = { country = it },
                                 modifier = Modifier.weight(1f),
                             )
-                            CompactSelect(
+                            MionSelect(
                                 selectedValue = lang,
-                                options = LANG_OPTIONS,
+                                options = LANG_OPTIONS.map { it.value to it.label },
                                 onSelect = { lang = it },
                                 modifier = Modifier.weight(1f),
                             )
@@ -386,21 +384,21 @@ fun DiscoverScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompactSelect(
+                            MionSelect(
                                 selectedValue = country,
-                                options = countryOptions,
+                                options = countryOptions.map { it.value to it.label },
                                 onSelect = { country = it },
                                 modifier = Modifier.weight(1.1f),
                             )
-                            CompactSelect(
+                            MionSelect(
                                 selectedValue = chartGenre,
-                                options = genreOptions,
+                                options = genreOptions.map { it.value to it.label },
                                 onSelect = { chartGenre = it },
                                 modifier = Modifier.weight(1.2f),
                             )
-                            CompactSelect(
+                            MionSelect(
                                 selectedValue = chartLimit,
-                                options = CHART_LIMITS,
+                                options = CHART_LIMITS.map { it.value to it.label },
                                 onSelect = { chartLimit = it },
                                 modifier = Modifier.weight(0.9f),
                             )
@@ -817,53 +815,6 @@ private fun PreviewSheetContent(
             }
         }
         Spacer(Modifier.height(4.dp))
-    }
-}
-
-@Composable
-private fun CompactSelect(
-    selectedValue: String,
-    options: List<LiteralSelectOption>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label ?: selectedValue
-    Box(modifier = modifier) {
-        Surface(
-            onClick = { expanded = true },
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth().height(38.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.padding(horizontal = 10.dp),
-            ) {
-                Text(
-                    text = selectedLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            options.forEach { opt ->
-                DropdownMenuItem(
-                    text = { Text(opt.label, style = MaterialTheme.typography.bodySmall) },
-                    onClick = {
-                        expanded = false
-                        onSelect(opt.value)
-                    },
-                )
-            }
-        }
     }
 }
 

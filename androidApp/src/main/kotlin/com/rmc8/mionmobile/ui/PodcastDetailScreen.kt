@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -268,14 +266,14 @@ fun PodcastDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallDropdown(
-                        selectedLabel = stringResource(statusFilter.labelRes),
+                    MionSelect(
+                        selectedValue = statusFilter,
                         options = EpisodeStatusFilter.entries.map { it to stringResource(it.labelRes) },
                         onSelect = { statusFilter = it },
                         modifier = Modifier.weight(1f),
                     )
-                    SmallDropdown(
-                        selectedLabel = stringResource(sortOrder.labelRes),
+                    MionSelect(
+                        selectedValue = sortOrder,
                         options = EpisodeSortOrder.entries.map { it to stringResource(it.labelRes) },
                         onSelect = { sortOrder = it },
                         modifier = Modifier.weight(1f),
@@ -481,52 +479,6 @@ private fun PodcastEpisodeDetailRow(
                     contentDescription = stringResource(R.string.common_play),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> SmallDropdown(
-    selectedLabel: String,
-    options: List<Pair<T, String>>,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        Surface(
-            onClick = { expanded = true },
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth().height(36.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.padding(horizontal = 10.dp),
-            ) {
-                Text(
-                    text = selectedLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            options.forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(label, style = MaterialTheme.typography.bodySmall) },
-                    onClick = {
-                        expanded = false
-                        onSelect(value)
-                    },
                 )
             }
         }

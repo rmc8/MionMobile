@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -163,6 +164,8 @@ fun EpisodeDetailScreen(
                         Text(
                             text = stringResource(R.string.common_play),
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
@@ -180,6 +183,8 @@ fun EpisodeDetailScreen(
                         Text(
                             text = stringResource(R.string.queue_add),
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }
@@ -207,6 +212,8 @@ fun EpisodeDetailScreen(
                                 if (view.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed,
                             ),
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }
@@ -255,26 +262,26 @@ fun EpisodeDetailScreen(
                 OutlinedTextField(
                     value = posInput,
                     onValueChange = { posInput = it },
-                    placeholder = { Text("0:00") },
+                    placeholder = { Text("0:00", maxLines = 1) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                     ),
-                    modifier = Modifier.weight(0.32f),
+                    modifier = Modifier.width(84.dp).height(56.dp),
                 )
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    placeholder = { Text(stringResource(R.string.bookmark_note_placeholder)) },
+                    placeholder = { Text(stringResource(R.string.bookmark_note_placeholder), maxLines = 1) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                     ),
-                    modifier = Modifier.weight(0.68f),
+                    modifier = Modifier.weight(1f).height(56.dp),
                 )
                 Button(
                     onClick = {
@@ -283,9 +290,14 @@ fun EpisodeDetailScreen(
                         noteInput = ""
                     },
                     shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     modifier = Modifier.height(56.dp),
                 ) {
-                    Text(stringResource(R.string.bookmark_add))
+                    Text(
+                        text = stringResource(R.string.bookmark_add),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
 
