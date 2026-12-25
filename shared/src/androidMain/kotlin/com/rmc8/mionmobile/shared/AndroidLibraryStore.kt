@@ -557,6 +557,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
 
         val bucketSeconds = LongArray(days)
+        val hourlySeconds = LongArray(24)
+        val weekdaySeconds = LongArray(7) // 0=Mon .. 6=Sun
+        val cal = java.util.Calendar.getInstance()
         db.rawQuery(
             "SELECT occurred_at, listened_seconds FROM listening_events WHERE occurred_at >= ?",
             arrayOf(windowStart.toString()),
@@ -568,10 +571,35 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                 if (idx in 0 until days) {
                     bucketSeconds[idx] += sec
                 }
+                cal.timeInMillis = occurred
+                val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                if (hour in 0..23) hourlySeconds[hour] += sec
+                val dow = when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+                    java.util.Calendar.MONDAY -> 0
+                    java.util.Calendar.TUESDAY -> 1
+                    java.util.Calendar.WEDNESDAY -> 2
+                    java.util.Calendar.THURSDAY -> 3
+                    java.util.Calendar.FRIDAY -> 4
+                    java.util.Calendar.SATURDAY -> 5
+                    else -> 6
+                }
+                weekdaySeconds[dow] += sec
             }
         }
 
         val daily = bucketSeconds.mapIndexed { idx, sec -> DailyListening(idx, sec) }
+        val activeDays = bucketSeconds.count { it > 0L }
+
+        var longestStreak = 0
+        var run = 0
+        for (sec in bucketSeconds) {
+            if (sec > 0L) {
+                run++
+                if (run > longestStreak) longestStreak = run
+            } else {
+                run = 0
+            }
+        }
 
         var streak = 0
         var checkIdx = days - 1
@@ -612,6 +640,10 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             streakDays = streak,
             daily = daily,
             topPodcasts = topPodcasts,
+            activeDays = activeDays,
+            longestStreakDays = longestStreak,
+            hourly = hourlySeconds.toList(),
+            weekdays = weekdaySeconds.toList(),
         )
     }
 

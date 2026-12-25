@@ -194,7 +194,7 @@ private data class EpisodeRoute(val episodeId: Long) : NavKey
 
 private val leftBottomTabs = listOf(
     BottomTab(NewEpisodesRoute, R.string.nav_new, icon = Icons.Default.Home),
-    BottomTab(SubscriptionsRoute, R.string.nav_podcasts, icon = Icons.AutoMirrored.Filled.List),
+    BottomTab(SubscriptionsRoute, R.string.nav_podcasts, iconRes = R.drawable.ic_library),
 )
 
 private val rightBottomTabs = listOf(
@@ -205,12 +205,12 @@ private val rightBottomTabs = listOf(
 private val topLevelRoutes: Set<NavKey> = (leftBottomTabs + rightBottomTabs).map { it.route }.toSet()
 
 private val drawerItems = listOf(
-    DrawerItem(StatsRoute, R.string.nav_stats, Icons.Default.DateRange),
-    DrawerItem(HistoryRoute, R.string.nav_history, Icons.Default.DateRange),
-    DrawerItem(HostsRoute, R.string.nav_hosts, Icons.Default.Face),
-    DrawerItem(BookmarksRoute, R.string.nav_bookmarks, Icons.Default.Star),
-    DrawerItem(PlaylistsRoute, R.string.nav_playlists, Icons.AutoMirrored.Filled.List),
-    DrawerItem(SettingsRoute, R.string.nav_settings, Icons.Default.Settings),
+    DrawerItem(StatsRoute, R.string.nav_stats, iconRes = R.drawable.ic_bar_chart),
+    DrawerItem(HistoryRoute, R.string.nav_history, iconRes = R.drawable.ic_history),
+    DrawerItem(HostsRoute, R.string.nav_hosts, iconRes = R.drawable.ic_users),
+    DrawerItem(BookmarksRoute, R.string.nav_bookmarks, iconRes = R.drawable.ic_bookmark),
+    DrawerItem(PlaylistsRoute, R.string.nav_playlists, iconRes = R.drawable.ic_playlist),
+    DrawerItem(SettingsRoute, R.string.nav_settings, icon = Icons.Default.Settings),
 )
 
 private fun topLevelTitleRes(route: NavKey): Int? = when (route) {
@@ -624,6 +624,22 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                     },
                     actions = {
                         if (isTopLevel) {
+                            if (mionServerUrl.isNotBlank()) {
+                                IconButton(
+                                    onClick = { backStack.add(SettingsRoute) },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_cloud_check),
+                                        contentDescription = stringResource(R.string.settings_mion_server),
+                                        tint = if (mionSyncing) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     viewModel.refreshStats()
@@ -631,8 +647,9 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                                 },
                             ) {
                                 Icon(
-                                    Icons.Default.Person,
+                                    painter = painterResource(R.drawable.ic_menu),
                                     contentDescription = stringResource(R.string.nav_profile_menu),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }

@@ -308,4 +308,10 @@
     <string name="settings_swipe_right">右スワイプ</string>
     <string name="settings_swipe_left">左スワイプ</string>
     <string name="swipe_none">なし</string>
+    <string name="stats_active_days">聴取日数</string>
+    <string name="stats_longest_streak">最長連続</string>
+    <string name="stats_daily_avg">1日平均</string>
+    <string name="stats_last_7_days">直近 7 日間</string>
+    <string name="stats_by_hour">時間帯別</string>
+    <string name="stats_by_weekday">曜日別</string>
 </resources>

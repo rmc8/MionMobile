@@ -107,12 +107,13 @@ internal fun EpisodeMoreMenu(
             }
             if (onAddToPlaylist != null) {
                 DropdownMenuItem(
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_list_plus), null, Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_playlist), null, Modifier.size(18.dp)) },
                     text = { Text(stringResource(R.string.playlist_add_episode), style = MaterialTheme.typography.bodySmall) },
                     onClick = { menuOpen = false; onAddToPlaylist() },
                 )
             }
             DropdownMenuItem(
+                leadingIcon = { Icon(painterResource(R.drawable.ic_info), null, Modifier.size(18.dp)) },
                 text = { Text(stringResource(R.string.action_view_details), style = MaterialTheme.typography.bodySmall) },
                 onClick = { menuOpen = false; onOpenDetail() },
             )

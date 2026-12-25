@@ -61,7 +61,8 @@ internal data class BottomTab(
 internal data class DrawerItem(
     val route: NavKey,
     val labelRes: Int,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    val iconRes: Int? = null,
 )
 
 @Composable
@@ -133,7 +134,16 @@ internal fun DrawerContent(
         items.forEach { item ->
             NavigationDrawerItem(
                 label = { Text(stringResource(item.labelRes)) },
-                icon = { Icon(item.icon, contentDescription = null) },
+                icon = {
+                    when {
+                        item.icon != null -> Icon(item.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                        item.iconRes != null -> Icon(
+                            painter = painterResource(item.iconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
                 selected = currentRoute == item.route,
                 onClick = { onNavigate(item.route) },
                 shape = RoundedCornerShape(10.dp),

@@ -120,6 +120,10 @@ data class ListeningStatsSummary(
     val streakDays: Int,
     val daily: List<DailyListening>,
     val topPodcasts: List<PodcastListeningStat>,
+    val activeDays: Int = 0,
+    val longestStreakDays: Int = 0,
+    val hourly: List<Long> = List(24) { 0L },
+    val weekdays: List<Long> = List(7) { 0L },
 )
 
 data class DownloadRecord(
