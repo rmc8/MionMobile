@@ -1,0 +1,185 @@
+package com.rmc8.mionmobile.shared
+
+import android.text.Html
+import android.util.Xml
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+class AndroidRssFetcher : RssFetcher {
+    override suspend fun fetch(url: String): ParsedFeed = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "MionMobile/0.1.0")
+            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                error("HTTP $code while fetching feed")
+            }
+            val parser = Xml.newPullParser().apply {
+                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                setInput(connection.inputStream, null)
+            }
+            parseFeed(parser)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseFeed(parser: XmlPullParser): ParsedFeed {
+        var feedTitle: String? = null
+        var author: String? = null
+        var description: String? = null
+        var imageUrl: String? = null
+        val episodes = mutableListOf<ParsedEpisode>()
+
+        var inItem = false
+        var itemTitle: String? = null
+        var itemGuid: String? = null
+        var itemAudioUrl: String? = null
+        var itemDuration: Long = 0
+        var itemPublishedAt: Long = 0
+        var itemDescription: String? = null
+
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    when (parser.name) {
+                        "item" -> {
+                            inItem = true
+                            itemTitle = null
+                            itemGuid = null
+                            itemAudioUrl = null
+                            itemDuration = 0
+                            itemPublishedAt = 0
+                            itemDescription = null
+                        }
+                        "title" -> {
+                            val text = readText(parser)
+                            if (inItem) itemTitle = text else if (feedTitle == null) feedTitle = text
+                        }
+                        "itunes:author", "author" -> {
+                            val text = readText(parser)
+                            if (!inItem && author == null) author = text
+                        }
+                        "itunes:duration" -> {
+                            if (inItem) itemDuration = parseDuration(readText(parser))
+                        }
+                        "guid" -> {
+                            if (inItem) itemGuid = readText(parser)
+                        }
+                        "pubDate", "published" -> {
+                            if (inItem) itemPublishedAt = parseDate(readText(parser))
+                        }
+                        "enclosure" -> {
+                            if (inItem) {
+                                val url = parser.getAttributeValue(null, "url")
+                                if (!url.isNullOrBlank() && itemAudioUrl == null) itemAudioUrl = url.trim()
+                            }
+                        }
+                        "itunes:image" -> {
+                            val href = parser.getAttributeValue(null, "href")
+                            if (!inItem && !href.isNullOrBlank() && imageUrl == null) imageUrl = href.trim()
+                        }
+                        "description", "summary" -> {
+                            val text = readText(parser)
+                            if (inItem) {
+                                if (itemDescription == null) itemDescription = text
+                            } else if (description == null) {
+                                description = text
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    if (parser.name == "item") {
+                        inItem = false
+                        val audio = itemAudioUrl
+                        if (!audio.isNullOrBlank()) {
+                            val title = itemTitle?.takeIf { it.isNotBlank() } ?: "Untitled episode"
+                            episodes += ParsedEpisode(
+                                guid = itemGuid?.takeIf { it.isNotBlank() } ?: "$audio#$title",
+                                title = title,
+                                audioUrl = audio,
+                                durationSeconds = itemDuration,
+                                publishedAt = itemPublishedAt,
+                                description = cleanHtml(itemDescription),
+                            )
+                        }
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return ParsedFeed(
+            title = feedTitle?.trim().orEmpty(),
+            author = author?.trim()?.takeIf { it.isNotEmpty() },
+            description = cleanHtml(description),
+            imageUrl = imageUrl,
+            episodes = episodes,
+        )
+    }
+
+    private fun readText(parser: XmlPullParser): String {
+        val builder = StringBuilder()
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.TEXT -> builder.append(parser.text)
+                XmlPullParser.END_DOCUMENT -> return builder.toString()
+            }
+        }
+        return builder.toString()
+    }
+
+    private fun cleanHtml(value: String?): String? {
+        if (value.isNullOrBlank()) return null
+        return Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun parseDuration(raw: String): Long {
+        val text = raw.trim()
+        if (text.isEmpty()) return 0
+        text.toLongOrNull()?.let { return it.coerceAtLeast(0) }
+        val parts = text.split(':').mapNotNull { it.trim().toLongOrNull() }
+        return when (parts.size) {
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> 0
+        }
+    }
+
+    private fun parseDate(raw: String): Long {
+        val text = raw.trim()
+        if (text.isEmpty()) return 0
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss ZZZ",
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        )
+        for (pattern in patterns) {
+            val format = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            try {
+                return format.parse(text)?.time ?: continue
+            } catch (_: Exception) {
+                // try next pattern
+            }
+        }
+        return 0
+    }
+}
