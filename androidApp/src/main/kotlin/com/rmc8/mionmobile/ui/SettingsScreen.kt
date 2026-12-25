@@ -52,6 +52,7 @@ fun SettingsScreen(
     mionServerUrl: String,
     mionApiKey: String,
     mionTesting: Boolean,
+    mionSyncing: Boolean,
     mionConnectionStatus: String?,
     contentPadding: PaddingValues,
     onSelectTheme: (ThemeMode) -> Unit,
@@ -59,6 +60,7 @@ fun SettingsScreen(
     onExportOpml: () -> Unit,
     onImportOpml: () -> Unit,
     onTestMionConnection: (String, String) -> Unit,
+    onSyncMionSubscriptions: (String, String) -> Unit,
 ) {
     var serverUrlInput by remember(mionServerUrl) { mutableStateOf(mionServerUrl) }
     var apiKeyInput by remember(mionApiKey) { mutableStateOf(mionApiKey) }
@@ -218,13 +220,13 @@ fun SettingsScreen(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
                     onClick = { onTestMionConnection(serverUrlInput, apiKeyInput) },
-                    enabled = !mionTesting && serverUrlInput.isNotBlank(),
+                    enabled = !mionTesting && !mionSyncing && serverUrlInput.isNotBlank(),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     modifier = Modifier.height(36.dp),
                 ) {
                     Text(
@@ -236,14 +238,29 @@ fun SettingsScreen(
                         softWrap = false,
                     )
                 }
-                mionConnectionStatus?.let { status ->
+                OutlinedButton(
+                    onClick = { onSyncMionSubscriptions(serverUrlInput, apiKeyInput) },
+                    enabled = !mionTesting && !mionSyncing && serverUrlInput.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) {
                     Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        text = stringResource(
+                            if (mionSyncing) R.string.settings_mion_syncing else R.string.settings_mion_sync_subs,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
+            }
+            mionConnectionStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

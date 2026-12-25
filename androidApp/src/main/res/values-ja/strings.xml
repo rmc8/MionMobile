@@ -257,4 +257,7 @@
     <string name="settings_mion_test">接続テスト</string>
     <string name="settings_mion_testing">接続確認中…</string>
     <string name="settings_mion_connected">接続成功（Mion %1$s）</string>
+    <string name="settings_mion_sync_subs">購読を同期</string>
+    <string name="settings_mion_syncing">同期中…</string>
+    <string name="settings_mion_synced">新規%1$d番組を同期しました（全%2$d番組）</string>
 </resources>

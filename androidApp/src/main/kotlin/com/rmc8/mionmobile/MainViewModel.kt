@@ -106,6 +106,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _mionTesting = MutableStateFlow(false)
     val mionTesting: StateFlow<Boolean> = _mionTesting.asStateFlow()
 
+    private val _mionSyncing = MutableStateFlow(false)
+    val mionSyncing: StateFlow<Boolean> = _mionSyncing.asStateFlow()
+
     private val _mionConnectionStatus = MutableStateFlow<String?>(null)
     val mionConnectionStatus: StateFlow<String?> = _mionConnectionStatus.asStateFlow()
 
@@ -308,12 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAndTestMionServer(baseUrl: String, apiKey: String) {
         val trimmedUrl = baseUrl.trim()
         val trimmedKey = apiKey.trim()
-        _mionServerUrl.value = trimmedUrl
-        _mionApiKey.value = trimmedKey
-        queuePrefs.edit()
-            .putString("mion-server-url", trimmedUrl)
-            .putString("mion-api-key", trimmedKey)
-            .apply()
+        saveMionCredentials(trimmedUrl, trimmedKey)
         _mionTesting.value = true
         _mionConnectionStatus.value = null
         viewModelScope.launch {
@@ -326,6 +324,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _mionTesting.value = false
         }
+    }
+
+    fun syncSubscriptionsFromMion(baseUrl: String, apiKey: String) {
+        val trimmedUrl = baseUrl.trim()
+        val trimmedKey = apiKey.trim()
+        saveMionCredentials(trimmedUrl, trimmedKey)
+        _mionSyncing.value = true
+        _mionConnectionStatus.value = null
+        viewModelScope.launch {
+            val result = mionClient.fetchSubscriptions(MionServerConfig(trimmedUrl, trimmedKey))
+            result.onSuccess { remoteList ->
+                val active = remoteList.filter {
+                    it.subscribed && !it.isLocal &&
+                        (it.rssUrl.startsWith("http://") || it.rssUrl.startsWith("https://"))
+                }
+                val localByUrl = podcasts.value.associateBy { it.feedUrl }
+                var added = 0
+                for (remote in active) {
+                    val existing = localByUrl[remote.rssUrl]
+                    if (existing == null) {
+                        repository.addPodcast(remote.rssUrl).onSuccess { created ->
+                            added++
+                            if (remote.isFavorited) {
+                                repository.setPodcastFavorited(created.id, true)
+                            }
+                        }
+                    } else if (remote.isFavorited && !existing.isFavorited) {
+                        repository.setPodcastFavorited(existing.id, true)
+                    }
+                }
+                refreshStats()
+                refreshRecentEpisodes()
+                _mionConnectionStatus.value = getApplication<Application>()
+                    .getString(R.string.settings_mion_synced, added, active.size)
+            }.onFailure { err ->
+                _mionConnectionStatus.value = formatErrorMessage(getApplication(), err)
+            }
+            _mionSyncing.value = false
+        }
+    }
+
+    private fun saveMionCredentials(url: String, key: String) {
+        _mionServerUrl.value = url
+        _mionApiKey.value = key
+        queuePrefs.edit()
+            .putString("mion-server-url", url)
+            .putString("mion-api-key", key)
+            .apply()
     }
 
     fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)

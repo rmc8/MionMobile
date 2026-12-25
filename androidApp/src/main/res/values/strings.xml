@@ -257,4 +257,7 @@
     <string name="settings_mion_test">Test connection</string>
     <string name="settings_mion_testing">Testing…</string>
     <string name="settings_mion_connected">Connected (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Sync shows</string>
+    <string name="settings_mion_syncing">Syncing…</string>
+    <string name="settings_mion_synced">Synced %1$d new shows (%2$d total)</string>
 </resources>

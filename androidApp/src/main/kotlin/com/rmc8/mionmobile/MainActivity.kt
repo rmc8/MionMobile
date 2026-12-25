@@ -289,6 +289,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val mionServerUrl by viewModel.mionServerUrl.collectAsStateWithLifecycle()
     val mionApiKey by viewModel.mionApiKey.collectAsStateWithLifecycle()
     val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
+    val mionSyncing by viewModel.mionSyncing.collectAsStateWithLifecycle()
     val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
 
     val visiblePodcasts = remember(podcasts, optimisticPodcasts, optimisticUnsubscribedIds) {
@@ -804,6 +805,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             mionServerUrl = mionServerUrl,
                             mionApiKey = mionApiKey,
                             mionTesting = mionTesting,
+                            mionSyncing = mionSyncing,
                             mionConnectionStatus = mionConnectionStatus,
                             contentPadding = innerPadding,
                             onSelectTheme = viewModel::setThemeMode,
@@ -811,6 +813,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             onExportOpml = { exportOpmlLauncher.launch("mion-subscriptions.opml") },
                             onImportOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
                             onTestMionConnection = viewModel::saveAndTestMionServer,
+                            onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
                         )
                     }
                     entry<PodcastRoute> { route ->
