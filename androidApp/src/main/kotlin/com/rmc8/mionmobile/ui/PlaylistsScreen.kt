@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,10 +62,7 @@ fun PlaylistsScreen(
                 placeholder = { Text(stringResource(R.string.playlist_name_placeholder), maxLines = 1) },
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                ),
+                colors = mionOutlineTextFieldColors(),
                 modifier = Modifier.weight(1f).height(56.dp),
             )
             Button(

@@ -13,7 +13,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,10 +173,7 @@ internal fun SettingsSyncTab(
             placeholder = { Text("https://mion.example.com") },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -187,10 +183,7 @@ internal fun SettingsSyncTab(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
@@ -268,10 +261,7 @@ internal fun SettingsSyncTab(
             placeholder = { Text("https://mion.example.com") },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -280,10 +270,7 @@ internal fun SettingsSyncTab(
             label = { Text(stringResource(R.string.settings_gpodder_username)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -293,10 +280,7 @@ internal fun SettingsSyncTab(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -305,10 +289,7 @@ internal fun SettingsSyncTab(
             label = { Text(stringResource(R.string.settings_gpodder_device)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         Button(
@@ -372,10 +353,7 @@ internal fun SettingsSyncTab(
             label = { Text(stringResource(R.string.settings_user_agent)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -383,10 +361,7 @@ internal fun SettingsSyncTab(
             onValueChange = { onUpdateConnectionSettings(connectionSettings.copy(customHeaders = it)) },
             label = { Text(stringResource(R.string.settings_custom_headers)) },
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -395,10 +370,7 @@ internal fun SettingsSyncTab(
             label = { Text(stringResource(R.string.settings_proxy_url)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
+            colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
     }

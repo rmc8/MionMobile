@@ -1,65 +1,28 @@
 package com.rmc8.mionmobile.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
 import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.ParsedFeed
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private enum class DiscoverTab(val labelRes: Int) {
     SEARCH(R.string.discover_tab_search),
@@ -67,10 +30,10 @@ private enum class DiscoverTab(val labelRes: Int) {
     RSS(R.string.discover_tab_rss),
 }
 
-private data class ResSelectOption(val value: String, val labelRes: Int)
-private data class LiteralSelectOption(val value: String, val label: String)
+internal data class ResSelectOption(val value: String, val labelRes: Int)
+internal data class LiteralSelectOption(val value: String, val label: String)
 
-private val COUNTRY_OPTIONS = listOf(
+internal val COUNTRY_OPTIONS = listOf(
     ResSelectOption("JP", R.string.country_jp),
     ResSelectOption("US", R.string.country_us),
     ResSelectOption("GB", R.string.country_gb),
@@ -84,7 +47,7 @@ private val COUNTRY_OPTIONS = listOf(
     ResSelectOption("CN", R.string.country_cn),
 )
 
-private val LANG_OPTIONS = listOf(
+internal val LANG_OPTIONS = listOf(
     LiteralSelectOption("ja_jp", "日本語"),
     LiteralSelectOption("en_us", "English (US)"),
     LiteralSelectOption("en_gb", "English (UK)"),
@@ -98,7 +61,7 @@ private val LANG_OPTIONS = listOf(
     LiteralSelectOption("pt_br", "Português (BR)"),
 )
 
-private val CHART_GENRES = listOf(
+internal val CHART_GENRES = listOf(
     ResSelectOption("all", R.string.discover_all_genres),
     ResSelectOption("1301", R.string.genre_1301),
     ResSelectOption("1321", R.string.genre_1321),
@@ -121,7 +84,7 @@ private val CHART_GENRES = listOf(
     ResSelectOption("1309", R.string.genre_1309),
 )
 
-private val CHART_LIMITS = listOf(
+internal val CHART_LIMITS = listOf(
     LiteralSelectOption("20", "Top 20"),
     LiteralSelectOption("50", "Top 50"),
     LiteralSelectOption("100", "Top 100"),
@@ -163,9 +126,6 @@ fun DiscoverScreen(
     var chartLimit by rememberSaveable { mutableStateOf("20") }
     var rssUrl by rememberSaveable { mutableStateOf("") }
 
-    val countryOptions = COUNTRY_OPTIONS.map { LiteralSelectOption(it.value, stringResource(it.labelRes)) }
-    val genreOptions = CHART_GENRES.map { LiteralSelectOption(it.value, stringResource(it.labelRes)) }
-
     LaunchedEffect(selectedTab, country, chartGenre, chartLimit) {
         if (selectedTab == DiscoverTab.CHARTS) {
             onLoadCharts(
@@ -174,12 +134,6 @@ fun DiscoverScreen(
                 chartLimit.toIntOrNull() ?: 20,
                 false,
             )
-        }
-    }
-
-    val submitSearch: (Int) -> Unit = { targetPage ->
-        if (searchQuery.isNotBlank()) {
-            onSearch(searchQuery, country, lang, targetPage)
         }
     }
 
@@ -213,305 +167,53 @@ fun DiscoverScreen(
         }
 
         when (selectedTab) {
-            DiscoverTab.SEARCH -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text(stringResource(R.string.discover_search_placeholder)) },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = mionTextFieldColors(),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { submitSearch(1) }),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = { submitSearch(1) },
-                                enabled = searchQuery.isNotBlank() && !searching,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(56.dp),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (searching) R.string.common_searching else R.string.common_search,
-                                    ),
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MionSelect(
-                                selectedValue = country,
-                                options = countryOptions.map { it.value to it.label },
-                                onSelect = { country = it },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MionSelect(
-                                selectedValue = lang,
-                                options = LANG_OPTIONS.map { it.value to it.label },
-                                onSelect = { lang = it },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+            DiscoverTab.SEARCH -> DiscoverSearchTab(
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                country = country,
+                onCountryChange = { country = it },
+                lang = lang,
+                onLangChange = { lang = it },
+                searching = searching,
+                hasSearched = hasSearched,
+                searchResults = searchResults,
+                searchPage = searchPage,
+                searchHasMore = searchHasMore,
+                searchError = searchError,
+                subscribedByUrl = subscribedByUrl,
+                subscribingUrls = subscribingUrls,
+                contentPadding = contentPadding,
+                onSearch = onSearch,
+                onOpenPreview = onOpenPreview,
+                onSubscribe = onSubscribe,
+                onUnsubscribe = onUnsubscribe,
+            )
 
-                    searchError?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+            DiscoverTab.CHARTS -> DiscoverChartsTab(
+                country = country,
+                onCountryChange = { country = it },
+                chartGenre = chartGenre,
+                onChartGenreChange = { chartGenre = it },
+                chartLimit = chartLimit,
+                onChartLimitChange = { chartLimit = it },
+                charts = charts,
+                chartsLoading = chartsLoading,
+                chartsError = chartsError,
+                subscribedByUrl = subscribedByUrl,
+                subscribingUrls = subscribingUrls,
+                contentPadding = contentPadding,
+                onOpenPreview = onOpenPreview,
+                onSubscribe = onSubscribe,
+                onUnsubscribe = onUnsubscribe,
+            )
 
-                    when {
-                        searching -> LoadingBlock()
-                        hasSearched && searchResults.isEmpty() && searchError == null -> {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            Text(
-                                text = stringResource(R.string.discover_search_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                            )
-                        }
-
-                        searchResults.isNotEmpty() -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-                            ) {
-                                item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                                itemsIndexed(
-                                    items = searchResults,
-                                    key = { _, item -> item.id + (item.rssUrl ?: "") },
-                                    contentType = { _, _ -> "search_result" },
-                                ) { index, item ->
-                                    DirectoryPodcastRow(
-                                        item = item,
-                                        showRank = false,
-                                        subscribedId = item.rssUrl?.let { subscribedByUrl[it] },
-                                        busy = item.rssUrl != null && item.rssUrl in subscribingUrls,
-                                        onPreview = { onOpenPreview(item) },
-                                        onSubscribe = { item.rssUrl?.let { onSubscribe(it, item) } },
-                                        onUnsubscribe = { id -> onUnsubscribe(id, item.title, item.rssUrl) },
-                                    )
-                                    if (index < searchResults.lastIndex) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                    }
-                                }
-                                item {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = { submitSearch((searchPage - 1).coerceAtLeast(1)) },
-                                            enabled = searchPage > 1 && !searching,
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                            modifier = Modifier.height(36.dp),
-                                        ) {
-                                            Text(stringResource(R.string.common_prev))
-                                        }
-                                        Text(
-                                            text = searchPage.toString(),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.width(40.dp),
-                                        )
-                                        OutlinedButton(
-                                            onClick = { submitSearch(searchPage + 1) },
-                                            enabled = searchHasMore && !searching,
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                            modifier = Modifier.height(36.dp),
-                                        ) {
-                                            Text(stringResource(R.string.common_next))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        !hasSearched -> {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            Text(
-                                text = stringResource(R.string.discover_search_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            DiscoverTab.CHARTS -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.discover_charts_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MionSelect(
-                                selectedValue = country,
-                                options = countryOptions.map { it.value to it.label },
-                                onSelect = { country = it },
-                                modifier = Modifier.weight(1.1f),
-                            )
-                            MionSelect(
-                                selectedValue = chartGenre,
-                                options = genreOptions.map { it.value to it.label },
-                                onSelect = { chartGenre = it },
-                                modifier = Modifier.weight(1.2f),
-                            )
-                            MionSelect(
-                                selectedValue = chartLimit,
-                                options = CHART_LIMITS.map { it.value to it.label },
-                                onSelect = { chartLimit = it },
-                                modifier = Modifier.weight(0.9f),
-                            )
-                        }
-                    }
-
-                    chartsError?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-
-                    when {
-                        chartsLoading -> LoadingBlock()
-                        charts.isEmpty() && chartsError == null -> {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                            Text(
-                                text = stringResource(R.string.discover_charts_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                            )
-                        }
-
-                        charts.isNotEmpty() -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-                            ) {
-                                item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                                itemsIndexed(
-                                    items = charts,
-                                    key = { _, item -> item.id },
-                                    contentType = { _, _ -> "chart_item" },
-                                ) { index, item ->
-                                    DirectoryPodcastRow(
-                                        item = item,
-                                        showRank = true,
-                                        subscribedId = item.rssUrl?.let { subscribedByUrl[it] },
-                                        busy = item.rssUrl != null && item.rssUrl in subscribingUrls,
-                                        onPreview = { onOpenPreview(item) },
-                                        onSubscribe = { item.rssUrl?.let { onSubscribe(it, item) } },
-                                        onUnsubscribe = { id -> onUnsubscribe(id, item.title, item.rssUrl) },
-                                    )
-                                    if (index < charts.lastIndex) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                    }
-                                }
-                                item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DiscoverTab.RSS -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 20.dp,
-                            bottom = contentPadding.calculateBottomPadding(),
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedTextField(
-                            value = rssUrl,
-                            onValueChange = { rssUrl = it },
-                            placeholder = { Text("https://example.com/feed.xml") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = mionTextFieldColors(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { submitRss() }),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = submitRss,
-                            enabled = rssUrl.isNotBlank() && !addingRss,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(56.dp),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (addingRss) R.string.common_subscribing else R.string.common_subscribe,
-                                ),
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(R.string.discover_rss_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            DiscoverTab.RSS -> DiscoverRssTab(
+                rssUrl = rssUrl,
+                onRssUrlChange = { rssUrl = it },
+                addingRss = addingRss,
+                contentPadding = contentPadding,
+                onSubmit = submitRss,
+            )
         }
     }
 
@@ -542,130 +244,3 @@ fun DiscoverScreen(
         }
     }
 }
-
-@Composable
-private fun DirectoryPodcastRow(
-    item: DirectoryPodcast,
-    showRank: Boolean,
-    subscribedId: Long?,
-    busy: Boolean,
-    onPreview: () -> Unit,
-    onSubscribe: () -> Unit,
-    onUnsubscribe: (Long) -> Unit,
-) {
-    val hasRss = !item.rssUrl.isNullOrBlank()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = hasRss, onClick = onPreview)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (showRank) {
-            Text(
-                text = (item.rank ?: 0).toString(),
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(22.dp),
-            )
-        }
-        PodcastArtwork(
-            url = item.imageUrl,
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = buildString {
-                append(item.author ?: item.rssUrl.orEmpty())
-                if (!item.genre.isNullOrBlank()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(item.genre)
-                }
-            }
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        when {
-            !hasRss -> {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.discover_no_rss),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            subscribedId != null -> {
-                Button(
-                    onClick = { onUnsubscribe(subscribedId) },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.common_unsubscribe),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-
-            else -> {
-                OutlinedButton(
-                    onClick = onSubscribe,
-                    enabled = !busy,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Text(
-                        text = stringResource(if (busy) R.string.common_subscribing else R.string.common_subscribe),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun mionTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-    focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    cursorColor = MaterialTheme.colorScheme.onBackground,
-    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    focusedContainerColor = MaterialTheme.colorScheme.background,
-    unfocusedContainerColor = MaterialTheme.colorScheme.background,
-)
