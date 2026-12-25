@@ -2,6 +2,7 @@ package com.rmc8.mionmobile.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -92,6 +95,8 @@ fun PlayerSheet(
     onSetSleepAtEpisodeEnd: () -> Unit,
     onQuickBookmark: () -> Unit,
     onOpenNewEpisodes: () -> Unit,
+    onOpenEpisode: (Long) -> Unit,
+    onOpenPodcast: (Long) -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -133,6 +138,8 @@ fun PlayerSheet(
             var speedMenuOpen by remember { mutableStateOf(false) }
             var sleepMenuOpen by remember { mutableStateOf(false) }
             var selectedTab by remember { mutableStateOf(PlayerTab.QUEUE) }
+            var showRemainingTime by remember { mutableStateOf(false) }
+            val haptic = LocalHapticFeedback.current
 
             Column(
                 modifier = Modifier
@@ -181,13 +188,25 @@ fun PlayerSheet(
                 Text(
                     text = episode.title,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenEpisode(episode.id)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            velocity = 28.dp,
+                            repeatDelayMillis = 2000,
+                        ),
                 )
                 podcastTitle?.let {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
@@ -195,6 +214,13 @@ fun PlayerSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                onDismiss()
+                                onOpenPodcast(episode.podcastId)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
 
@@ -239,10 +265,19 @@ fun PlayerSheet(
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val rightTimeLabel = if (showRemainingTime) {
+                        "-${formatDurationMs((durationMs - positionMs).coerceAtLeast(0L))}"
+                    } else {
+                        formatDurationMs(durationMs)
+                    }
                     Text(
-                        text = formatDurationMs(durationMs),
+                        text = rightTimeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { showRemainingTime = !showRemainingTime }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                 }
 
@@ -434,12 +469,29 @@ fun PlayerSheet(
                                 30 to "30m",
                                 60 to "60m",
                             ).forEach { (mins, label) ->
+                                val isSelected = mins == null && !sleepActive
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onBackground
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_check),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
                                     },
                                     onClick = {
                                         sleepMenuOpen = false
@@ -497,7 +549,11 @@ fun PlayerSheet(
 
                     // Quick bookmark icon button
                     IconButton(
-                        onClick = onQuickBookmark,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onQuickBookmark()
+                            selectedTab = PlayerTab.BOOKMARKS
+                        },
                         modifier = Modifier.size(40.dp),
                     ) {
                         Icon(

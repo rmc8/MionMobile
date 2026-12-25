@@ -999,6 +999,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                 }
             },
             onOpenNewEpisodes = { selectTopLevel(NewEpisodesRoute) },
+            onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
+            onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
         )
     }
 }
