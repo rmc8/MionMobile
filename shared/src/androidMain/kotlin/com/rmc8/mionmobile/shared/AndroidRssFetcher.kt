@@ -1,15 +1,25 @@
 package com.rmc8.mionmobile.shared
 
-import android.text.Html
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import java.io.BufferedInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+
+private const val FEED_BUFFER_BYTES = 16 * 1024
+private val HTML_TAG_REGEX = Regex("<[^>]*>")
+private val HTML_ENTITY_REGEX = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
+private val DATE_PATTERNS = listOf(
+    "EEE, dd MMM yyyy HH:mm:ss ZZZ",
+    "EEE, dd MMM yyyy HH:mm:ss zzz",
+    "yyyy-MM-dd'T'HH:mm:ssXXX",
+    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+)
 
 class AndroidRssFetcher : RssFetcher {
     override suspend fun fetch(url: String): ParsedFeed = withContext(Dispatchers.IO) {
@@ -23,19 +33,27 @@ class AndroidRssFetcher : RssFetcher {
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
-                error("HTTP $code while fetching feed")
+                throw MionException(MionErrorCode.HTTP_ERROR, httpStatus = code)
             }
-            val parser = Xml.newPullParser().apply {
-                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-                setInput(connection.inputStream, null)
+            BufferedInputStream(connection.inputStream, FEED_BUFFER_BYTES).use { stream ->
+                val parser = Xml.newPullParser().apply {
+                    setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                    setInput(stream, null)
+                }
+                parseFeed(parser)
             }
-            parseFeed(parser)
         } finally {
             connection.disconnect()
         }
     }
 
     private fun parseFeed(parser: XmlPullParser): ParsedFeed {
+        val dateFormats = DATE_PATTERNS.map { pattern ->
+            SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+        }
+
         var feedTitle: String? = null
         var author: String? = null
         var description: String? = null
@@ -79,7 +97,7 @@ class AndroidRssFetcher : RssFetcher {
                             if (inItem) itemGuid = readText(parser)
                         }
                         "pubDate", "published" -> {
-                            if (inItem) itemPublishedAt = parseDate(readText(parser))
+                            if (inItem) itemPublishedAt = parseDate(readText(parser), dateFormats)
                         }
                         "enclosure" -> {
                             if (inItem) {
@@ -146,7 +164,31 @@ class AndroidRssFetcher : RssFetcher {
 
     private fun cleanHtml(value: String?): String? {
         if (value.isNullOrBlank()) return null
-        return Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim().takeIf { it.isNotEmpty() }
+        val noTags = if ('<' in value) HTML_TAG_REGEX.replace(value, "") else value
+        val decoded = if ('&' in noTags) {
+            HTML_ENTITY_REGEX.replace(noTags) { match ->
+                when (val token = match.groupValues[1]) {
+                    "amp" -> "&"
+                    "lt" -> "<"
+                    "gt" -> ">"
+                    "quot" -> "\""
+                    "apos" -> "'"
+                    "nbsp" -> " "
+                    else -> when {
+                        token.startsWith("#x", ignoreCase = true) ->
+                            token.substring(2).toIntOrNull(16)?.takeIf { Character.isValidCodePoint(it) }
+                                ?.let { String(Character.toChars(it)) } ?: match.value
+                        token.startsWith("#") ->
+                            token.substring(1).toIntOrNull()?.takeIf { Character.isValidCodePoint(it) }
+                                ?.let { String(Character.toChars(it)) } ?: match.value
+                        else -> match.value
+                    }
+                }
+            }
+        } else {
+            noTags
+        }
+        return decoded.trim().takeIf { it.isNotEmpty() }
     }
 
     private fun parseDuration(raw: String): Long {
@@ -161,19 +203,10 @@ class AndroidRssFetcher : RssFetcher {
         }
     }
 
-    private fun parseDate(raw: String): Long {
+    private fun parseDate(raw: String, formats: List<SimpleDateFormat>): Long {
         val text = raw.trim()
         if (text.isEmpty()) return 0
-        val patterns = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss ZZZ",
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-        )
-        for (pattern in patterns) {
-            val format = SimpleDateFormat(pattern, Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
+        for (format in formats) {
             try {
                 return format.parse(text)?.time ?: continue
             } catch (_: Exception) {

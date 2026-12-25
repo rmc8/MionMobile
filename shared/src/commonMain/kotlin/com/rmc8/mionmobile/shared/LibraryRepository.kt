@@ -18,8 +18,8 @@ class LibraryRepository(
 
     suspend fun addPodcast(feedUrl: String): Result<Podcast> = runCatching {
         val trimmed = feedUrl.trim()
-        require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            "RSS URL must start with http:// or https://"
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            throw MionException(MionErrorCode.INVALID_FEED_URL)
         }
         val feed = fetcher.fetch(trimmed)
         val podcast = store.upsertPodcast(trimmed, feed)
@@ -27,7 +27,33 @@ class LibraryRepository(
         podcast
     }
 
+    suspend fun saveFetchedPodcast(feedUrl: String, feed: ParsedFeed): Result<Podcast> = runCatching {
+        val trimmed = feedUrl.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            throw MionException(MionErrorCode.INVALID_FEED_URL)
+        }
+        val podcast = store.upsertPodcast(trimmed, feed)
+        _podcasts.value = store.listPodcasts()
+        podcast
+    }
+
     suspend fun episodes(podcastId: Long): List<Episode> = store.listEpisodes(podcastId)
+
+    suspend fun removePodcast(podcastId: Long) {
+        store.deletePodcast(podcastId)
+        _podcasts.value = store.listPodcasts()
+    }
+
+    suspend fun previewFeed(feedUrl: String): Result<ParsedFeed> = runCatching {
+        val trimmed = feedUrl.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            throw MionException(MionErrorCode.INVALID_FEED_URL)
+        }
+        fetcher.fetch(trimmed)
+    }
+
+    suspend fun recentEpisodes(limit: Int, offset: Int): List<RecentEpisode> =
+        store.listRecentEpisodes(limit.coerceAtLeast(0), offset.coerceAtLeast(0))
 
     suspend fun libraryStats(): LibraryStats = LibraryStats(
         podcastCount = store.listPodcasts().size,
@@ -45,5 +71,23 @@ class LibraryRepository(
                 updatedAt = now(),
             ),
         )
+    }
+
+    suspend fun queue(): List<QueueItemView> = store.listQueue()
+
+    suspend fun enqueue(episodeId: Long, playNext: Boolean = false) {
+        store.enqueue(episodeId = episodeId, playNext = playNext, addedAt = now())
+    }
+
+    suspend fun removeFromQueue(episodeId: Long) {
+        store.removeFromQueue(episodeId)
+    }
+
+    suspend fun reorderQueue(episodeIds: List<Long>) {
+        store.reorderQueue(episodeIds)
+    }
+
+    suspend fun clearQueue() {
+        store.clearQueue()
     }
 }

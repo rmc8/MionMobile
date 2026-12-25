@@ -10,6 +10,7 @@ class LibraryRepositoryTest {
         val podcasts = mutableListOf<Podcast>()
         val episodes = mutableListOf<Episode>()
         val progress = mutableMapOf<Long, PlaybackProgress>()
+        val queueIds = mutableListOf<Long>()
         private var nextPodcastId = 1L
         private var nextEpisodeId = 1L
 
@@ -44,7 +45,32 @@ class LibraryRepositoryTest {
             return podcast
         }
 
+        override suspend fun deletePodcast(podcastId: Long) {
+            val removedIds = episodes.filter { it.podcastId == podcastId }.map { it.id }.toSet()
+            removedIds.forEach { progress.remove(it) }
+            queueIds.removeAll(removedIds)
+            episodes.removeAll { it.podcastId == podcastId }
+            podcasts.removeAll { it.id == podcastId }
+        }
+
         override suspend fun listEpisodes(podcastId: Long) = episodes.filter { it.podcastId == podcastId }
+
+        override suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> {
+            if (limit <= 0) return emptyList()
+            val podcastMap = podcasts.associateBy { it.id }
+            return episodes
+                .sortedWith(compareByDescending<Episode> { it.publishedAt }.thenByDescending { it.id })
+                .drop(offset.coerceAtLeast(0))
+                .take(limit)
+                .mapNotNull { ep ->
+                    val podcast = podcastMap[ep.podcastId] ?: return@mapNotNull null
+                    RecentEpisode(
+                        episode = ep,
+                        podcastTitle = podcast.title,
+                        podcastImageUrl = podcast.imageUrl,
+                    )
+                }
+        }
 
         override suspend fun countEpisodes() = episodes.size
 
@@ -52,6 +78,41 @@ class LibraryRepositoryTest {
 
         override suspend fun saveProgress(progress: PlaybackProgress) {
             this.progress[progress.episodeId] = progress
+        }
+
+        override suspend fun listQueue(): List<QueueItemView> {
+            val podcastMap = podcasts.associateBy { it.id }
+            val epMap = episodes.associateBy { it.id }
+            return queueIds.mapNotNull { id ->
+                val ep = epMap[id] ?: return@mapNotNull null
+                val podcast = podcastMap[ep.podcastId] ?: return@mapNotNull null
+                val posMs = progress[id]?.positionMs ?: 0L
+                QueueItemView(
+                    episode = ep,
+                    podcastTitle = podcast.title,
+                    podcastImageUrl = podcast.imageUrl,
+                    positionMs = posMs,
+                    remainingSeconds = (ep.durationSeconds - posMs / 1000L).coerceAtLeast(0L),
+                )
+            }
+        }
+
+        override suspend fun enqueue(episodeId: Long, playNext: Boolean, addedAt: Long) {
+            queueIds.remove(episodeId)
+            if (playNext) queueIds.add(0, episodeId) else queueIds.add(episodeId)
+        }
+
+        override suspend fun removeFromQueue(episodeId: Long) {
+            queueIds.remove(episodeId)
+        }
+
+        override suspend fun reorderQueue(episodeIds: List<Long>) {
+            queueIds.clear()
+            queueIds.addAll(episodeIds.distinct())
+        }
+
+        override suspend fun clearQueue() {
+            queueIds.clear()
         }
     }
 
@@ -98,6 +159,8 @@ class LibraryRepositoryTest {
         val result = repo.addPodcast("ftp://example.com/feed.xml")
 
         assertTrue(result.isFailure)
+        val error = result.exceptionOrNull() as? MionException
+        assertEquals(MionErrorCode.INVALID_FEED_URL, error?.code)
         assertTrue(repo.podcasts.value.isEmpty())
     }
 
@@ -128,5 +191,104 @@ class LibraryRepositoryTest {
         assertEquals(12_345, restored?.positionMs)
         assertEquals(60_000, restored?.durationMs)
         assertEquals(42, restored?.updatedAt)
+    }
+
+    @Test
+    fun recentEpisodesPaginatesNewestFirst() = runTest {
+        val store = FakeStore()
+        val multiFeed = ParsedFeed(
+            title = "Multi Show",
+            author = "Host",
+            description = null,
+            imageUrl = "https://example.com/cover.jpg",
+            episodes = listOf(
+                ParsedEpisode("g1", "Old", "https://example.com/1.mp3", 60, 100L, null),
+                ParsedEpisode("g2", "Mid", "https://example.com/2.mp3", 60, 200L, null),
+                ParsedEpisode("g3", "New", "https://example.com/3.mp3", 60, 300L, null),
+            ),
+        )
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = multiFeed
+        })
+
+        repo.addPodcast("https://example.com/feed.xml")
+
+        val page1 = repo.recentEpisodes(limit = 2, offset = 0)
+        assertEquals(listOf("New", "Mid"), page1.map { it.episode.title })
+        assertEquals("Multi Show", page1.first().podcastTitle)
+        assertEquals("https://example.com/cover.jpg", page1.first().podcastImageUrl)
+
+        val page2 = repo.recentEpisodes(limit = 2, offset = 2)
+        assertEquals(listOf("Old"), page2.map { it.episode.title })
+    }
+
+    @Test
+    fun removePodcastDeletesPodcastEpisodesAndProgress() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        })
+
+        val added = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episodeId = repo.episodes(added.id).single().id
+        repo.saveProgress(episodeId, 1000L, 60_000L)
+
+        repo.removePodcast(added.id)
+
+        assertTrue(repo.podcasts.value.isEmpty())
+        assertTrue(repo.episodes(added.id).isEmpty())
+        assertEquals(null, repo.progress(episodeId))
+    }
+
+    @Test
+    fun saveFetchedPodcastStoresWithoutRefetching() = runTest {
+        var fetchCount = 0
+        val repo = LibraryRepository(FakeStore(), object : RssFetcher {
+            override suspend fun fetch(url: String): ParsedFeed {
+                fetchCount++
+                return feed
+            }
+        })
+
+        val result = repo.saveFetchedPodcast("https://example.com/feed.xml", feed)
+
+        assertTrue(result.isSuccess)
+        assertEquals(0, fetchCount)
+        assertEquals(listOf("Test Show"), repo.podcasts.value.map { it.title })
+    }
+
+    @Test
+    fun queueSupportsAppendPlayNextReorderAndClear() = runTest {
+        val store = FakeStore()
+        val multiFeed = ParsedFeed(
+            title = "Queue Show",
+            author = "Host",
+            description = null,
+            imageUrl = null,
+            episodes = listOf(
+                ParsedEpisode("g1", "E1", "https://example.com/1.mp3", 120, 100L, null),
+                ParsedEpisode("g2", "E2", "https://example.com/2.mp3", 180, 200L, null),
+                ParsedEpisode("g3", "E3", "https://example.com/3.mp3", 240, 300L, null),
+            ),
+        )
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = multiFeed
+        })
+        val added = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val eps = repo.episodes(added.id)
+
+        repo.enqueue(eps[0].id)
+        repo.enqueue(eps[1].id)
+        repo.enqueue(eps[2].id, playNext = true)
+        assertEquals(listOf("E3", "E1", "E2"), repo.queue().map { it.episode.title })
+
+        repo.reorderQueue(listOf(eps[1].id, eps[0].id, eps[2].id))
+        assertEquals(listOf("E2", "E1", "E3"), repo.queue().map { it.episode.title })
+
+        repo.removeFromQueue(eps[0].id)
+        assertEquals(listOf("E2", "E3"), repo.queue().map { it.episode.title })
+
+        repo.clearQueue()
+        assertTrue(repo.queue().isEmpty())
     }
 }

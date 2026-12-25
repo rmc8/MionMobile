@@ -3,18 +3,43 @@ package com.rmc8.mionmobile.shared
 interface LibraryStore {
     suspend fun listPodcasts(): List<Podcast>
     suspend fun upsertPodcast(feedUrl: String, feed: ParsedFeed): Podcast
+    suspend fun deletePodcast(podcastId: Long)
     suspend fun listEpisodes(podcastId: Long): List<Episode>
+    suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode>
     suspend fun countEpisodes(): Int
     suspend fun getProgress(episodeId: Long): PlaybackProgress?
     suspend fun saveProgress(progress: PlaybackProgress)
+    suspend fun listQueue(): List<QueueItemView>
+    suspend fun enqueue(episodeId: Long, playNext: Boolean, addedAt: Long)
+    suspend fun removeFromQueue(episodeId: Long)
+    suspend fun reorderQueue(episodeIds: List<Long>)
+    suspend fun clearQueue()
 }
 
 interface RssFetcher {
     suspend fun fetch(url: String): ParsedFeed
 }
 
+interface PodcastDirectory {
+    suspend fun search(
+        query: String,
+        country: String = "JP",
+        lang: String = "ja_jp",
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): SearchPodcastsResult
+
+    suspend fun topCharts(
+        country: String = "JP",
+        genreId: String? = null,
+        limit: Int = 20,
+    ): List<DirectoryPodcast>
+}
+
 expect fun createPlatformStore(path: String): LibraryStore
 
 expect fun createRssFetcher(): RssFetcher
+
+expect fun createPodcastDirectory(): PodcastDirectory
 
 expect fun currentTimeMillis(): Long

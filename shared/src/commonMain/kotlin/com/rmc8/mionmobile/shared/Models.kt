@@ -48,3 +48,34 @@ data class LibraryStats(
     val podcastCount: Int,
     val episodeCount: Int,
 )
+
+data class RecentEpisode(
+    val episode: Episode,
+    val podcastTitle: String,
+    val podcastImageUrl: String?,
+)
+
+data class DirectoryPodcast(
+    val id: String,
+    val title: String,
+    val author: String?,
+    val rssUrl: String?,
+    val imageUrl: String?,
+    val genre: String?,
+    val rank: Int? = null,
+    val episodeCount: Int? = null,
+)
+
+data class SearchPodcastsResult(
+    val results: List<DirectoryPodcast>,
+    val page: Int,
+    val hasMore: Boolean,
+)
+
+data class QueueItemView(
+    val episode: Episode,
+    val podcastTitle: String,
+    val podcastImageUrl: String?,
+    val positionMs: Long,
+    val remainingSeconds: Long,
+)

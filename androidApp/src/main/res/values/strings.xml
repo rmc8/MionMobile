@@ -1,3 +1,156 @@
 <resources>
-    <string name="app_name">MionMobile</string>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">New</string>
+    <string name="nav_podcasts">Shows</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_stats">Stats</string>
+    <string name="nav_history">History</string>
+    <string name="nav_hosts">Hosts</string>
+    <string name="nav_bookmarks">Bookmarks</string>
+    <string name="nav_playlists">Playlists</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_open_player">Open player</string>
+    <string name="nav_open_player_playing">Open player (playing)</string>
+    <string name="nav_profile_menu">Profile / Menu</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_play">Play</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_subscribe">Subscribe</string>
+    <string name="common_subscribing">Adding…</string>
+    <string name="common_unsubscribe">Unsubscribe</string>
+    <string name="common_processing">Working…</string>
+    <string name="common_prev">Prev</string>
+    <string name="common_next">Next</string>
+    <string name="common_search">Search</string>
+    <string name="common_searching">Searching…</string>
+    <string name="common_see_all">See all</string>
+    <string name="common_local_library">Local library</string>
+    <string name="common_episode_count">%1$d episodes</string>
+    <string name="common_podcasts_label">Shows</string>
+    <string name="common_episodes_label">Episodes</string>
+    <string name="common_no_episodes">No episodes available.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Subscribed: %1$s</string>
+    <string name="msg_unsubscribed">Unsubscribed: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Please enter an RSS URL starting with http:// or https://.</string>
+    <string name="error_empty_search_query">Please enter a search keyword.</string>
+    <string name="error_cleartext_http">Unencrypted HTTP connections are blocked by Android. Try an HTTPS URL if available.</string>
+    <string name="error_network">Could not connect to the network. Please check your connection and try again.</string>
+    <string name="error_timeout">The connection timed out. Please try again later.</string>
+    <string name="error_tls">Could not verify the server security certificate.</string>
+    <string name="error_http">Server returned an error (HTTP %1$d).</string>
+    <string name="error_parse">Could not parse the feed or response data.</string>
+    <string name="error_add_failed">Failed to add podcast.</string>
+    <string name="error_search_failed">Search failed.</string>
+    <string name="error_charts_failed">Failed to load top charts.</string>
+    <string name="error_preview_failed">Could not load podcast preview.</string>
+    <string name="error_unknown">An unexpected error occurred.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">New episodes</string>
+    <string name="recent_empty">No new episodes yet</string>
+    <string name="recent_find_podcasts">Discover shows</string>
+    <string name="recent_end_of_list">You have reached the end of your episodes</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Subscribed podcasts</string>
+    <string name="subscriptions_view_list">List</string>
+    <string name="subscriptions_view_grid">Grid</string>
+    <string name="subscriptions_empty">No subscribed shows yet</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Search</string>
+    <string name="discover_tab_charts">Charts</string>
+    <string name="discover_tab_rss">RSS URL</string>
+    <string name="discover_search_placeholder">Search shows or keywords…</string>
+    <string name="discover_search_hint">Search podcasts by region and language from Apple Podcasts.</string>
+    <string name="discover_search_empty">No matching shows found.</string>
+    <string name="discover_charts_subtitle">Top shows by country and genre</string>
+    <string name="discover_charts_empty">Could not load charts for this region.</string>
+    <string name="discover_all_genres">All genres</string>
+    <string name="discover_no_rss">No RSS</string>
+    <string name="discover_rss_label">RSS URL</string>
+    <string name="discover_rss_hint">Enter a podcast RSS feed URL to subscribe.</string>
+    <string name="discover_open_show">Open show</string>
+    <string name="discover_preview_recent">Latest episodes</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Arts</string>
+    <string name="genre_1321">Business</string>
+    <string name="genre_1303">Comedy</string>
+    <string name="genre_1304">Education</string>
+    <string name="genre_1483">Fiction</string>
+    <string name="genre_1511">Government</string>
+    <string name="genre_1512">Health &amp; Fitness</string>
+    <string name="genre_1487">History</string>
+    <string name="genre_1305">Kids &amp; Family</string>
+    <string name="genre_1302">Leisure</string>
+    <string name="genre_1310">Music</string>
+    <string name="genre_1489">News</string>
+    <string name="genre_1314">Religion &amp; Spirituality</string>
+    <string name="genre_1533">Science</string>
+    <string name="genre_1324">Society &amp; Culture</string>
+    <string name="genre_1545">Sports</string>
+    <string name="genre_1318">Technology</string>
+    <string name="genre_1488">True Crime</string>
+    <string name="genre_1309">TV &amp; Film</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Japan (JP)</string>
+    <string name="country_us">United States (US)</string>
+    <string name="country_gb">United Kingdom (GB)</string>
+    <string name="country_kr">South Korea (KR)</string>
+    <string name="country_tw">Taiwan (TW)</string>
+    <string name="country_de">Germany (DE)</string>
+    <string name="country_fr">France (FR)</string>
+    <string name="country_es">Spain (ES)</string>
+    <string name="country_it">Italy (IT)</string>
+    <string name="country_br">Brazil (BR)</string>
+    <string name="country_cn">China (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Nothing playing</string>
+    <string name="player_empty_description">Pick an episode from New or Shows to control playback here.</string>
+    <string name="player_open_new">Browse New</string>
+    <string name="player_skip_back_15">Back 15 seconds</string>
+    <string name="player_skip_forward_30">Forward 30 seconds</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">No listening history yet</string>
+    <string name="empty_history_desc">Episodes you play will appear here.</string>
+    <string name="empty_hosts_title">No hosts yet</string>
+    <string name="empty_hosts_desc">Followed hosts and their latest episodes will appear here.</string>
+    <string name="empty_bookmarks_title">No bookmarks yet</string>
+    <string name="empty_bookmarks_desc">Saved bookmarks will appear here.</string>
+    <string name="empty_playlists_title">No playlists yet</string>
+    <string name="empty_playlists_desc">Your playlists will appear here.</string>
+    <string name="empty_queue_title">Queue is empty</string>
+    <string name="empty_queue_desc">Add episodes to your queue to play them back-to-back.</string>
+    <string name="empty_stats_title">No listening stats yet</string>
+    <string name="empty_stats_desc">Keep listening to see heatmaps and top show rankings here.</string>
+    <string name="empty_settings_title">Profile / Settings</string>
+    <string name="empty_settings_desc">Mion sync and theme settings will be added here.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Up next for continuous playback</string>
+    <string name="queue_remaining">Remaining</string>
+    <string name="queue_shuffle">Shuffle</string>
+    <string name="queue_auto_play">Auto-play</string>
+    <string name="queue_clear">Clear</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+    <string name="queue_remove">Remove</string>
+    <string name="queue_add">Add to queue</string>
+    <string name="msg_queue_added">Added to queue</string>
+    <string name="msg_queue_play_next">Added to play next</string>
+    <string name="msg_queue_removed">Removed from queue</string>
+    <string name="msg_queue_cleared">Queue cleared</string>
 </resources>

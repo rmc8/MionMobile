@@ -3,12 +3,19 @@ package com.rmc8.mionmobile
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
+import com.rmc8.mionmobile.shared.ParsedFeed
 import com.rmc8.mionmobile.shared.Podcast
+import com.rmc8.mionmobile.shared.QueueItemView
+import com.rmc8.mionmobile.shared.RecentEpisode
 import com.rmc8.mionmobile.shared.createPlatformStore
+import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.ui.formatErrorMessage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +27,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store = createPlatformStore(File(application.filesDir, "mionmobile.db").absolutePath),
         fetcher = createRssFetcher(),
     )
+    private val directory = createPodcastDirectory()
 
     val podcasts: StateFlow<List<Podcast>> = repository.podcasts
 
@@ -38,29 +46,370 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _stats = MutableStateFlow(LibraryStats(0, 0))
     val stats: StateFlow<LibraryStats> = _stats.asStateFlow()
 
+    private val _recentEpisodes = MutableStateFlow<List<RecentEpisode>>(emptyList())
+    val recentEpisodes: StateFlow<List<RecentEpisode>> = _recentEpisodes.asStateFlow()
+
+    private val _recentLoading = MutableStateFlow(false)
+    val recentLoading: StateFlow<Boolean> = _recentLoading.asStateFlow()
+
+    private val _recentLoadingMore = MutableStateFlow(false)
+    val recentLoadingMore: StateFlow<Boolean> = _recentLoadingMore.asStateFlow()
+
+    private val _recentHasMore = MutableStateFlow(true)
+    val recentHasMore: StateFlow<Boolean> = _recentHasMore.asStateFlow()
+
+    private val _subscribingUrls = MutableStateFlow<Set<String>>(emptySet())
+    val subscribingUrls: StateFlow<Set<String>> = _subscribingUrls.asStateFlow()
+
+    private val _optimisticPodcasts = MutableStateFlow<Map<String, Podcast>>(emptyMap())
+    val optimisticPodcasts: StateFlow<Map<String, Podcast>> = _optimisticPodcasts.asStateFlow()
+
+    private val _optimisticUnsubscribedIds = MutableStateFlow<Set<Long>>(emptySet())
+    val optimisticUnsubscribedIds: StateFlow<Set<Long>> = _optimisticUnsubscribedIds.asStateFlow()
+
+    private val activeSubscribeJobs = mutableMapOf<String, Job>()
+    private var nextTempPodcastId = -1L
+
+    private val _searchResults = MutableStateFlow<List<DirectoryPodcast>>(emptyList())
+    val searchResults: StateFlow<List<DirectoryPodcast>> = _searchResults.asStateFlow()
+
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    private val _hasSearched = MutableStateFlow(false)
+    val hasSearched: StateFlow<Boolean> = _hasSearched.asStateFlow()
+
+    private val _searchPage = MutableStateFlow(1)
+    val searchPage: StateFlow<Int> = _searchPage.asStateFlow()
+
+    private val _searchHasMore = MutableStateFlow(false)
+    val searchHasMore: StateFlow<Boolean> = _searchHasMore.asStateFlow()
+
+    private val _searchError = MutableStateFlow<String?>(null)
+    val searchError: StateFlow<String?> = _searchError.asStateFlow()
+
+    private val _charts = MutableStateFlow<List<DirectoryPodcast>>(emptyList())
+    val charts: StateFlow<List<DirectoryPodcast>> = _charts.asStateFlow()
+
+    private val _chartsLoading = MutableStateFlow(false)
+    val chartsLoading: StateFlow<Boolean> = _chartsLoading.asStateFlow()
+
+    private val _chartsError = MutableStateFlow<String?>(null)
+    val chartsError: StateFlow<String?> = _chartsError.asStateFlow()
+    private var loadedChartsKey: String? = null
+
+    private val _previewSeed = MutableStateFlow<DirectoryPodcast?>(null)
+    val previewSeed: StateFlow<DirectoryPodcast?> = _previewSeed.asStateFlow()
+
+    private val _previewFeed = MutableStateFlow<ParsedFeed?>(null)
+    val previewFeed: StateFlow<ParsedFeed?> = _previewFeed.asStateFlow()
+
+    private val _previewLoading = MutableStateFlow(false)
+    val previewLoading: StateFlow<Boolean> = _previewLoading.asStateFlow()
+
+    private val _previewError = MutableStateFlow<String?>(null)
+    val previewError: StateFlow<String?> = _previewError.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<QueueItemView>>(emptyList())
+    val queue: StateFlow<List<QueueItemView>> = _queue.asStateFlow()
+
+    private val queuePrefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+    private val _autoPlay = MutableStateFlow(queuePrefs.getBoolean("mion-queue-autoplay", true))
+    val autoPlay: StateFlow<Boolean> = _autoPlay.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.load()
             refreshStats()
+            refreshRecentEpisodes()
+            refreshQueue()
         }
+    }
+
+    fun refreshQueue() {
+        viewModelScope.launch { _queue.value = repository.queue() }
+    }
+
+    fun toggleAutoPlay() {
+        val next = !_autoPlay.value
+        _autoPlay.value = next
+        queuePrefs.edit().putBoolean("mion-queue-autoplay", next).apply()
+    }
+
+    fun enqueueEpisode(episodeId: Long, playNext: Boolean = false) {
+        viewModelScope.launch {
+            repository.enqueue(episodeId, playNext)
+            _queue.value = repository.queue()
+            _message.value = getApplication<Application>().getString(
+                if (playNext) R.string.msg_queue_play_next else R.string.msg_queue_added,
+            )
+        }
+    }
+
+    fun removeFromQueue(episodeId: Long, showMessage: Boolean = true) {
+        _queue.value = _queue.value.filter { it.episode.id != episodeId }
+        viewModelScope.launch {
+            repository.removeFromQueue(episodeId)
+            _queue.value = repository.queue()
+            if (showMessage) {
+                _message.value = getApplication<Application>().getString(R.string.msg_queue_removed)
+            }
+        }
+    }
+
+    fun moveQueueItem(index: Int, delta: Int) {
+        val current = _queue.value
+        val target = index + delta
+        if (index !in current.indices || target !in current.indices) return
+        val next = current.toMutableList()
+        val moved = next.removeAt(index)
+        next.add(target, moved)
+        _queue.value = next
+        viewModelScope.launch {
+            repository.reorderQueue(next.map { it.episode.id })
+        }
+    }
+
+    fun shuffleQueue() {
+        val current = _queue.value
+        if (current.size < 2) return
+        val next = current.shuffled().toMutableList()
+        if (next.indices.all { next[it].episode.id == current[it].episode.id }) {
+            val first = next.removeAt(0)
+            next.add(first)
+        }
+        _queue.value = next
+        viewModelScope.launch {
+            repository.reorderQueue(next.map { it.episode.id })
+        }
+    }
+
+    fun clearQueue() {
+        _queue.value = emptyList()
+        viewModelScope.launch {
+            repository.clearQueue()
+            _message.value = getApplication<Application>().getString(R.string.msg_queue_cleared)
+        }
+    }
+
+    fun advanceQueueAfter(finishedEpisodeId: Long): Episode? {
+        if (!_autoPlay.value) return null
+        val current = _queue.value
+        val idx = current.indexOfFirst { it.episode.id == finishedEpisodeId }
+        val nextItem = when {
+            idx >= 0 && idx + 1 < current.size -> current[idx + 1]
+            idx < 0 && current.isNotEmpty() -> current.first()
+            else -> null
+        }
+        if (idx >= 0) {
+            removeFromQueue(finishedEpisodeId, showMessage = false)
+        }
+        if (nextItem != null) {
+            _selectedEpisode.value = nextItem.episode
+        }
+        return nextItem?.episode
     }
 
     fun refreshStats() {
         viewModelScope.launch { _stats.value = repository.libraryStats() }
     }
 
-    fun addPodcast(url: String) {
-        if (url.isBlank() || _adding.value) return
-        _adding.value = true
+    fun refreshRecentEpisodes() {
+        if (_recentLoading.value) return
+        _recentLoading.value = true
         viewModelScope.launch {
-            repository.addPodcast(url)
-                .onSuccess {
-                    _message.value = "追加しました: ${it.title}"
-                    refreshStats()
-                }
-                .onFailure { _message.value = it.message ?: "追加に失敗しました" }
-            _adding.value = false
+            try {
+                val page = repository.recentEpisodes(limit = RECENT_PAGE_SIZE, offset = 0)
+                _recentEpisodes.value = page
+                _recentHasMore.value = page.size == RECENT_PAGE_SIZE
+            } finally {
+                _recentLoading.value = false
+            }
         }
+    }
+
+    fun loadMoreRecentEpisodes() {
+        if (_recentLoading.value || _recentLoadingMore.value || !_recentHasMore.value) return
+        _recentLoadingMore.value = true
+        val offset = _recentEpisodes.value.size
+        viewModelScope.launch {
+            try {
+                val page = repository.recentEpisodes(limit = RECENT_PAGE_SIZE, offset = offset)
+                val existingIds = _recentEpisodes.value.mapTo(mutableSetOf()) { it.episode.id }
+                val fresh = page.filter { existingIds.add(it.episode.id) }
+                _recentEpisodes.value = _recentEpisodes.value + fresh
+                _recentHasMore.value = page.size == RECENT_PAGE_SIZE
+            } finally {
+                _recentLoadingMore.value = false
+            }
+        }
+    }
+
+    fun addPodcast(url: String, optimisticItem: DirectoryPodcast? = null) {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return
+        if (trimmed in _subscribingUrls.value) return
+        if (podcasts.value.any { it.feedUrl == trimmed && it.id !in _optimisticUnsubscribedIds.value }) return
+
+        val cachedFeed = if (_previewSeed.value?.rssUrl?.trim() == trimmed) _previewFeed.value else null
+        val optimisticTitle = cachedFeed?.title?.takeIf { it.isNotBlank() }
+            ?: optimisticItem?.title
+            ?: trimmed
+        val optimisticPodcast = optimisticItem?.let {
+            Podcast(
+                id = nextTempPodcastId--,
+                title = optimisticTitle,
+                author = cachedFeed?.author ?: it.author,
+                feedUrl = trimmed,
+                imageUrl = cachedFeed?.imageUrl ?: it.imageUrl,
+                description = cachedFeed?.description,
+            )
+        }
+
+        if (optimisticPodcast != null) {
+            _optimisticPodcasts.value = _optimisticPodcasts.value + (trimmed to optimisticPodcast)
+            _message.value = getApplication<Application>().getString(R.string.msg_subscribed, optimisticPodcast.title)
+        }
+        _adding.value = optimisticItem == null
+        _subscribingUrls.value = _subscribingUrls.value + trimmed
+
+        val job = viewModelScope.launch {
+            try {
+                val result = if (cachedFeed != null) {
+                    repository.saveFetchedPodcast(trimmed, cachedFeed)
+                } else {
+                    repository.addPodcast(trimmed)
+                }
+                result
+                    .onSuccess { saved ->
+                        _optimisticPodcasts.value = _optimisticPodcasts.value - trimmed
+                        if (optimisticPodcast == null) {
+                            _message.value = getApplication<Application>().getString(R.string.msg_subscribed, saved.title)
+                        }
+                        refreshStats()
+                        refreshRecentEpisodes()
+                    }
+                    .onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
+                        _optimisticPodcasts.value = _optimisticPodcasts.value - trimmed
+                        _message.value = formatErrorMessage(getApplication(), err, R.string.error_add_failed)
+                    }
+            } finally {
+                activeSubscribeJobs.remove(trimmed)
+                _subscribingUrls.value = _subscribingUrls.value - trimmed
+                if (optimisticItem == null) _adding.value = false
+            }
+        }
+        activeSubscribeJobs[trimmed] = job
+    }
+
+    fun unsubscribePodcast(podcastId: Long, title: String, feedUrl: String? = null) {
+        if (podcastId < 0L) {
+            if (feedUrl != null) {
+                activeSubscribeJobs.remove(feedUrl)?.cancel()
+                _optimisticPodcasts.value = _optimisticPodcasts.value - feedUrl
+                _subscribingUrls.value = _subscribingUrls.value - feedUrl
+            }
+            _message.value = getApplication<Application>().getString(R.string.msg_unsubscribed, title)
+            return
+        }
+        if (podcastId in _optimisticUnsubscribedIds.value) return
+        _optimisticUnsubscribedIds.value = _optimisticUnsubscribedIds.value + podcastId
+        if (_selectedEpisode.value?.podcastId == podcastId) {
+            _selectedEpisode.value = null
+        }
+        _message.value = getApplication<Application>().getString(R.string.msg_unsubscribed, title)
+
+        viewModelScope.launch {
+            try {
+                repository.removePodcast(podcastId)
+                refreshStats()
+                refreshRecentEpisodes()
+                refreshQueue()
+            } catch (err: Throwable) {
+                _message.value = formatErrorMessage(getApplication(), err, R.string.error_unknown)
+            } finally {
+                _optimisticUnsubscribedIds.value = _optimisticUnsubscribedIds.value - podcastId
+            }
+        }
+    }
+
+    fun searchPodcasts(query: String, country: String, lang: String, page: Int = 1) {
+        val term = query.trim()
+        if (term.isEmpty()) return
+        _searching.value = true
+        _hasSearched.value = true
+        _searchError.value = null
+        viewModelScope.launch {
+            runCatching {
+                directory.search(
+                    query = term,
+                    country = country,
+                    lang = lang,
+                    page = page,
+                    pageSize = SEARCH_PAGE_SIZE,
+                )
+            }.onSuccess { res ->
+                _searchResults.value = res.results
+                _searchPage.value = res.page
+                _searchHasMore.value = res.hasMore
+            }.onFailure { err ->
+                _searchError.value = formatErrorMessage(getApplication(), err, R.string.error_search_failed)
+                _searchResults.value = emptyList()
+                _searchHasMore.value = false
+            }
+            _searching.value = false
+        }
+    }
+
+    fun loadCharts(country: String, genreId: String?, limit: Int, force: Boolean = false) {
+        val key = "$country:${genreId ?: "all"}:$limit"
+        if (!force && key == loadedChartsKey && _charts.value.isNotEmpty()) return
+        _chartsLoading.value = true
+        _chartsError.value = null
+        viewModelScope.launch {
+            runCatching {
+                directory.topCharts(country = country, genreId = genreId, limit = limit)
+            }.onSuccess { list ->
+                _charts.value = list
+                loadedChartsKey = key
+            }.onFailure { err ->
+                _chartsError.value = formatErrorMessage(getApplication(), err, R.string.error_charts_failed)
+                _charts.value = emptyList()
+            }
+            _chartsLoading.value = false
+        }
+    }
+
+    fun openPreview(item: DirectoryPodcast) {
+        val url = item.rssUrl?.takeIf { it.isNotBlank() } ?: return
+        _previewSeed.value = item
+        _previewFeed.value = null
+        _previewError.value = null
+        _previewLoading.value = true
+        viewModelScope.launch {
+            repository.previewFeed(url)
+                .onSuccess { feed ->
+                    if (_previewSeed.value?.rssUrl == url) {
+                        _previewFeed.value = feed
+                    }
+                }
+                .onFailure { err ->
+                    if (_previewSeed.value?.rssUrl == url) {
+                        _previewError.value = formatErrorMessage(getApplication(), err, R.string.error_preview_failed)
+                    }
+                }
+            if (_previewSeed.value?.rssUrl == url) {
+                _previewLoading.value = false
+            }
+        }
+    }
+
+    fun closePreview() {
+        _previewSeed.value = null
+        _previewFeed.value = null
+        _previewError.value = null
+        _previewLoading.value = false
     }
 
     fun loadEpisodes(podcastId: Long) {
@@ -81,5 +430,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMessage() {
         _message.value = null
+    }
+
+    companion object {
+        private const val RECENT_PAGE_SIZE = 30
+        private const val SEARCH_PAGE_SIZE = 15
     }
 }

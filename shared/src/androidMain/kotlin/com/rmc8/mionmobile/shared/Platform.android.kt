@@ -4,4 +4,6 @@ actual fun createPlatformStore(path: String): LibraryStore = AndroidLibraryStore
 
 actual fun createRssFetcher(): RssFetcher = AndroidRssFetcher()
 
+actual fun createPodcastDirectory(): PodcastDirectory = AndroidPodcastDirectory()
+
 actual fun currentTimeMillis(): Long = System.currentTimeMillis()

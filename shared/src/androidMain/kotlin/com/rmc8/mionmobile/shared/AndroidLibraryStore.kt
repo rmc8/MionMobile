@@ -9,6 +9,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     private val db = SQLiteDatabase.openOrCreateDatabase(path, null)
 
     init {
+        db.enableWriteAheadLogging()
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS podcasts (
@@ -43,6 +44,18 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                 position_ms INTEGER NOT NULL,
                 duration_ms INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_episodes_published_at ON episodes(published_at DESC, id DESC)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS queue_items (
+                episode_id INTEGER PRIMARY KEY,
+                position INTEGER NOT NULL,
+                added_at INTEGER NOT NULL
             )
             """.trimIndent(),
         )
@@ -100,28 +113,82 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     }
 
     private fun upsertEpisodes(podcastId: Long, episodes: List<ParsedEpisode>) {
+        if (episodes.isEmpty()) return
+        val existingIds = HashMap<String, Long>(episodes.size)
+        db.rawQuery(
+            "SELECT id, guid FROM episodes WHERE podcast_id = ?",
+            arrayOf(podcastId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                existingIds[cursor.getString(1)] = cursor.getLong(0)
+            }
+        }
+
+        val insertSql = """
+            INSERT INTO episodes (podcast_id, guid, title, audio_url, duration_seconds, published_at, description)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """.trimIndent()
+        val updateSql = """
+            UPDATE episodes
+            SET title = ?, audio_url = ?, duration_seconds = ?, published_at = ?, description = ?
+            WHERE id = ?
+        """.trimIndent()
+
+        val seenInBatch = HashSet<String>(episodes.size)
         db.beginTransaction()
         try {
-            for (episode in episodes) {
-                val values = ContentValues().apply {
-                    put("podcast_id", podcastId)
-                    put("guid", episode.guid)
-                    put("title", episode.title)
-                    put("audio_url", episode.audioUrl)
-                    put("duration_seconds", episode.durationSeconds)
-                    put("published_at", episode.publishedAt)
-                    put("description", episode.description)
+            val insertStmt = db.compileStatement(insertSql)
+            val updateStmt = db.compileStatement(updateSql)
+            try {
+                for (episode in episodes) {
+                    if (!seenInBatch.add(episode.guid)) continue
+                    val existingId = existingIds[episode.guid]
+                    if (existingId == null) {
+                        insertStmt.clearBindings()
+                        insertStmt.bindLong(1, podcastId)
+                        insertStmt.bindString(2, episode.guid)
+                        insertStmt.bindString(3, episode.title)
+                        insertStmt.bindString(4, episode.audioUrl)
+                        insertStmt.bindLong(5, episode.durationSeconds)
+                        insertStmt.bindLong(6, episode.publishedAt)
+                        val desc = episode.description
+                        if (desc != null) insertStmt.bindString(7, desc) else insertStmt.bindNull(7)
+                        insertStmt.executeInsert()
+                    } else {
+                        updateStmt.clearBindings()
+                        updateStmt.bindString(1, episode.title)
+                        updateStmt.bindString(2, episode.audioUrl)
+                        updateStmt.bindLong(3, episode.durationSeconds)
+                        updateStmt.bindLong(4, episode.publishedAt)
+                        val desc = episode.description
+                        if (desc != null) updateStmt.bindString(5, desc) else updateStmt.bindNull(5)
+                        updateStmt.bindLong(6, existingId)
+                        updateStmt.executeUpdateDelete()
+                    }
                 }
-                val existingId = db.rawQuery(
-                    "SELECT id FROM episodes WHERE podcast_id = ? AND guid = ?",
-                    arrayOf(podcastId.toString(), episode.guid),
-                ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
-                if (existingId == null) {
-                    db.insertOrThrow("episodes", null, values)
-                } else {
-                    db.update("episodes", values, "id = ?", arrayOf(existingId.toString()))
-                }
+            } finally {
+                insertStmt.close()
+                updateStmt.close()
             }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun deletePodcast(podcastId: Long) = withContext(Dispatchers.IO) {
+        db.beginTransaction()
+        try {
+            db.execSQL(
+                "DELETE FROM playback_progress WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
+                arrayOf(podcastId.toString()),
+            )
+            db.execSQL(
+                "DELETE FROM queue_items WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
+                arrayOf(podcastId.toString()),
+            )
+            db.delete("episodes", "podcast_id = ?", arrayOf(podcastId.toString()))
+            db.delete("podcasts", "id = ?", arrayOf(podcastId.toString()))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -148,6 +215,42 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                             durationSeconds = cursor.getLong(5),
                             publishedAt = cursor.getLong(6),
                             description = cursor.getStringOrNull(7),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> = withContext(Dispatchers.IO) {
+        if (limit <= 0) return@withContext emptyList()
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url
+            FROM episodes e
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            ORDER BY e.published_at DESC, e.id DESC
+            LIMIT ? OFFSET ?
+            """.trimIndent(),
+            arrayOf(limit.toString(), offset.coerceAtLeast(0).toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        RecentEpisode(
+                            episode = Episode(
+                                id = cursor.getLong(0),
+                                podcastId = cursor.getLong(1),
+                                guid = cursor.getString(2),
+                                title = cursor.getString(3),
+                                audioUrl = cursor.getString(4),
+                                durationSeconds = cursor.getLong(5),
+                                publishedAt = cursor.getLong(6),
+                                description = cursor.getStringOrNull(7),
+                            ),
+                            podcastTitle = cursor.getString(8),
+                            podcastImageUrl = cursor.getStringOrNull(9),
                         ),
                     )
                 }
@@ -188,6 +291,125 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         }
         db.insertWithOnConflict("playback_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         Unit
+    }
+
+    override suspend fun listQueue(): List<QueueItemView> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url, COALESCE(pp.position_ms, 0)
+            FROM queue_items q
+            INNER JOIN episodes e ON e.id = q.episode_id
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            ORDER BY q.position ASC, q.added_at ASC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val durationSec = cursor.getLong(5)
+                    val posMs = cursor.getLong(10).coerceAtLeast(0L)
+                    val remaining = (durationSec - (posMs / 1000L)).coerceAtLeast(0L)
+                    add(
+                        QueueItemView(
+                            episode = Episode(
+                                id = cursor.getLong(0),
+                                podcastId = cursor.getLong(1),
+                                guid = cursor.getString(2),
+                                title = cursor.getString(3),
+                                audioUrl = cursor.getString(4),
+                                durationSeconds = durationSec,
+                                publishedAt = cursor.getLong(6),
+                                description = cursor.getStringOrNull(7),
+                            ),
+                            podcastTitle = cursor.getString(8),
+                            podcastImageUrl = cursor.getStringOrNull(9),
+                            positionMs = posMs,
+                            remainingSeconds = remaining,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun enqueue(episodeId: Long, playNext: Boolean, addedAt: Long) = withContext(Dispatchers.IO) {
+        db.beginTransaction()
+        try {
+            val currentIds = readQueueIds()
+            val updated = currentIds.filter { it != episodeId }.toMutableList()
+            if (playNext) {
+                updated.add(0, episodeId)
+            } else {
+                updated.add(episodeId)
+            }
+            writeQueueOrder(updated, addedAt)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun removeFromQueue(episodeId: Long) = withContext(Dispatchers.IO) {
+        db.beginTransaction()
+        try {
+            db.delete("queue_items", "episode_id = ?", arrayOf(episodeId.toString()))
+            val remaining = readQueueIds()
+            writeQueueOrder(remaining, System.currentTimeMillis())
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun reorderQueue(episodeIds: List<Long>) = withContext(Dispatchers.IO) {
+        db.beginTransaction()
+        try {
+            val deduped = episodeIds.distinct()
+            writeQueueOrder(deduped, System.currentTimeMillis())
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun clearQueue() = withContext(Dispatchers.IO) {
+        db.delete("queue_items", null, null)
+        Unit
+    }
+
+    private fun readQueueIds(): List<Long> = db.rawQuery(
+        "SELECT episode_id FROM queue_items ORDER BY position ASC, added_at ASC",
+        null,
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) add(cursor.getLong(0))
+        }
+    }
+
+    private fun writeQueueOrder(episodeIds: List<Long>, addedAtFallback: Long) {
+        val existingAddedAt = HashMap<Long, Long>()
+        db.rawQuery("SELECT episode_id, added_at FROM queue_items", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                existingAddedAt[cursor.getLong(0)] = cursor.getLong(1)
+            }
+        }
+        db.delete("queue_items", null, null)
+        val stmt = db.compileStatement(
+            "INSERT INTO queue_items (episode_id, position, added_at) VALUES (?, ?, ?)",
+        )
+        try {
+            episodeIds.forEachIndexed { index, id ->
+                stmt.clearBindings()
+                stmt.bindLong(1, id)
+                stmt.bindLong(2, index.toLong())
+                stmt.bindLong(3, existingAddedAt[id] ?: addedAtFallback)
+                stmt.executeInsert()
+            }
+        } finally {
+            stmt.close()
+        }
     }
 }
 

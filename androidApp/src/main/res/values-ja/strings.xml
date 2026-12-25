@@ -1,0 +1,156 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">新着</string>
+    <string name="nav_podcasts">番組</string>
+    <string name="nav_discover">探す</string>
+    <string name="nav_queue">キュー</string>
+    <string name="nav_stats">統計</string>
+    <string name="nav_history">履歴</string>
+    <string name="nav_hosts">出演者</string>
+    <string name="nav_bookmarks">ブックマーク</string>
+    <string name="nav_playlists">プレイリスト</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_open_player">プレイヤーを開く</string>
+    <string name="nav_open_player_playing">プレイヤーを開く（再生中）</string>
+    <string name="nav_profile_menu">プロフィール / メニュー</string>
+
+    <!-- Common -->
+    <string name="common_back">戻る</string>
+    <string name="common_play">再生</string>
+    <string name="common_pause">一時停止</string>
+    <string name="common_subscribe">購読</string>
+    <string name="common_subscribing">追加中…</string>
+    <string name="common_unsubscribe">解除</string>
+    <string name="common_processing">処理中…</string>
+    <string name="common_prev">前へ</string>
+    <string name="common_next">次へ</string>
+    <string name="common_search">検索</string>
+    <string name="common_searching">検索中…</string>
+    <string name="common_see_all">すべて見る</string>
+    <string name="common_local_library">ローカルライブラリ</string>
+    <string name="common_episode_count">%1$d件</string>
+    <string name="common_podcasts_label">番組</string>
+    <string name="common_episodes_label">エピソード</string>
+    <string name="common_no_episodes">エピソードがありません。</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">購読しました: %1$s</string>
+    <string name="msg_unsubscribed">購読を解除しました: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">http:// または https:// で始まる RSS URL を入力してください。</string>
+    <string name="error_empty_search_query">検索キーワードを入力してください。</string>
+    <string name="error_cleartext_http">Android のセキュリティ設定により暗号化されていない HTTP 通信はブロックされました。HTTPS URL がある場合はそちらをお試しください。</string>
+    <string name="error_network">ネットワークに接続できませんでした。通信環境を確認して再試行してください。</string>
+    <string name="error_timeout">接続がタイムアウトしました。しばらくしてから再試行してください。</string>
+    <string name="error_tls">サーバーのセキュリティ証明書を検証できませんでした。</string>
+    <string name="error_http">サーバーエラーが発生しました（HTTP %1$d）。</string>
+    <string name="error_parse">フィードまたは応答データを読み取れませんでした。</string>
+    <string name="error_add_failed">番組の追加に失敗しました。</string>
+    <string name="error_search_failed">検索に失敗しました。</string>
+    <string name="error_charts_failed">ランキングの取得に失敗しました。</string>
+    <string name="error_preview_failed">プレビューを読み込めませんでした。</string>
+    <string name="error_unknown">予期しないエラーが発生しました。</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">新着エピソード</string>
+    <string name="recent_empty">新着エピソードはまだありません</string>
+    <string name="recent_find_podcasts">番組を探す</string>
+    <string name="recent_end_of_list">すべてのエピソードを表示しました</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">購読中のポッドキャスト</string>
+    <string name="subscriptions_view_list">リスト</string>
+    <string name="subscriptions_view_grid">タイル</string>
+    <string name="subscriptions_empty">購読中の番組はまだありません</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">検索</string>
+    <string name="discover_tab_charts">ランキング</string>
+    <string name="discover_tab_rss">RSS URL</string>
+    <string name="discover_search_placeholder">番組名やキーワードで検索…</string>
+    <string name="discover_search_hint">Apple Podcasts から地域・言語ごとに番組を検索できます。</string>
+    <string name="discover_search_empty">一致する番組が見つかりませんでした。</string>
+    <string name="discover_charts_subtitle">国別・ジャンル別のトップ番組</string>
+    <string name="discover_charts_empty">この地域のランキングを取得できませんでした。</string>
+    <string name="discover_all_genres">すべてのジャンル</string>
+    <string name="discover_no_rss">RSS未公開</string>
+    <string name="discover_rss_label">RSS URL</string>
+    <string name="discover_rss_hint">ポッドキャストの RSS フィード URL を入力して購読できます。</string>
+    <string name="discover_open_show">番組を開く</string>
+    <string name="discover_preview_recent">最新エピソード</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">アート</string>
+    <string name="genre_1321">ビジネス</string>
+    <string name="genre_1303">コメディ</string>
+    <string name="genre_1304">教育</string>
+    <string name="genre_1483">フィクション</string>
+    <string name="genre_1511">政治</string>
+    <string name="genre_1512">健康・フィットネス</string>
+    <string name="genre_1487">歴史</string>
+    <string name="genre_1305">キッズ・ファミリー</string>
+    <string name="genre_1302">レジャー</string>
+    <string name="genre_1310">音楽</string>
+    <string name="genre_1489">ニュース</string>
+    <string name="genre_1314">宗教・スピリチュアル</string>
+    <string name="genre_1533">科学</string>
+    <string name="genre_1324">社会・文化</string>
+    <string name="genre_1545">スポーツ</string>
+    <string name="genre_1318">テクノロジー</string>
+    <string name="genre_1488">実録犯罪</string>
+    <string name="genre_1309">TV・映画</string>
+
+    <!-- Countries -->
+    <string name="country_jp">日本 (JP)</string>
+    <string name="country_us">アメリカ (US)</string>
+    <string name="country_gb">イギリス (GB)</string>
+    <string name="country_kr">韓国 (KR)</string>
+    <string name="country_tw">台湾 (TW)</string>
+    <string name="country_de">ドイツ (DE)</string>
+    <string name="country_fr">フランス (FR)</string>
+    <string name="country_es">スペイン (ES)</string>
+    <string name="country_it">イタリア (IT)</string>
+    <string name="country_br">ブラジル (BR)</string>
+    <string name="country_cn">中国 (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">再生中のエピソードはありません</string>
+    <string name="player_empty_description">新着や番組ページからエピソードを選ぶと、ここから再生操作できます。</string>
+    <string name="player_open_new">新着を見る</string>
+    <string name="player_skip_back_15">15秒戻す</string>
+    <string name="player_skip_forward_30">30秒送る</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">聴取履歴はまだありません</string>
+    <string name="empty_history_desc">再生したエピソードがここに表示されます。</string>
+    <string name="empty_hosts_title">出演者はまだありません</string>
+    <string name="empty_hosts_desc">フォロー中の出演者や新着はここに表示されます。</string>
+    <string name="empty_bookmarks_title">ブックマークはまだありません</string>
+    <string name="empty_bookmarks_desc">保存したブックマークはここに表示されます。</string>
+    <string name="empty_playlists_title">プレイリストはまだありません</string>
+    <string name="empty_playlists_desc">作成したプレイリストはここに表示されます。</string>
+    <string name="empty_queue_title">再生キューはまだありません</string>
+    <string name="empty_queue_desc">エピソードを追加すると連続再生できます。</string>
+    <string name="empty_stats_title">聴取統計はまだありません</string>
+    <string name="empty_stats_desc">再生を続けると、ヒートマップや番組ランキングがここに表示されます。</string>
+    <string name="empty_settings_title">プロフィール / 設定</string>
+    <string name="empty_settings_desc">Mion 連携やテーマ設定はここに追加されます。</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">スタックして連続再生できるリスト</string>
+    <string name="queue_remaining">残り時間</string>
+    <string name="queue_shuffle">シャッフル</string>
+    <string name="queue_auto_play">連続再生</string>
+    <string name="queue_clear">クリア</string>
+    <string name="queue_move_up">上へ</string>
+    <string name="queue_move_down">下へ</string>
+    <string name="queue_remove">外す</string>
+    <string name="queue_add">キュー追加</string>
+    <string name="msg_queue_added">キューに追加しました</string>
+    <string name="msg_queue_play_next">次に再生に追加しました</string>
+    <string name="msg_queue_removed">キューから外しました</string>
+    <string name="msg_queue_cleared">キューをクリアしました</string>
+</resources>

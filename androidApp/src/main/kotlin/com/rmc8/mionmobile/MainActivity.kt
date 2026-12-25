@@ -33,12 +33,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -51,6 +50,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -62,14 +62,10 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -79,11 +75,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,8 +90,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,9 +106,15 @@ import androidx.navigation3.ui.NavDisplay
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.Podcast
+import com.rmc8.mionmobile.shared.RecentEpisode
+import com.rmc8.mionmobile.ui.DiscoverScreen
+import com.rmc8.mionmobile.ui.PlayerSheet
 import com.rmc8.mionmobile.ui.PodcastArtwork
+import com.rmc8.mionmobile.ui.QueueScreen
 import com.rmc8.mionmobile.ui.theme.MionMobileTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -152,46 +157,50 @@ private data class PodcastRoute(val podcastId: Long) : NavKey
 
 private data class BottomTab(
     val route: NavKey,
-    val label: String,
-    val icon: ImageVector,
+    val labelRes: Int,
+    val icon: ImageVector? = null,
+    val iconRes: Int? = null,
 )
 
-private val bottomTabs = listOf(
-    BottomTab(NewEpisodesRoute, "新着", Icons.Default.Home),
-    BottomTab(SubscriptionsRoute, "番組", Icons.AutoMirrored.Filled.List),
-    BottomTab(DiscoverRoute, "探す", Icons.Default.Search),
-    BottomTab(QueueRoute, "キュー", Icons.Default.PlayArrow),
-    BottomTab(StatsRoute, "統計", Icons.Default.DateRange),
+private val leftBottomTabs = listOf(
+    BottomTab(NewEpisodesRoute, R.string.nav_new, icon = Icons.Default.Home),
+    BottomTab(SubscriptionsRoute, R.string.nav_podcasts, icon = Icons.AutoMirrored.Filled.List),
 )
 
-private val topLevelRoutes: Set<NavKey> = bottomTabs.map { it.route }.toSet()
+private val rightBottomTabs = listOf(
+    BottomTab(DiscoverRoute, R.string.nav_discover, icon = Icons.Default.Search),
+    BottomTab(QueueRoute, R.string.nav_queue, iconRes = R.drawable.ic_queue),
+)
+
+private val topLevelRoutes: Set<NavKey> = (leftBottomTabs + rightBottomTabs).map { it.route }.toSet()
 
 private data class DrawerItem(
     val route: NavKey,
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
 )
 
 private val drawerItems = listOf(
-    DrawerItem(HistoryRoute, "履歴", Icons.Default.DateRange),
-    DrawerItem(HostsRoute, "出演者", Icons.Default.Face),
-    DrawerItem(BookmarksRoute, "ブックマーク", Icons.Default.Star),
-    DrawerItem(PlaylistsRoute, "プレイリスト", Icons.AutoMirrored.Filled.List),
-    DrawerItem(SettingsRoute, "設定", Icons.Default.Settings),
+    DrawerItem(StatsRoute, R.string.nav_stats, Icons.Default.DateRange),
+    DrawerItem(HistoryRoute, R.string.nav_history, Icons.Default.DateRange),
+    DrawerItem(HostsRoute, R.string.nav_hosts, Icons.Default.Face),
+    DrawerItem(BookmarksRoute, R.string.nav_bookmarks, Icons.Default.Star),
+    DrawerItem(PlaylistsRoute, R.string.nav_playlists, Icons.AutoMirrored.Filled.List),
+    DrawerItem(SettingsRoute, R.string.nav_settings, Icons.Default.Settings),
 )
 
-private fun topLevelTitle(route: NavKey): String = when (route) {
-    NewEpisodesRoute -> "新着"
-    SubscriptionsRoute -> "番組"
-    DiscoverRoute -> "探す"
-    QueueRoute -> "キュー"
-    StatsRoute -> "統計"
-    HistoryRoute -> "履歴"
-    HostsRoute -> "出演者"
-    BookmarksRoute -> "ブックマーク"
-    PlaylistsRoute -> "プレイリスト"
-    SettingsRoute -> "設定"
-    else -> ""
+private fun topLevelTitleRes(route: NavKey): Int? = when (route) {
+    NewEpisodesRoute -> R.string.nav_new
+    SubscriptionsRoute -> R.string.nav_podcasts
+    DiscoverRoute -> R.string.nav_discover
+    QueueRoute -> R.string.nav_queue
+    StatsRoute -> R.string.nav_stats
+    HistoryRoute -> R.string.nav_history
+    HostsRoute -> R.string.nav_hosts
+    BookmarksRoute -> R.string.nav_bookmarks
+    PlaylistsRoute -> R.string.nav_playlists
+    SettingsRoute -> R.string.nav_settings
+    else -> null
 }
 
 class MainActivity : ComponentActivity() {
@@ -214,10 +223,145 @@ class MainActivity : ComponentActivity() {
 private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val podcasts by viewModel.podcasts.collectAsStateWithLifecycle()
     val episodes by viewModel.episodes.collectAsStateWithLifecycle()
+    val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
+    val recentLoading by viewModel.recentLoading.collectAsStateWithLifecycle()
+    val recentLoadingMore by viewModel.recentLoadingMore.collectAsStateWithLifecycle()
+    val recentHasMore by viewModel.recentHasMore.collectAsStateWithLifecycle()
     val selectedEpisode by viewModel.selectedEpisode.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val subscribingUrls by viewModel.subscribingUrls.collectAsStateWithLifecycle()
+    val optimisticPodcasts by viewModel.optimisticPodcasts.collectAsStateWithLifecycle()
+    val optimisticUnsubscribedIds by viewModel.optimisticUnsubscribedIds.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val searching by viewModel.searching.collectAsStateWithLifecycle()
+    val hasSearched by viewModel.hasSearched.collectAsStateWithLifecycle()
+    val searchPage by viewModel.searchPage.collectAsStateWithLifecycle()
+    val searchHasMore by viewModel.searchHasMore.collectAsStateWithLifecycle()
+    val searchError by viewModel.searchError.collectAsStateWithLifecycle()
+    val charts by viewModel.charts.collectAsStateWithLifecycle()
+    val chartsLoading by viewModel.chartsLoading.collectAsStateWithLifecycle()
+    val chartsError by viewModel.chartsError.collectAsStateWithLifecycle()
+    val previewSeed by viewModel.previewSeed.collectAsStateWithLifecycle()
+    val previewFeed by viewModel.previewFeed.collectAsStateWithLifecycle()
+    val previewLoading by viewModel.previewLoading.collectAsStateWithLifecycle()
+    val previewError by viewModel.previewError.collectAsStateWithLifecycle()
+    val queueItems by viewModel.queue.collectAsStateWithLifecycle()
+    val autoPlay by viewModel.autoPlay.collectAsStateWithLifecycle()
+
+    val visiblePodcasts = remember(podcasts, optimisticPodcasts, optimisticUnsubscribedIds) {
+        val realFiltered = podcasts.filter { it.id !in optimisticUnsubscribedIds }
+        val realUrls = realFiltered.mapTo(mutableSetOf()) { it.feedUrl }
+        val pending = optimisticPodcasts.values.filter { it.feedUrl !in realUrls }
+        (realFiltered + pending).sortedBy { it.title.lowercase() }
+    }
+    val subscribedByUrl = remember(visiblePodcasts) { visiblePodcasts.associate { it.feedUrl to it.id } }
+    val selectedPodcast = remember(selectedEpisode, visiblePodcasts) {
+        selectedEpisode?.let { ep -> visiblePodcasts.firstOrNull { it.id == ep.podcastId } }
+    }
+
+    val context = LocalContext.current
+    val player = remember { ExoPlayer.Builder(context).build() }
+    var isPlaying by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var playerSheetOpen by remember { mutableStateOf(false) }
+
+    val latestEpisodeId by rememberUpdatedState(selectedEpisode?.id)
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    val finishedId = latestEpisodeId ?: return
+                    viewModel.advanceQueueAfter(finishedId)
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    DisposableEffect(selectedEpisode?.id) {
+        val episodeId = selectedEpisode?.id
+        onDispose {
+            if (episodeId != null) {
+                viewModel.saveProgress(episodeId, player.currentPosition, player.duration.coerceAtLeast(0))
+            }
+        }
+    }
+
+    LaunchedEffect(selectedEpisode?.id) {
+        val episode = selectedEpisode ?: run {
+            player.stop()
+            player.clearMediaItems()
+            positionMs = 0L
+            durationMs = 0L
+            return@LaunchedEffect
+        }
+        player.stop()
+        player.clearMediaItems()
+        val saved = viewModel.savedPositionMs(episode.id)
+        player.setMediaItem(MediaItem.fromUri(episode.audioUrl))
+        player.setPlaybackSpeed(playbackSpeed)
+        if (saved > 0) player.seekTo(saved)
+        player.prepare()
+        player.playWhenReady = true
+        durationMs = episode.durationSeconds * 1000
+        positionMs = saved
+    }
+
+    LaunchedEffect(selectedEpisode?.id) {
+        val episode = selectedEpisode ?: return@LaunchedEffect
+        var ticks = 0
+        while (isActive) {
+            delay(1000)
+            positionMs = player.currentPosition.coerceAtLeast(0)
+            durationMs = player.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
+            ticks++
+            if (player.isPlaying && ticks % 5 == 0) {
+                viewModel.saveProgress(episode.id, positionMs, durationMs)
+            }
+        }
+    }
+
+    fun togglePlayPause() {
+        if (selectedEpisode == null) {
+            playerSheetOpen = true
+            return
+        }
+        player.playWhenReady = !player.playWhenReady
+        if (!player.playWhenReady) {
+            selectedEpisode?.let { ep ->
+                viewModel.saveProgress(ep.id, player.currentPosition, player.duration.coerceAtLeast(0))
+            }
+        }
+    }
+
+    fun seekTo(targetMs: Long) {
+        val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        player.seekTo(clamped)
+        positionMs = clamped
+    }
+
+    fun skipBy(deltaMs: Long) {
+        seekTo(player.currentPosition + deltaMs)
+    }
+
+    fun setSpeed(speed: Float) {
+        playbackSpeed = speed
+        player.setPlaybackSpeed(speed)
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -285,7 +429,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                                     modifier = Modifier.size(24.dp),
                                 )
                                 Text(
-                                    text = topLevelTitle(currentRoute),
+                                    text = topLevelTitleRes(currentRoute)?.let { stringResource(it) }.orEmpty(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -293,8 +437,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         } else {
                             Text(
                                 text = when (currentRoute) {
-                                    is PodcastRoute -> currentPodcast?.title ?: "番組"
-                                    else -> topLevelTitle(currentRoute)
+                                    is PodcastRoute -> currentPodcast?.title ?: stringResource(R.string.nav_podcasts)
+                                    else -> topLevelTitleRes(currentRoute)?.let { stringResource(it) }.orEmpty()
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -304,7 +448,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                     navigationIcon = {
                         if (!isTopLevel) {
                             TextButton(onClick = { backStack.removeLastOrNull() }) {
-                                Text("戻る")
+                                Text(stringResource(R.string.common_back))
                             }
                         }
                     },
@@ -316,7 +460,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                                     scope.launch { drawerState.open() }
                                 },
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = "プロフィール / メニュー")
+                                Icon(
+                                    Icons.Default.Person,
+                                    contentDescription = stringResource(R.string.nav_profile_menu),
+                                )
                             }
                         }
                     },
@@ -328,11 +475,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                     selectedEpisode?.let { episode ->
                         PlayerBar(
                             episode = episode,
+                            isPlaying = isPlaying,
+                            positionMs = positionMs,
+                            durationMs = durationMs,
                             applyBottomInset = !isTopLevel,
-                            loadSavedPosition = viewModel::savedPositionMs,
-                            onSaveProgress = { position, duration ->
-                                viewModel.saveProgress(episode.id, position, duration)
-                            },
+                            onTogglePlay = ::togglePlayPause,
+                            onOpenSheet = { playerSheetOpen = true },
                         )
                     }
                     if (isTopLevel) {
@@ -341,7 +489,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         }
                         MionBottomBar(
                             currentRoute = currentRoute,
+                            isPlaying = isPlaying,
+                            hasActiveEpisode = selectedEpisode != null,
                             onSelect = ::selectTopLevel,
+                            onOpenPlayer = { playerSheetOpen = true },
                         )
                     }
                 }
@@ -353,73 +504,115 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                 entryProvider = entryProvider {
                     entry<NewEpisodesRoute> {
-                        EmptyPage(
-                            title = "新着エピソードはまだありません",
-                            description = "番組を購読すると、ここに新しいエピソードが表示されます。",
+                        NewEpisodesScreen(
+                            items = recentEpisodes,
+                            loading = recentLoading,
+                            loadingMore = recentLoadingMore,
+                            hasMore = recentHasMore,
+                            selectedEpisodeId = selectedEpisode?.id,
                             contentPadding = innerPadding,
+                            onLoadMore = viewModel::loadMoreRecentEpisodes,
+                            onPlayEpisode = viewModel::selectEpisode,
+                            onEnqueue = { id -> viewModel.enqueueEpisode(id) },
+                            onOpenPodcast = { podcastId -> backStack.add(PodcastRoute(podcastId)) },
+                            onOpenDiscover = { selectTopLevel(DiscoverRoute) },
                         )
                     }
                     entry<SubscriptionsRoute> {
                         SubscriptionsScreen(
-                            podcasts = podcasts,
+                            podcasts = visiblePodcasts,
                             contentPadding = innerPadding,
-                            onOpenPodcast = { backStack.add(PodcastRoute(it.id)) },
+                            onOpenPodcast = { podcast ->
+                                if (podcast.id > 0L) backStack.add(PodcastRoute(podcast.id))
+                            },
                             onOpenDiscover = { selectTopLevel(DiscoverRoute) },
                         )
                     }
                     entry<DiscoverRoute> {
                         DiscoverScreen(
-                            adding = adding,
+                            subscribedByUrl = subscribedByUrl,
+                            subscribingUrls = subscribingUrls,
+                            searchResults = searchResults,
+                            searching = searching,
+                            hasSearched = hasSearched,
+                            searchPage = searchPage,
+                            searchHasMore = searchHasMore,
+                            searchError = searchError,
+                            charts = charts,
+                            chartsLoading = chartsLoading,
+                            chartsError = chartsError,
+                            previewSeed = previewSeed,
+                            previewFeed = previewFeed,
+                            previewLoading = previewLoading,
+                            previewError = previewError,
+                            addingRss = adding,
                             contentPadding = innerPadding,
-                            onAddPodcast = viewModel::addPodcast,
+                            onSearch = viewModel::searchPodcasts,
+                            onLoadCharts = viewModel::loadCharts,
+                            onOpenPreview = viewModel::openPreview,
+                            onClosePreview = viewModel::closePreview,
+                            onSubscribe = { url, item -> viewModel.addPodcast(url, item) },
+                            onUnsubscribe = viewModel::unsubscribePodcast,
+                            onOpenPodcast = { id ->
+                                if (id > 0L) backStack.add(PodcastRoute(id))
+                            },
                         )
                     }
                     entry<HistoryRoute> {
                         EmptyPage(
-                            title = "聴取履歴はまだありません",
-                            description = "再生したエピソードがここに表示されます。",
+                            title = stringResource(R.string.empty_history_title),
+                            description = stringResource(R.string.empty_history_desc),
                             contentPadding = innerPadding,
                         )
                     }
                     entry<HostsRoute> {
                         EmptyPage(
-                            title = "出演者はまだありません",
-                            description = "フォロー中の出演者や新着はここに表示されます。",
+                            title = stringResource(R.string.empty_hosts_title),
+                            description = stringResource(R.string.empty_hosts_desc),
                             contentPadding = innerPadding,
                         )
                     }
                     entry<BookmarksRoute> {
                         EmptyPage(
-                            title = "ブックマークはまだありません",
-                            description = "保存したブックマークはここに表示されます。",
+                            title = stringResource(R.string.empty_bookmarks_title),
+                            description = stringResource(R.string.empty_bookmarks_desc),
                             contentPadding = innerPadding,
                         )
                     }
                     entry<PlaylistsRoute> {
                         EmptyPage(
-                            title = "プレイリストはまだありません",
-                            description = "作成したプレイリストはここに表示されます。",
+                            title = stringResource(R.string.empty_playlists_title),
+                            description = stringResource(R.string.empty_playlists_desc),
                             contentPadding = innerPadding,
                         )
                     }
                     entry<QueueRoute> {
-                        EmptyPage(
-                            title = "再生キューはまだありません",
-                            description = "エピソードをキューに追加すると、ここに表示されます。",
+                        QueueScreen(
+                            items = queueItems,
+                            autoPlay = autoPlay,
+                            playbackSpeed = playbackSpeed,
+                            selectedEpisodeId = selectedEpisode?.id,
                             contentPadding = innerPadding,
+                            onPlay = viewModel::selectEpisode,
+                            onMove = viewModel::moveQueueItem,
+                            onShuffle = viewModel::shuffleQueue,
+                            onToggleAutoPlay = viewModel::toggleAutoPlay,
+                            onRemove = { id -> viewModel.removeFromQueue(id) },
+                            onClear = viewModel::clearQueue,
+                            onOpenNewEpisodes = { selectTopLevel(NewEpisodesRoute) },
                         )
                     }
                     entry<StatsRoute> {
                         EmptyPage(
-                            title = "聴取統計はまだありません",
-                            description = "再生を続けると、ヒートマップや番組ランキングがここに表示されます。",
+                            title = stringResource(R.string.empty_stats_title),
+                            description = stringResource(R.string.empty_stats_desc),
                             contentPadding = innerPadding,
                         )
                     }
                     entry<SettingsRoute> {
                         EmptyPage(
-                            title = "プロフィール / 設定",
-                            description = "Mion 連携やテーマ設定はここに追加されます。",
+                            title = stringResource(R.string.empty_settings_title),
+                            description = stringResource(R.string.empty_settings_desc),
                             contentPadding = innerPadding,
                         )
                     }
@@ -430,11 +623,30 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             selectedEpisodeId = selectedEpisode?.id,
                             contentPadding = innerPadding,
                             onSelectEpisode = viewModel::selectEpisode,
+                            onEnqueue = { id -> viewModel.enqueueEpisode(id) },
                         )
                     }
                 },
             )
         }
+    }
+
+    if (playerSheetOpen) {
+        PlayerSheet(
+            episode = selectedEpisode,
+            podcastTitle = selectedPodcast?.title,
+            podcastImageUrl = selectedPodcast?.imageUrl,
+            isPlaying = isPlaying,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            playbackSpeed = playbackSpeed,
+            onDismiss = { playerSheetOpen = false },
+            onTogglePlay = ::togglePlayPause,
+            onSeekTo = ::seekTo,
+            onSkipBy = ::skipBy,
+            onSetSpeed = ::setSpeed,
+            onOpenNewEpisodes = { selectTopLevel(NewEpisodesRoute) },
+        )
     }
 }
 
@@ -463,7 +675,7 @@ private fun DrawerContent(
             Column {
                 Text("Mion", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "ローカルライブラリ",
+                    text = stringResource(R.string.common_local_library),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -481,19 +693,19 @@ private fun DrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "統計",
+                    text = stringResource(R.string.nav_stats),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Text(
-                    text = "すべて見る",
+                    text = stringResource(R.string.common_see_all),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                StatMetric("番組", stats.podcastCount)
-                StatMetric("エピソード", stats.episodeCount)
+                StatMetric(stringResource(R.string.common_podcasts_label), stats.podcastCount)
+                StatMetric(stringResource(R.string.common_episodes_label), stats.episodeCount)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -504,7 +716,7 @@ private fun DrawerContent(
         Spacer(Modifier.height(8.dp))
         drawerItems.forEach { item ->
             NavigationDrawerItem(
-                label = { Text(item.label) },
+                label = { Text(stringResource(item.labelRes)) },
                 icon = { Icon(item.icon, contentDescription = null) },
                 selected = currentRoute == item.route,
                 onClick = { onNavigate(item.route) },
@@ -564,6 +776,227 @@ private fun EmptyPage(
     }
 }
 
+@Composable
+private fun NewEpisodesScreen(
+    items: List<RecentEpisode>,
+    loading: Boolean,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    selectedEpisodeId: Long?,
+    contentPadding: PaddingValues,
+    onLoadMore: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueue: (Long) -> Unit,
+    onOpenPodcast: (Long) -> Unit,
+    onOpenDiscover: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(listState, items.size, hasMore, loading, loadingMore) {
+        if (!hasMore || loading || loadingMore || items.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= items.lastIndex - 6
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { onLoadMore() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = contentPadding.calculateTopPadding()),
+    ) {
+        Text(
+            text = stringResource(R.string.recent_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+        when {
+            loading && items.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            items.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.recent_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onOpenDiscover,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(stringResource(R.string.recent_find_podcasts))
+                    }
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                ) {
+                    itemsIndexed(items, key = { _, item -> item.episode.id }) { index, item ->
+                        RecentEpisodeRow(
+                            item = item,
+                            isPlaying = item.episode.id == selectedEpisodeId,
+                            onPlay = { onPlayEpisode(item.episode) },
+                            onEnqueue = { onEnqueue(item.episode.id) },
+                            onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
+                        )
+                        if (index < items.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    }
+                    item {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                loadingMore -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                !hasMore -> {
+                                    Text(
+                                        text = stringResource(R.string.recent_end_of_list),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentEpisodeRow(
+    item: RecentEpisode,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
+    onOpenPodcast: () -> Unit,
+) {
+    val episode = item.episode
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PodcastArtwork(
+            url = item.podcastImageUrl,
+            contentDescription = item.podcastTitle,
+            modifier = Modifier
+                .size(48.dp)
+                .clickable(onClick = onOpenPodcast),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (isPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                Text(
+                    text = episode.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val date = formatDate(episode.publishedAt)
+            val duration = formatDuration(episode.durationSeconds * 1000)
+            val tail = if (date != null) " · $date · $duration" else " · $duration"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.podcastTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = tail,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onEnqueue, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_list_plus),
+                    contentDescription = stringResource(R.string.queue_add),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onPlay, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.common_play),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 private const val PREFS_NAME = "mion_prefs"
 private const val PODCASTS_VIEW_KEY = "mion-podcasts-view"
 
@@ -576,12 +1009,6 @@ private enum class PodcastsViewMode(val storageValue: String) {
         fun fromStorage(value: String?): PodcastsViewMode =
             entries.firstOrNull { it.storageValue == value } ?: LIST
     }
-}
-
-private enum class DiscoverTab(val label: String) {
-    SEARCH("検索"),
-    CHARTS("ランキング"),
-    RSS("RSS URL"),
 }
 
 @Composable
@@ -615,20 +1042,20 @@ private fun SubscriptionsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "購読中のポッドキャスト",
+                text = stringResource(R.string.subscriptions_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ViewModeButton(
                     iconRes = R.drawable.ic_view_list,
-                    contentDescription = "リスト",
+                    contentDescription = stringResource(R.string.subscriptions_view_list),
                     selected = viewMode == PodcastsViewMode.LIST,
                     onClick = { selectViewMode(PodcastsViewMode.LIST) },
                 )
                 ViewModeButton(
                     iconRes = R.drawable.ic_view_grid,
-                    contentDescription = "タイル",
+                    contentDescription = stringResource(R.string.subscriptions_view_grid),
                     selected = viewMode == PodcastsViewMode.GRID,
                     onClick = { selectViewMode(PodcastsViewMode.GRID) },
                 )
@@ -644,7 +1071,7 @@ private fun SubscriptionsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "購読中の番組はまだありません",
+                    text = stringResource(R.string.subscriptions_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -652,7 +1079,7 @@ private fun SubscriptionsScreen(
                     onClick = onOpenDiscover,
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text("番組を探す")
+                    Text(stringResource(R.string.recent_find_podcasts))
                 }
             }
         } else if (viewMode == PodcastsViewMode.LIST) {
@@ -804,137 +1231,12 @@ private fun PodcastGridTile(
 }
 
 @Composable
-private fun DiscoverScreen(
-    adding: Boolean,
-    contentPadding: PaddingValues,
-    onAddPodcast: (String) -> Unit,
-) {
-    var selectedTab by rememberSaveable { mutableStateOf(DiscoverTab.RSS) }
-    var rssUrl by rememberSaveable { mutableStateOf("") }
-    val submitRss = {
-        if (rssUrl.isNotBlank()) {
-            onAddPodcast(rssUrl)
-            rssUrl = ""
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                top = contentPadding.calculateTopPadding(),
-                bottom = contentPadding.calculateBottomPadding(),
-            ),
-    ) {
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab.ordinal,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outline) },
-        ) {
-            DiscoverTab.entries.forEach { tab ->
-                Tab(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
-                    text = { Text(tab.label, maxLines = 1) },
-                    selectedContentColor = MaterialTheme.colorScheme.onBackground,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        when (selectedTab) {
-            DiscoverTab.SEARCH -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("番組検索", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Apple Podcasts / Podcast Index の検索はここに追加されます。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            DiscoverTab.CHARTS -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("ランキング", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "国別・ジャンル別のトップ番組はここに追加されます。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            DiscoverTab.RSS -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedTextField(
-                            value = rssUrl,
-                            onValueChange = { rssUrl = it },
-                            label = { Text("RSS URL") },
-                            placeholder = { Text("https://example.com/feed.xml") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                cursorColor = MaterialTheme.colorScheme.onBackground,
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { submitRss() }),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = submitRss,
-                            enabled = rssUrl.isNotBlank() && !adding,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.padding(top = 8.dp),
-                        ) {
-                            Text(if (adding) "追加中…" else "購読")
-                        }
-                    }
-                    Text(
-                        text = "ポッドキャストの RSS フィード URL を入力して購読できます。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PodcastScreen(
     episodes: List<Episode>,
     selectedEpisodeId: Long?,
     contentPadding: PaddingValues,
     onSelectEpisode: (Episode) -> Unit,
+    onEnqueue: (Long) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -947,7 +1249,7 @@ private fun PodcastScreen(
             item {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Text(
-                    text = "エピソードがありません。",
+                    text = stringResource(R.string.common_no_episodes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -960,6 +1262,7 @@ private fun PodcastScreen(
                     episode = episode,
                     isPlaying = episode.id == selectedEpisodeId,
                     onPlay = { onSelectEpisode(episode) },
+                    onEnqueue = { onEnqueue(episode.id) },
                 )
                 if (index < episodes.lastIndex) {
                     HorizontalDivider(
@@ -978,6 +1281,7 @@ private fun EpisodeRow(
     episode: Episode,
     isPlaying: Boolean,
     onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1009,12 +1313,22 @@ private fun EpisodeRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onPlay) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
-                contentDescription = "再生",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onEnqueue, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_list_plus),
+                    contentDescription = stringResource(R.string.queue_add),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onPlay, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.common_play),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -1027,7 +1341,10 @@ private fun formatDate(epochMs: Long): String? {
 @Composable
 private fun MionBottomBar(
     currentRoute: NavKey,
+    isPlaying: Boolean,
+    hasActiveEpisode: Boolean,
     onSelect: (NavKey) -> Unit,
+    onOpenPlayer: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1040,109 +1357,132 @@ private fun MionBottomBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        bottomTabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            val tint = if (selected) {
-                MaterialTheme.colorScheme.onBackground
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Column(
+        leftBottomTabs.forEach { tab ->
+            BottomTabItem(
+                tab = tab,
+                selected = currentRoute == tab.route,
+                onClick = { onSelect(tab.route) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .selectable(
-                        selected = selected,
-                        role = Role.Tab,
-                        onClick = { onSelect(tab.route) },
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (hasActiveEpisode) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
                     )
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .clickable(onClick = onOpenPlayer),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (isPlaying) {
                     Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        tint = tint,
+                        painter = painterResource(R.drawable.ic_pause),
+                        contentDescription = stringResource(R.string.nav_open_player_playing),
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp),
                     )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = stringResource(R.string.nav_open_player),
+                        tint = if (hasActiveEpisode) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        },
+                        modifier = Modifier.size(26.dp),
+                    )
                 }
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint,
-                    maxLines = 1,
+            }
+        }
+        rightBottomTabs.forEach { tab ->
+            BottomTabItem(
+                tab = tab,
+                selected = currentRoute == tab.route,
+                onClick = { onSelect(tab.route) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomTabItem(
+    tab: BottomTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (selected) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        modifier = modifier
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .height(28.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                tab.icon != null -> Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp),
+                )
+
+                tab.iconRes != null -> Icon(
+                    painter = painterResource(tab.iconRes),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
+        Text(
+            text = stringResource(tab.labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 private fun PlayerBar(
     episode: Episode,
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     applyBottomInset: Boolean,
-    loadSavedPosition: suspend (Long) -> Long,
-    onSaveProgress: (Long, Long) -> Unit,
+    onTogglePlay: () -> Unit,
+    onOpenSheet: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
-    var isPlaying by remember { mutableStateOf(false) }
-    var positionMs by remember { mutableStateOf(0L) }
-    var durationMs by remember { mutableStateOf(episode.durationSeconds * 1000) }
-
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-
-    DisposableEffect(episode.id) {
-        onDispose {
-            onSaveProgress(player.currentPosition, player.duration.coerceAtLeast(0))
-        }
-    }
-
-    LaunchedEffect(episode.id) {
-        player.stop()
-        player.clearMediaItems()
-        val saved = loadSavedPosition(episode.id)
-        player.setMediaItem(MediaItem.fromUri(episode.audioUrl))
-        if (saved > 0) player.seekTo(saved)
-        player.prepare()
-        player.playWhenReady = true
-    }
-
-    LaunchedEffect(episode.id) {
-        var ticks = 0
-        while (isActive) {
-            delay(1000)
-            positionMs = player.currentPosition.coerceAtLeast(0)
-            durationMs = player.duration.coerceAtLeast(0)
-            if (durationMs <= 0) durationMs = episode.durationSeconds * 1000
-            ticks++
-            if (player.isPlaying && ticks % 5 == 0) {
-                onSaveProgress(positionMs, durationMs)
-            }
-        }
-    }
-
     Surface(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1161,7 +1501,8 @@ private fun PlayerBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .clickable(onClick = onOpenSheet)
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1178,19 +1519,20 @@ private fun PlayerBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(
-                    onClick = {
-                        player.playWhenReady = !player.playWhenReady
-                        if (!player.playWhenReady) {
-                            onSaveProgress(
-                                player.currentPosition,
-                                player.duration.coerceAtLeast(0),
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Text(if (isPlaying) "一時停止" else "再生")
+                IconButton(onClick = onTogglePlay) {
+                    if (isPlaying) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pause),
+                            contentDescription = stringResource(R.string.common_pause),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = stringResource(R.string.common_play),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
         }
