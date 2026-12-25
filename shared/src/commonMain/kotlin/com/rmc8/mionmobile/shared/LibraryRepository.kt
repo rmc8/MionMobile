@@ -156,6 +156,22 @@ class LibraryRepository(
             createdAt = now(),
         )
 
+    suspend fun addBookmarkAt(
+        episodeId: Long,
+        positionSeconds: Long,
+        note: String?,
+        createdAt: Long,
+    ): Bookmark = store.addBookmark(
+        episodeId = episodeId,
+        positionSeconds = positionSeconds.coerceAtLeast(0L),
+        note = note?.trim()?.takeIf { it.isNotEmpty() },
+        createdAt = createdAt.coerceAtLeast(1L),
+    )
+
+    suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) {
+        store.updateBookmarkNote(bookmarkId, note?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
     suspend fun deleteBookmark(bookmarkId: Long) {
         store.deleteBookmark(bookmarkId)
     }
@@ -167,6 +183,28 @@ class LibraryRepository(
             podcastId = podcastId,
             listenedSeconds = listenedSeconds.coerceAtMost(3600L),
             occurredAt = now(),
+        )
+    }
+
+    suspend fun pendingListeningEvents(limit: Int): List<PendingListeningEvent> =
+        store.listPendingListeningEvents(limit.coerceAtLeast(1))
+
+    suspend fun markListeningEventsSynced(ids: List<Long>) {
+        if (ids.isNotEmpty()) store.markListeningEventsSynced(ids)
+    }
+
+    suspend fun insertRemoteListeningEvent(
+        remoteId: Long,
+        episodeId: Long,
+        listenedSeconds: Long,
+        occurredAt: Long,
+    ): Boolean {
+        if (listenedSeconds <= 0L) return false
+        return store.insertRemoteListeningEvent(
+            remoteId = remoteId,
+            episodeId = episodeId,
+            listenedSeconds = listenedSeconds.coerceAtMost(3600L),
+            occurredAt = occurredAt.coerceAtLeast(1L),
         )
     }
 

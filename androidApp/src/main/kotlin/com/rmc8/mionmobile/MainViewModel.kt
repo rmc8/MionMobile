@@ -64,6 +64,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onLibraryChanged = {
             refreshStats()
             refreshRecentEpisodes()
+            refreshQueue()
+            refreshHistory()
         },
     )
     val mionServerUrl: StateFlow<String> = mionSync.serverUrl

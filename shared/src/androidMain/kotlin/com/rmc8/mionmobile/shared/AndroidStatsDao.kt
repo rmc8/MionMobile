@@ -24,6 +24,75 @@ internal class AndroidStatsDao(private val database: AndroidLibraryDatabase) {
         Unit
     }
 
+    suspend fun listPendingListeningEvents(limit: Int): List<PendingListeningEvent> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT le.id, le.episode_id, e.remote_id, le.listened_seconds, le.occurred_at
+            FROM listening_events le
+            INNER JOIN episodes e ON e.id = le.episode_id
+            WHERE le.synced = 0 AND e.remote_id IS NOT NULL
+            ORDER BY le.episode_id ASC, le.occurred_at ASC, le.id ASC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        PendingListeningEvent(
+                            id = cursor.getLong(0),
+                            episodeId = cursor.getLong(1),
+                            episodeRemoteId = cursor.getLong(2),
+                            listenedSeconds = cursor.getLong(3),
+                            occurredAt = cursor.getLong(4),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun markListeningEventsSynced(ids: List<Long>) = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext
+        db.beginTransaction()
+        try {
+            val statement = db.compileStatement("UPDATE listening_events SET synced = 1 WHERE id = ?")
+            try {
+                for (id in ids) {
+                    statement.clearBindings()
+                    statement.bindLong(1, id)
+                    statement.executeUpdateDelete()
+                }
+            } finally {
+                statement.close()
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    suspend fun insertRemoteListeningEvent(
+        remoteId: Long,
+        episodeId: Long,
+        listenedSeconds: Long,
+        occurredAt: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val podcastId = db.rawQuery(
+            "SELECT podcast_id FROM episodes WHERE id = ?",
+            arrayOf(episodeId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null } ?: return@withContext false
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("podcast_id", podcastId)
+            put("listened_seconds", listenedSeconds)
+            put("occurred_at", occurredAt)
+            put("synced", 1)
+            put("remote_id", remoteId)
+        }
+        db.insertWithOnConflict("listening_events", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
     suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary = withContext(Dispatchers.IO) {
         val dayMs = 86_400_000L
         val todayStart = java.util.Calendar.getInstance().apply {

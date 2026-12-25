@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 internal class MionSyncManager(
     private val context: Context,
@@ -32,6 +33,8 @@ internal class MionSyncManager(
     private val client = AndroidMionClient()
     private val librarySync = MionLibrarySyncService(repository, client)
     private val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+    private val deviceId: String = prefs.getString(KEY_DEVICE_ID, null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE_ID, it).apply() }
 
     private val _serverUrl = MutableStateFlow(prefs.getString("mion-server-url", "") ?: "")
     val serverUrl: StateFlow<String> = _serverUrl.asStateFlow()
@@ -76,49 +79,41 @@ internal class MionSyncManager(
         val config = MionServerConfig(trimmedUrl, trimmedKey, network)
         scope.launch {
             val syncStartedAt = currentTimeMillis()
-            val result = client.fetchSubscriptions(config)
-            result.onSuccess { remoteList ->
-                val active = remoteList.filter {
-                    it.subscribed && !it.isLocal &&
-                        (it.rssUrl.startsWith("http://") || it.rssUrl.startsWith("https://"))
-                }
-                val localByUrl = podcasts.value.associateBy { it.feedUrl }
-                var added = 0
-                for (remote in active) {
-                    val existing = localByUrl[remote.rssUrl]
-                    if (existing == null) {
-                        repository.addPodcast(remote.rssUrl).onSuccess { created ->
-                            added++
-                            if (remote.isFavorited) {
-                                repository.setPodcastFavorited(created.id, true)
-                            }
-                        }
-                    } else if (remote.isFavorited && !existing.isFavorited) {
-                        repository.setPodcastFavorited(existing.id, true)
-                    }
-                }
-                onLibraryChanged()
-
-                val lastLibrarySync = prefs.getLong(KEY_LIBRARY_LAST_SYNC_MS, 0L)
-                val libraryResult = librarySync.sync(config, lastLibrarySync)
-                libraryResult.onSuccess { report ->
-                    prefs.edit().putLong(KEY_LIBRARY_LAST_SYNC_MS, syncStartedAt).apply()
-                    _connectionStatus.value = context.getString(
-                        R.string.settings_mion_synced_full,
-                        added,
-                        active.size,
-                        report.uploadedProgress,
-                        report.importedBookmarks,
-                        report.syncedQueueItems,
-                        report.syncedPlaylists,
-                    )
-                }.onFailure { err ->
-                    val base = context.getString(R.string.settings_mion_synced, added, active.size)
-                    _connectionStatus.value = "$base / ${formatErrorMessage(context, err)}"
-                }
+            val lastLibrarySync = prefs.getLong(KEY_LIBRARY_LAST_SYNC_MS, 0L)
+            val listeningCursor = prefs.getLong(KEY_LISTENING_CURSOR, 0L)
+            val queueRemoteIds = readQueueRemoteIds()
+            val knownSubscriptions = readStringSet(KEY_SUBSCRIPTIONS_BASELINE)
+            val knownBookmarkKeys = readStringSet(KEY_BOOKMARKS_BASELINE)
+            val libraryResult = librarySync.sync(
+                config = config,
+                lastSyncAtMs = lastLibrarySync,
+                listeningCursor = listeningCursor,
+                queueRemoteIds = queueRemoteIds,
+                knownSubscriptions = knownSubscriptions,
+                knownBookmarkKeys = knownBookmarkKeys,
+                deviceId = deviceId,
+            )
+            libraryResult.onSuccess { report ->
+                prefs.edit()
+                    .putLong(KEY_LIBRARY_LAST_SYNC_MS, syncStartedAt)
+                    .putLong(KEY_LISTENING_CURSOR, report.listeningCursor)
+                    .putString(KEY_QUEUE_REMOTE_IDS, report.queueRemoteIds.joinToString(","))
+                    .putStringSet(KEY_SUBSCRIPTIONS_BASELINE, report.subscriptionBaseline.toHashSet())
+                    .putStringSet(KEY_BOOKMARKS_BASELINE, report.bookmarkBaseline.toHashSet())
+                    .apply()
+                _connectionStatus.value = context.getString(
+                    R.string.settings_mion_synced_full,
+                    report.addedSubscriptions,
+                    report.activeRemoteSubscriptions,
+                    report.uploadedProgress,
+                    report.importedBookmarks + report.appliedRemoteBookmarks,
+                    report.syncedQueueItems,
+                    report.syncedPlaylists,
+                )
             }.onFailure { err ->
                 _connectionStatus.value = formatErrorMessage(context, err)
             }
+            onLibraryChanged()
             _syncing.value = false
         }
     }
@@ -180,7 +175,20 @@ internal class MionSyncManager(
     suspend fun fetchStatsOverview(): Result<MionStatsOverview> =
         client.fetchStatsOverview(currentConfig())
 
+    private fun readQueueRemoteIds(): List<Long> = prefs.getString(KEY_QUEUE_REMOTE_IDS, "")
+        .orEmpty()
+        .split(',')
+        .mapNotNull { it.trim().toLongOrNull() }
+
+    private fun readStringSet(key: String): Set<String> =
+        prefs.getStringSet(key, emptySet())?.toSet().orEmpty()
+
     companion object {
         private const val KEY_LIBRARY_LAST_SYNC_MS = "mion-library-last-sync-ms"
+        private const val KEY_LISTENING_CURSOR = "mion-listening-cursor"
+        private const val KEY_QUEUE_REMOTE_IDS = "mion-queue-remote-ids"
+        private const val KEY_SUBSCRIPTIONS_BASELINE = "mion-subscriptions-baseline"
+        private const val KEY_BOOKMARKS_BASELINE = "mion-bookmarks-baseline"
+        private const val KEY_DEVICE_ID = "mion-device-id"
     }
 }

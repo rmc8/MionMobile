@@ -34,8 +34,17 @@ interface LibraryStore {
     suspend fun listHistory(limit: Int): List<EpisodeView>
     suspend fun listBookmarks(episodeId: Long): List<Bookmark>
     suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark
+    suspend fun updateBookmarkNote(bookmarkId: Long, note: String?)
     suspend fun deleteBookmark(bookmarkId: Long)
     suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long)
+    suspend fun listPendingListeningEvents(limit: Int): List<PendingListeningEvent>
+    suspend fun markListeningEventsSynced(ids: List<Long>)
+    suspend fun insertRemoteListeningEvent(
+        remoteId: Long,
+        episodeId: Long,
+        listenedSeconds: Long,
+        occurredAt: Long,
+    ): Boolean
     suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary
     suspend fun listDownloads(): List<DownloadRecord>
     suspend fun getDownload(episodeId: Long): DownloadRecord?

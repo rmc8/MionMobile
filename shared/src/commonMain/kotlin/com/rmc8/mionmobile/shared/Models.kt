@@ -44,6 +44,17 @@ data class BookmarkSyncState(
     val episodeGuid: String,
     val positionSeconds: Long,
     val note: String?,
+    val id: Long = 0L,
+    val episodeId: Long = 0L,
+    val createdAt: Long = 0L,
+)
+
+data class PendingListeningEvent(
+    val id: Long,
+    val episodeId: Long,
+    val episodeRemoteId: Long,
+    val listenedSeconds: Long,
+    val occurredAt: Long,
 )
 
 data class PodcastFolder(

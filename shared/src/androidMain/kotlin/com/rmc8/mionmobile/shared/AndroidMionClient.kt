@@ -69,10 +69,102 @@ class AndroidMionClient : MionClient {
         updates: List<MionProgressUpdate>,
     ): Result<Unit> = postJson(config, "/api/v1/progress", progressBody(updates)) { }
 
+    override suspend fun fetchProgress(config: MionServerConfig): Result<MionProgressSnapshot> =
+        getJson(config, "/api/v1/progress") { body ->
+            val obj = JSONObject(body)
+            val items = obj.optJSONArray("items") ?: JSONArray()
+            MionProgressSnapshot(
+                serverTimeMs = obj.optLong("server_time_ms", 0L),
+                items = buildList {
+                    for (i in 0 until items.length()) {
+                        val item = items.optJSONObject(i) ?: continue
+                        add(
+                            MionRemoteProgress(
+                                episodeId = item.optLong("episode_id", 0L),
+                                positionSeconds = item.optLong("position_seconds", 0L),
+                                durationSeconds = item.optLong("duration_seconds", 0L),
+                                completed = item.optBoolean("completed", false),
+                                observedAtSeconds = item.optLong("observed_at", 0L).takeIf { it > 0L },
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+
+    override suspend fun uploadListeningEvents(
+        config: MionServerConfig,
+        events: List<MionListeningEventUpload>,
+    ): Result<Int> = postJson(config, "/api/v1/listening-events", listeningEventsBody(events)) { body ->
+        JSONObject(body).optInt("inserted", 0)
+    }
+
+    override suspend fun fetchListeningEvents(
+        config: MionServerConfig,
+        afterId: Long,
+        limit: Int,
+    ): Result<MionListeningEventPage> =
+        getJson(config, "/api/v1/listening-events?after_id=$afterId&limit=$limit") { body ->
+            val obj = JSONObject(body)
+            val items = obj.optJSONArray("items") ?: JSONArray()
+            MionListeningEventPage(
+                serverTimeMs = obj.optLong("server_time_ms", 0L),
+                items = buildList {
+                    for (i in 0 until items.length()) {
+                        val item = items.optJSONObject(i) ?: continue
+                        add(
+                            MionRemoteListeningEvent(
+                                id = item.optLong("id", 0L),
+                                episodeId = item.optLong("episode_id", 0L),
+                                clientEventId = item.optString("client_event_id")
+                                    .takeIf { it.isNotBlank() && it != "null" },
+                                deltaSeconds = item.optLong("delta_seconds", 0L),
+                                listenedAtSeconds = item.optLong("listened_at", 0L),
+                            ),
+                        )
+                    }
+                },
+                hasMore = obj.optBoolean("has_more", false),
+                nextAfterId = obj.optLong("next_after_id", afterId),
+            )
+        }
+
+    override suspend fun fetchBookmarks(config: MionServerConfig): Result<List<MionRemoteBookmark>> =
+        getJson(config, "/api/v1/bookmarks") { body ->
+            val array = JSONArray(body)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optLong("id", 0L)
+                    val episodeId = obj.optLong("episode_id", 0L)
+                    val episodeObj = obj.optJSONObject("episode")
+                    val guid = episodeObj?.optString("guid")?.trim().orEmpty()
+                    if (id <= 0L || episodeId <= 0L) continue
+                    add(
+                        MionRemoteBookmark(
+                            id = id,
+                            episodeId = episodeId,
+                            episodeGuid = guid,
+                            positionSeconds = obj.optLong("position_seconds", 0L),
+                            note = obj.optString("note").takeIf { it.isNotBlank() && it != "null" },
+                            createdAtSeconds = obj.optLong("created_at", 0L),
+                            updatedAtSeconds = obj.optLong("updated_at", 0L),
+                        ),
+                    )
+                }
+            }
+        }
+
     override suspend fun importBookmarks(
         config: MionServerConfig,
         bookmarks: List<MionBookmarkImport>,
     ): Result<Unit> = postJson(config, "/api/v1/bookmarks/import", bookmarksBody(bookmarks)) { }
+
+    override suspend fun deleteBookmark(
+        config: MionServerConfig,
+        episodeId: Long,
+        bookmarkId: Long,
+    ): Result<Unit> = requestJson(config, "DELETE", "/api/v1/episodes/$episodeId/bookmarks/$bookmarkId", null) { }
 
     override suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray> =
         runRequest(config, "GET", "/api/v1/system/backup", null) { stream -> stream.readBytes() }
@@ -205,6 +297,9 @@ class AndroidMionClient : MionClient {
             )
         }
 
+    override suspend fun unsubscribePodcast(config: MionServerConfig, podcastRemoteId: Long): Result<Unit> =
+        requestJson(config, "DELETE", "/api/v1/subscriptions/$podcastRemoteId", null) { }
+
     override suspend fun fetchStatsOverview(config: MionServerConfig): Result<MionStatsOverview> =
         getJson(config, "/api/v1/stats/overview?year=all") { body ->
             val obj = JSONObject(body)
@@ -287,6 +382,28 @@ class AndroidMionClient : MionClient {
             .put("client", "mionmobile")
             .put("sent_at", currentTimeMillis())
             .put("updates", array)
+            .toString()
+    }
+
+    private fun listeningEventsBody(events: List<MionListeningEventUpload>): String {
+        val array = JSONArray()
+        for (event in events) {
+            array.put(
+                JSONObject()
+                    .put("client_event_id", event.clientEventId)
+                    .put("episode_id", event.episodeId)
+                    .put("delta_seconds", event.deltaSeconds)
+                    .put("at", event.atMs)
+                    .put("speed_saved_seconds", event.speedSavedSeconds)
+                    .put("skip_saved_seconds", event.skipSavedSeconds)
+                    .put("start_position", event.startPositionSeconds)
+                    .put("end_position", event.endPositionSeconds),
+            )
+        }
+        return JSONObject()
+            .put("client", "mobile")
+            .put("sent_at", currentTimeMillis())
+            .put("events", array)
             .toString()
     }
 

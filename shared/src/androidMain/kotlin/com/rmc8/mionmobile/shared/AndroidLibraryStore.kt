@@ -88,6 +88,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         createdAt: Long,
     ): Bookmark = media.addBookmark(episodeId, positionSeconds, note, createdAt)
 
+    override suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) =
+        media.updateBookmarkNote(bookmarkId, note)
+
     override suspend fun deleteBookmark(bookmarkId: Long) = media.deleteBookmark(bookmarkId)
 
     override suspend fun recordListening(
@@ -96,6 +99,19 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         listenedSeconds: Long,
         occurredAt: Long,
     ) = stats.recordListening(episodeId, podcastId, listenedSeconds, occurredAt)
+
+    override suspend fun listPendingListeningEvents(limit: Int): List<PendingListeningEvent> =
+        stats.listPendingListeningEvents(limit)
+
+    override suspend fun markListeningEventsSynced(ids: List<Long>) =
+        stats.markListeningEventsSynced(ids)
+
+    override suspend fun insertRemoteListeningEvent(
+        remoteId: Long,
+        episodeId: Long,
+        listenedSeconds: Long,
+        occurredAt: Long,
+    ): Boolean = stats.insertRemoteListeningEvent(remoteId, episodeId, listenedSeconds, occurredAt)
 
     override suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary =
         stats.getListeningStats(days, nowMs)

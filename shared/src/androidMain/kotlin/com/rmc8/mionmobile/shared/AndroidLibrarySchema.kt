@@ -77,9 +77,16 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
             episode_id INTEGER NOT NULL,
             podcast_id INTEGER NOT NULL,
             listened_seconds INTEGER NOT NULL,
-            occurred_at INTEGER NOT NULL
+            occurred_at INTEGER NOT NULL,
+            synced INTEGER NOT NULL DEFAULT 0,
+            remote_id INTEGER
         )
         """.trimIndent(),
+    )
+    ensureColumnExists(db, "listening_events", "synced", "INTEGER NOT NULL DEFAULT 0")
+    ensureColumnExists(db, "listening_events", "remote_id", "INTEGER")
+    db.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_listening_events_remote_id ON listening_events(remote_id) WHERE remote_id IS NOT NULL",
     )
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_listening_events_occurred_at ON listening_events(occurred_at)")
     db.execSQL(

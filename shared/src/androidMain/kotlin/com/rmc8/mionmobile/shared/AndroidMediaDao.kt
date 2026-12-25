@@ -11,7 +11,7 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
     suspend fun listBookmarkSyncStates(): List<BookmarkSyncState> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT e.guid, b.position_seconds, b.note
+            SELECT e.guid, b.position_seconds, b.note, b.id, b.episode_id, b.created_at
             FROM bookmarks b
             INNER JOIN episodes e ON e.id = b.episode_id
             ORDER BY b.created_at ASC, b.id ASC
@@ -25,6 +25,9 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
                             episodeGuid = cursor.getString(0),
                             positionSeconds = cursor.getLong(1),
                             note = cursor.getStringOrNull(2),
+                            id = cursor.getLong(3),
+                            episodeId = cursor.getLong(4),
+                            createdAt = cursor.getLong(5),
                         ),
                     )
                 }
@@ -72,6 +75,14 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
         }
         val id = db.insertOrThrow("bookmarks", null, values)
         Bookmark(id, episodeId, positionSeconds, note, createdAt)
+    }
+
+    suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            if (note == null) putNull("note") else put("note", note)
+        }
+        db.update("bookmarks", values, "id = ?", arrayOf(bookmarkId.toString()))
+        Unit
     }
 
     suspend fun deleteBookmark(bookmarkId: Long) = withContext(Dispatchers.IO) {
