@@ -200,6 +200,7 @@ fun PlayerSheet(
                             ),
                             thumbTrackGapSize = 0.dp,
                             trackInsideCornerSize = 2.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier.height(4.dp),
                         )
                     },
