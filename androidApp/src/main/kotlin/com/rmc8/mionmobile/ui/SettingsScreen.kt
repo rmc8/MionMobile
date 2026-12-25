@@ -61,6 +61,7 @@ fun SettingsScreen(
     onImportOpml: () -> Unit,
     onTestMionConnection: (String, String) -> Unit,
     onSyncMionSubscriptions: (String, String) -> Unit,
+    onScanMionQr: () -> Unit,
 ) {
     var serverUrlInput by remember(mionServerUrl) { mutableStateOf(mionServerUrl) }
     var apiKeyInput by remember(mionApiKey) { mutableStateOf(mionApiKey) }
@@ -192,6 +193,20 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            OutlinedButton(
+                onClick = onScanMionQr,
+                enabled = !mionTesting && !mionSyncing,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_mion_scan_qr),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
             OutlinedTextField(
                 value = serverUrlInput,
                 onValueChange = { serverUrlInput = it },

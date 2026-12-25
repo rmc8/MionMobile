@@ -260,4 +260,7 @@
     <string name="settings_mion_sync_subs">Sync shows</string>
     <string name="settings_mion_syncing">Syncing…</string>
     <string name="settings_mion_synced">Synced %1$d new shows (%2$d total)</string>
+    <string name="settings_mion_scan_qr">Scan QR code</string>
+    <string name="msg_qr_invalid">Could not read a valid Mion server QR code</string>
+    <string name="msg_qr_failed">QR scanner is unavailable</string>
 </resources>

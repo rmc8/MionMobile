@@ -114,6 +114,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.Podcast
@@ -814,6 +817,23 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             onImportOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
                             onTestMionConnection = viewModel::saveAndTestMionServer,
                             onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
+                            onScanMionQr = {
+                                val options = GmsBarcodeScannerOptions.Builder()
+                                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                    .enableAutoZoom()
+                                    .build()
+                                GmsBarcodeScanning.getClient(context, options)
+                                    .startScan()
+                                    .addOnSuccessListener { barcode ->
+                                        val raw = barcode.rawValue
+                                        if (raw != null) {
+                                            viewModel.applyMionQrPayload(raw)
+                                        }
+                                    }
+                                    .addOnFailureListener {
+                                        viewModel.notifyQrScanFailed()
+                                    }
+                            },
                         )
                     }
                     entry<PodcastRoute> { route ->

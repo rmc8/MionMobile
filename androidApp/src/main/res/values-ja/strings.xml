@@ -260,4 +260,7 @@
     <string name="settings_mion_sync_subs">購読を同期</string>
     <string name="settings_mion_syncing">同期中…</string>
     <string name="settings_mion_synced">新規%1$d番組を同期しました（全%2$d番組）</string>
+    <string name="settings_mion_scan_qr">QR コードで接続</string>
+    <string name="msg_qr_invalid">有効な Mion サーバーの QR コードではありませんでした</string>
+    <string name="msg_qr_failed">QR スキャナーを起動できませんでした</string>
 </resources>

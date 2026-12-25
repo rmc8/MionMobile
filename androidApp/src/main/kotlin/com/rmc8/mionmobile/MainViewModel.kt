@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rmc8.mionmobile.shared.AndroidMionClient
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.BookmarkView
+import com.rmc8.mionmobile.shared.MionPairingCodec
 import com.rmc8.mionmobile.shared.MionServerConfig
 import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.DownloadRecord
@@ -372,6 +373,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .putString("mion-server-url", url)
             .putString("mion-api-key", key)
             .apply()
+    }
+
+    fun applyMionQrPayload(raw: String) {
+        val parsed = MionPairingCodec.parse(raw)
+        if (parsed == null) {
+            _mionConnectionStatus.value = getApplication<Application>().getString(R.string.msg_qr_invalid)
+            return
+        }
+        val apiKey = parsed.apiKey.ifBlank { _mionApiKey.value }
+        saveAndTestMionServer(parsed.baseUrl, apiKey)
+    }
+
+    fun notifyQrScanFailed() {
+        _mionConnectionStatus.value = getApplication<Application>().getString(R.string.msg_qr_failed)
     }
 
     fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)
