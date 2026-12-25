@@ -12,14 +12,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
 
@@ -41,12 +49,19 @@ fun SettingsScreen(
     downloadCount: Int,
     downloadBytes: Long,
     podcastCount: Int,
+    mionServerUrl: String,
+    mionApiKey: String,
+    mionTesting: Boolean,
+    mionConnectionStatus: String?,
     contentPadding: PaddingValues,
     onSelectTheme: (ThemeMode) -> Unit,
     onClearDownloads: () -> Unit,
     onExportOpml: () -> Unit,
     onImportOpml: () -> Unit,
+    onTestMionConnection: (String, String) -> Unit,
 ) {
+    var serverUrlInput by remember(mionServerUrl) { mutableStateOf(mionServerUrl) }
+    var apiKeyInput by remember(mionApiKey) { mutableStateOf(mionApiKey) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -161,6 +176,72 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         softWrap = false,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+        // Mion Server Sync
+        SettingsSectionHeader(stringResource(R.string.settings_mion_server))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = serverUrlInput,
+                onValueChange = { serverUrlInput = it },
+                label = { Text(stringResource(R.string.settings_mion_url)) },
+                placeholder = { Text("https://mion.example.com") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = apiKeyInput,
+                onValueChange = { apiKeyInput = it },
+                label = { Text(stringResource(R.string.settings_mion_api_key)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = { onTestMionConnection(serverUrlInput, apiKeyInput) },
+                    enabled = !mionTesting && serverUrlInput.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (mionTesting) R.string.settings_mion_testing else R.string.settings_mion_test,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                mionConnectionStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

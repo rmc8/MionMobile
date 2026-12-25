@@ -3,8 +3,10 @@ package com.rmc8.mionmobile
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmc8.mionmobile.shared.AndroidMionClient
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.BookmarkView
+import com.rmc8.mionmobile.shared.MionServerConfig
 import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.DownloadRecord
 import com.rmc8.mionmobile.shared.Episode
@@ -36,6 +38,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fetcher = createRssFetcher(),
     )
     private val directory = createPodcastDirectory()
+    private val mionClient = AndroidMionClient()
 
     val podcasts: StateFlow<List<Podcast>> = repository.podcasts
 
@@ -87,6 +90,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ),
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _mionServerUrl = MutableStateFlow(
+        application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+            .getString("mion-server-url", "") ?: "",
+    )
+    val mionServerUrl: StateFlow<String> = _mionServerUrl.asStateFlow()
+
+    private val _mionApiKey = MutableStateFlow(
+        application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+            .getString("mion-api-key", "") ?: "",
+    )
+    val mionApiKey: StateFlow<String> = _mionApiKey.asStateFlow()
+
+    private val _mionTesting = MutableStateFlow(false)
+    val mionTesting: StateFlow<Boolean> = _mionTesting.asStateFlow()
+
+    private val _mionConnectionStatus = MutableStateFlow<String?>(null)
+    val mionConnectionStatus: StateFlow<String?> = _mionConnectionStatus.asStateFlow()
 
     private val _selectedEpisode = MutableStateFlow<Episode?>(null)
     val selectedEpisode: StateFlow<Episode?> = _selectedEpisode.asStateFlow()
@@ -282,6 +303,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         queuePrefs.edit().putString("mion-theme-mode", mode.storageValue).apply()
+    }
+
+    fun saveAndTestMionServer(baseUrl: String, apiKey: String) {
+        val trimmedUrl = baseUrl.trim()
+        val trimmedKey = apiKey.trim()
+        _mionServerUrl.value = trimmedUrl
+        _mionApiKey.value = trimmedKey
+        queuePrefs.edit()
+            .putString("mion-server-url", trimmedUrl)
+            .putString("mion-api-key", trimmedKey)
+            .apply()
+        _mionTesting.value = true
+        _mionConnectionStatus.value = null
+        viewModelScope.launch {
+            val result = mionClient.testConnection(MionServerConfig(trimmedUrl, trimmedKey))
+            result.onSuccess { info ->
+                _mionConnectionStatus.value = getApplication<Application>()
+                    .getString(R.string.settings_mion_connected, info.version)
+            }.onFailure { err ->
+                _mionConnectionStatus.value = formatErrorMessage(getApplication(), err)
+            }
+            _mionTesting.value = false
+        }
     }
 
     fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)

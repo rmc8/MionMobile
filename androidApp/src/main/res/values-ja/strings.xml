@@ -249,4 +249,12 @@
     <string name="msg_added_to_playlist">プレイリストに追加しました</string>
     <string name="msg_removed_from_playlist">プレイリストから削除しました</string>
     <string name="common_close">閉じる</string>
+    <string name="hosts_search_placeholder">出演者・制作者を検索</string>
+    <string name="hosts_show_count">%1$d番組</string>
+    <string name="settings_mion_server">Mion サーバー連携</string>
+    <string name="settings_mion_url">サーバー URL</string>
+    <string name="settings_mion_api_key">API キー</string>
+    <string name="settings_mion_test">接続テスト</string>
+    <string name="settings_mion_testing">接続確認中…</string>
+    <string name="settings_mion_connected">接続成功（Mion %1$s）</string>
 </resources>

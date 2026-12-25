@@ -249,4 +249,12 @@
     <string name="msg_added_to_playlist">Added to playlist</string>
     <string name="msg_removed_from_playlist">Removed from playlist</string>
     <string name="common_close">Close</string>
+    <string name="hosts_search_placeholder">Search hosts</string>
+    <string name="hosts_show_count">%1$d shows</string>
+    <string name="settings_mion_server">Mion server sync</string>
+    <string name="settings_mion_url">Server URL</string>
+    <string name="settings_mion_api_key">API key</string>
+    <string name="settings_mion_test">Test connection</string>
+    <string name="settings_mion_testing">Testing…</string>
+    <string name="settings_mion_connected">Connected (Mion %1$s)</string>
 </resources>

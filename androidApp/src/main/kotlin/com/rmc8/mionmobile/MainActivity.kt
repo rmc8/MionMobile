@@ -137,6 +137,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import com.rmc8.mionmobile.ui.HostsScreen
 import com.rmc8.mionmobile.ui.NewEpisodesScreen
 import com.rmc8.mionmobile.ui.PlaylistDetailScreen
 import com.rmc8.mionmobile.ui.SubscriptionsScreen
@@ -239,6 +240,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = viewModel()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val mionServerUrl by viewModel.mionServerUrl.collectAsStateWithLifecycle()
+    val mionApiKey by viewModel.mionApiKey.collectAsStateWithLifecycle()
+    val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
+    val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
             val darkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -293,6 +298,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistEpisodes by viewModel.playlistEpisodes.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val mionServerUrl by viewModel.mionServerUrl.collectAsStateWithLifecycle()
+    val mionApiKey by viewModel.mionApiKey.collectAsStateWithLifecycle()
+    val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
+    val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
 
     val visiblePodcasts = remember(podcasts, optimisticPodcasts, optimisticUnsubscribedIds) {
         val realFiltered = podcasts.filter { it.id !in optimisticUnsubscribedIds }
@@ -725,10 +734,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<HostsRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_hosts_title),
-                            description = stringResource(R.string.empty_hosts_desc),
+                        HostsScreen(
+                            podcasts = podcasts,
                             contentPadding = innerPadding,
+                            onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
                         )
                     }
                     entry<BookmarksRoute> {
@@ -800,11 +809,16 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             downloadCount = downloads.size,
                             downloadBytes = downloads.values.sumOf { it.sizeBytes },
                             podcastCount = podcasts.size,
+                            mionServerUrl = mionServerUrl,
+                            mionApiKey = mionApiKey,
+                            mionTesting = mionTesting,
+                            mionConnectionStatus = mionConnectionStatus,
                             contentPadding = innerPadding,
                             onSelectTheme = viewModel::setThemeMode,
                             onClearDownloads = viewModel::clearAllDownloads,
                             onExportOpml = { exportOpmlLauncher.launch("mion-subscriptions.opml") },
                             onImportOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
+                            onTestMionConnection = viewModel::saveAndTestMionServer,
                         )
                     }
                     entry<PodcastRoute> { route ->
