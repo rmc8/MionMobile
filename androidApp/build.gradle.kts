@@ -12,7 +12,7 @@ android {
     val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
     defaultConfig {
-        applicationId = "com.rmc8.mionmobile"
+        applicationId = "com.rmc8.android.mion"
         minSdk = 26
         targetSdk = 37
         versionCode = releaseVersionCode
