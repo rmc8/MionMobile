@@ -200,6 +200,9 @@ captures/
 .cxx/
 *.apk
 *.aab
+!dist/
+!dist/*.apk
+!dist/*.aab
 *.keystore
 *.jks
 !gradle/wrapper/gradle-wrapper.jar
