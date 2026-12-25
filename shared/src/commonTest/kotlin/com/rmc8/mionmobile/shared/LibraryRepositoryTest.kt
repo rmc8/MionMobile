@@ -11,6 +11,10 @@ class LibraryRepositoryTest {
         val episodes = mutableListOf<Episode>()
         val progress = mutableMapOf<Long, PlaybackProgress>()
         val queueIds = mutableListOf<Long>()
+        val completedIds = mutableSetOf<Long>()
+        val bookmarks = mutableListOf<Bookmark>()
+        val events = mutableListOf<Triple<Long, Long, Long>>() // epId, podId, sec
+        private var nextBookmarkId = 1L
         private var nextPodcastId = 1L
         private var nextEpisodeId = 1L
 
@@ -113,6 +117,64 @@ class LibraryRepositoryTest {
 
         override suspend fun clearQueue() {
             queueIds.clear()
+        }
+
+        override suspend fun listEpisodeViews(podcastId: Long): List<EpisodeView> {
+            val podcastMap = podcasts.associateBy { it.id }
+            return episodes.filter { it.podcastId == podcastId }.mapNotNull { ep ->
+                val p = podcastMap[ep.podcastId] ?: return@mapNotNull null
+                val prog = progress[ep.id]
+                EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L)
+            }
+        }
+
+        override suspend fun getEpisodeView(episodeId: Long): EpisodeView? {
+            val ep = episodes.firstOrNull { it.id == episodeId } ?: return null
+            val p = podcasts.firstOrNull { it.id == ep.podcastId } ?: return null
+            val prog = progress[ep.id]
+            return EpisodeView(ep, p.title, p.imageUrl, prog?.positionMs ?: 0L, prog?.durationMs ?: 0L, ep.id in completedIds, prog?.updatedAt ?: 0L)
+        }
+
+        override suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long, updatedAt: Long) {
+            if (completed) completedIds.add(episodeId) else completedIds.remove(episodeId)
+            progress[episodeId] = PlaybackProgress(episodeId, if (completed) durationMs else 0L, durationMs, updatedAt)
+        }
+
+        override suspend fun listHistory(limit: Int): List<EpisodeView> =
+            progress.values.sortedByDescending { it.updatedAt }.take(limit).mapNotNull { prog ->
+                getEpisodeView(prog.episodeId)
+            }
+
+        override suspend fun listBookmarks(episodeId: Long): List<Bookmark> =
+            bookmarks.filter { it.episodeId == episodeId }.sortedBy { it.positionSeconds }
+
+        override suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark {
+            val bm = Bookmark(nextBookmarkId++, episodeId, positionSeconds, note, createdAt)
+            bookmarks.add(bm)
+            return bm
+        }
+
+        override suspend fun deleteBookmark(bookmarkId: Long) {
+            bookmarks.removeAll { it.id == bookmarkId }
+        }
+
+        override suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long) {
+            events.add(Triple(episodeId, podcastId, listenedSeconds))
+        }
+
+        override suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary {
+            val total = events.sumOf { it.third }
+            val byPod = events.groupBy { it.second }.mapNotNull { (pid, list) ->
+                val p = podcasts.firstOrNull { it.id == pid } ?: return@mapNotNull null
+                PodcastListeningStat(pid, p.title, p.imageUrl, list.sumOf { it.third })
+            }.sortedByDescending { it.totalSeconds }
+            return ListeningStatsSummary(
+                totalSeconds = total,
+                completedCount = completedIds.size,
+                streakDays = if (total > 0) 1 else 0,
+                daily = List(days) { DailyListening(it, if (it == days - 1) total else 0L) },
+                topPodcasts = byPod,
+            )
         }
     }
 
@@ -290,5 +352,31 @@ class LibraryRepositoryTest {
 
         repo.clearQueue()
         assertTrue(repo.queue().isEmpty())
+    }
+
+    @Test
+    fun bookmarksCompletedAndStatsWork() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 1_000L })
+
+        val added = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val ep = repo.episodes(added.id).single()
+
+        val bm = repo.addBookmark(ep.id, 45L, "Interesting point")
+        assertEquals(listOf(bm), repo.bookmarks(ep.id))
+        repo.deleteBookmark(bm.id)
+        assertTrue(repo.bookmarks(ep.id).isEmpty())
+
+        repo.setEpisodeCompleted(ep.id, true, 60_000L)
+        assertEquals(true, repo.episodeView(ep.id)?.completed)
+        assertEquals(1, repo.history().size)
+
+        repo.recordListening(ep.id, added.id, 120L)
+        val stats = repo.listeningStats(days = 14)
+        assertEquals(120L, stats.totalSeconds)
+        assertEquals(1, stats.completedCount)
+        assertEquals(1, stats.topPodcasts.size)
     }
 }

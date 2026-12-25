@@ -79,3 +79,41 @@ data class QueueItemView(
     val positionMs: Long,
     val remainingSeconds: Long,
 )
+
+data class EpisodeView(
+    val episode: Episode,
+    val podcastTitle: String,
+    val podcastImageUrl: String?,
+    val positionMs: Long,
+    val durationMs: Long,
+    val completed: Boolean,
+    val updatedAt: Long,
+)
+
+data class Bookmark(
+    val id: Long,
+    val episodeId: Long,
+    val positionSeconds: Long,
+    val note: String?,
+    val createdAt: Long,
+)
+
+data class DailyListening(
+    val dayIndex: Int,
+    val totalSeconds: Long,
+)
+
+data class PodcastListeningStat(
+    val podcastId: Long,
+    val podcastTitle: String,
+    val podcastImageUrl: String?,
+    val totalSeconds: Long,
+)
+
+data class ListeningStatsSummary(
+    val totalSeconds: Long,
+    val completedCount: Int,
+    val streakDays: Int,
+    val daily: List<DailyListening>,
+    val topPodcasts: List<PodcastListeningStat>,
+)

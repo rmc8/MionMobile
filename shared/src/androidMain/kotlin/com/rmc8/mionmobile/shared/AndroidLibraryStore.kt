@@ -59,6 +59,47 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             )
             """.trimIndent(),
         )
+        ensureColumnExists("playback_progress", "completed", "INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                episode_id INTEGER NOT NULL,
+                position_seconds INTEGER NOT NULL,
+                note TEXT,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_bookmarks_episode_id ON bookmarks(episode_id)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS listening_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                episode_id INTEGER NOT NULL,
+                podcast_id INTEGER NOT NULL,
+                listened_seconds INTEGER NOT NULL,
+                occurred_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_listening_events_occurred_at ON listening_events(occurred_at)")
+    }
+
+    private fun ensureColumnExists(table: String, column: String, definition: String) {
+        val exists = db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            var found = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) == column) {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+        if (!exists) {
+            db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
+        }
     }
 
     override suspend fun listPodcasts(): List<Podcast> = withContext(Dispatchers.IO) {
@@ -187,6 +228,11 @@ class AndroidLibraryStore(path: String) : LibraryStore {
                 "DELETE FROM queue_items WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
                 arrayOf(podcastId.toString()),
             )
+            db.execSQL(
+                "DELETE FROM bookmarks WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = ?)",
+                arrayOf(podcastId.toString()),
+            )
+            db.execSQL("DELETE FROM listening_events WHERE podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("episodes", "podcast_id = ?", arrayOf(podcastId.toString()))
             db.delete("podcasts", "id = ?", arrayOf(podcastId.toString()))
             db.setTransactionSuccessful()
@@ -283,11 +329,23 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     }
 
     override suspend fun saveProgress(progress: PlaybackProgress) = withContext(Dispatchers.IO) {
+        val existingCompleted = db.rawQuery(
+            "SELECT completed FROM playback_progress WHERE episode_id = ?",
+            arrayOf(progress.episodeId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) != 0 else false }
+
+        val reachedEnd = progress.durationMs > 0L && (
+            progress.positionMs >= progress.durationMs - 15_000L ||
+                progress.positionMs >= (progress.durationMs * 98L) / 100L
+            )
+        val completed = existingCompleted || reachedEnd
+
         val values = ContentValues().apply {
             put("episode_id", progress.episodeId)
             put("position_ms", progress.positionMs)
             put("duration_ms", progress.durationMs)
             put("updated_at", progress.updatedAt)
+            put("completed", if (completed) 1 else 0)
         }
         db.insertWithOnConflict("playback_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         Unit
@@ -411,6 +469,242 @@ class AndroidLibraryStore(path: String) : LibraryStore {
             stmt.close()
         }
     }
+
+    override suspend fun listEpisodeViews(podcastId: Long): List<EpisodeView> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url,
+                   COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
+                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0)
+            FROM episodes e
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            WHERE e.podcast_id = ?
+            ORDER BY e.published_at DESC, e.id DESC
+            """.trimIndent(),
+            arrayOf(podcastId.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toEpisodeView())
+            }
+        }
+    }
+
+    override suspend fun getEpisodeView(episodeId: Long): EpisodeView? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url,
+                   COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
+                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0)
+            FROM episodes e
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            WHERE e.id = ?
+            """.trimIndent(),
+            arrayOf(episodeId.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.toEpisodeView() else null }
+    }
+
+    override suspend fun setEpisodeCompleted(
+        episodeId: Long,
+        completed: Boolean,
+        durationMs: Long,
+        updatedAt: Long,
+    ) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("position_ms", if (completed) durationMs else 0L)
+            put("duration_ms", durationMs)
+            put("updated_at", updatedAt)
+            put("completed", if (completed) 1 else 0)
+        }
+        db.insertWithOnConflict("playback_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        Unit
+    }
+
+    override suspend fun listHistory(limit: Int): List<EpisodeView> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
+                   p.title, p.image_url,
+                   pp.position_ms, pp.duration_ms, pp.completed, pp.updated_at
+            FROM playback_progress pp
+            INNER JOIN episodes e ON e.id = pp.episode_id
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            ORDER BY pp.updated_at DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.coerceAtLeast(1).toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toEpisodeView())
+            }
+        }
+    }
+
+    override suspend fun listBookmarks(episodeId: Long): List<Bookmark> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT id, episode_id, position_seconds, note, created_at
+            FROM bookmarks
+            WHERE episode_id = ?
+            ORDER BY position_seconds ASC, created_at ASC
+            """.trimIndent(),
+            arrayOf(episodeId.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        Bookmark(
+                            id = cursor.getLong(0),
+                            episodeId = cursor.getLong(1),
+                            positionSeconds = cursor.getLong(2),
+                            note = cursor.getStringOrNull(3),
+                            createdAt = cursor.getLong(4),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun addBookmark(
+        episodeId: Long,
+        positionSeconds: Long,
+        note: String?,
+        createdAt: Long,
+    ): Bookmark = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("position_seconds", positionSeconds)
+            put("note", note)
+            put("created_at", createdAt)
+        }
+        val id = db.insertOrThrow("bookmarks", null, values)
+        Bookmark(id, episodeId, positionSeconds, note, createdAt)
+    }
+
+    override suspend fun deleteBookmark(bookmarkId: Long) = withContext(Dispatchers.IO) {
+        db.delete("bookmarks", "id = ?", arrayOf(bookmarkId.toString()))
+        Unit
+    }
+
+    override suspend fun recordListening(
+        episodeId: Long,
+        podcastId: Long,
+        listenedSeconds: Long,
+        occurredAt: Long,
+    ) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("podcast_id", podcastId)
+            put("listened_seconds", listenedSeconds)
+            put("occurred_at", occurredAt)
+        }
+        db.insertOrThrow("listening_events", null, values)
+        Unit
+    }
+
+    override suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary = withContext(Dispatchers.IO) {
+        val dayMs = 86_400_000L
+        val todayStart = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val windowStart = todayStart - (days - 1).toLong() * dayMs
+
+        val totalSeconds = db.rawQuery(
+            "SELECT COALESCE(SUM(listened_seconds), 0) FROM listening_events",
+            null,
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+
+        val completedCount = db.rawQuery(
+            "SELECT COUNT(*) FROM playback_progress WHERE completed = 1",
+            null,
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+
+        val bucketSeconds = LongArray(days)
+        db.rawQuery(
+            "SELECT occurred_at, listened_seconds FROM listening_events WHERE occurred_at >= ?",
+            arrayOf(windowStart.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val occurred = cursor.getLong(0)
+                val sec = cursor.getLong(1)
+                val idx = ((occurred - windowStart) / dayMs).toInt()
+                if (idx in 0 until days) {
+                    bucketSeconds[idx] += sec
+                }
+            }
+        }
+
+        val daily = bucketSeconds.mapIndexed { idx, sec -> DailyListening(idx, sec) }
+
+        var streak = 0
+        var checkIdx = days - 1
+        if (checkIdx >= 0 && bucketSeconds[checkIdx] == 0L) checkIdx--
+        while (checkIdx >= 0 && bucketSeconds[checkIdx] > 0L) {
+            streak++
+            checkIdx--
+        }
+
+        val topPodcasts = db.rawQuery(
+            """
+            SELECT p.id, p.title, p.image_url, SUM(le.listened_seconds) AS total
+            FROM listening_events le
+            INNER JOIN podcasts p ON p.id = le.podcast_id
+            GROUP BY p.id, p.title, p.image_url
+            ORDER BY total DESC
+            LIMIT 5
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        PodcastListeningStat(
+                            podcastId = cursor.getLong(0),
+                            podcastTitle = cursor.getString(1),
+                            podcastImageUrl = cursor.getStringOrNull(2),
+                            totalSeconds = cursor.getLong(3),
+                        ),
+                    )
+                }
+            }
+        }
+
+        ListeningStatsSummary(
+            totalSeconds = totalSeconds,
+            completedCount = completedCount,
+            streakDays = streak,
+            daily = daily,
+            topPodcasts = topPodcasts,
+        )
+    }
+
+    private fun android.database.Cursor.toEpisodeView(): EpisodeView = EpisodeView(
+        episode = Episode(
+            id = getLong(0),
+            podcastId = getLong(1),
+            guid = getString(2),
+            title = getString(3),
+            audioUrl = getString(4),
+            durationSeconds = getLong(5),
+            publishedAt = getLong(6),
+            description = getStringOrNull(7),
+        ),
+        podcastTitle = getString(8),
+        podcastImageUrl = getStringOrNull(9),
+        positionMs = getLong(10),
+        durationMs = getLong(11),
+        completed = getInt(12) != 0,
+        updatedAt = getLong(13),
+    )
 }
 
 private fun android.database.Cursor.getStringOrNull(index: Int): String? =

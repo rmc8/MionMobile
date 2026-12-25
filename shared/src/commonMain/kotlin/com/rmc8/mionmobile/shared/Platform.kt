@@ -14,6 +14,15 @@ interface LibraryStore {
     suspend fun removeFromQueue(episodeId: Long)
     suspend fun reorderQueue(episodeIds: List<Long>)
     suspend fun clearQueue()
+    suspend fun listEpisodeViews(podcastId: Long): List<EpisodeView>
+    suspend fun getEpisodeView(episodeId: Long): EpisodeView?
+    suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long, updatedAt: Long)
+    suspend fun listHistory(limit: Int): List<EpisodeView>
+    suspend fun listBookmarks(episodeId: Long): List<Bookmark>
+    suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark
+    suspend fun deleteBookmark(bookmarkId: Long)
+    suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long)
+    suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary
 }
 
 interface RssFetcher {

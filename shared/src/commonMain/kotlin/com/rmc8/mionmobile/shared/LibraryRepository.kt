@@ -90,4 +90,46 @@ class LibraryRepository(
     suspend fun clearQueue() {
         store.clearQueue()
     }
+
+    suspend fun episodeViews(podcastId: Long): List<EpisodeView> = store.listEpisodeViews(podcastId)
+
+    suspend fun episodeView(episodeId: Long): EpisodeView? = store.getEpisodeView(episodeId)
+
+    suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long) {
+        store.setEpisodeCompleted(
+            episodeId = episodeId,
+            completed = completed,
+            durationMs = durationMs.coerceAtLeast(0L),
+            updatedAt = now(),
+        )
+    }
+
+    suspend fun history(limit: Int = 100): List<EpisodeView> = store.listHistory(limit.coerceAtLeast(1))
+
+    suspend fun bookmarks(episodeId: Long): List<Bookmark> = store.listBookmarks(episodeId)
+
+    suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?): Bookmark =
+        store.addBookmark(
+            episodeId = episodeId,
+            positionSeconds = positionSeconds.coerceAtLeast(0L),
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = now(),
+        )
+
+    suspend fun deleteBookmark(bookmarkId: Long) {
+        store.deleteBookmark(bookmarkId)
+    }
+
+    suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long) {
+        if (listenedSeconds <= 0L) return
+        store.recordListening(
+            episodeId = episodeId,
+            podcastId = podcastId,
+            listenedSeconds = listenedSeconds.coerceAtMost(3600L),
+            occurredAt = now(),
+        )
+    }
+
+    suspend fun listeningStats(days: Int = 84): ListeningStatsSummary =
+        store.getListeningStats(days = days.coerceAtLeast(7), nowMs = now())
 }

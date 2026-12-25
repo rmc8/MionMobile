@@ -3,10 +3,13 @@ package com.rmc8.mionmobile
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.EpisodeView
 import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
+import com.rmc8.mionmobile.shared.ListeningStatsSummary
 import com.rmc8.mionmobile.shared.ParsedFeed
 import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.shared.QueueItemView
@@ -33,6 +36,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _episodes = MutableStateFlow<List<Episode>>(emptyList())
     val episodes: StateFlow<List<Episode>> = _episodes.asStateFlow()
+
+    private val _episodeViews = MutableStateFlow<List<EpisodeView>>(emptyList())
+    val episodeViews: StateFlow<List<EpisodeView>> = _episodeViews.asStateFlow()
+
+    private val _currentEpisodeView = MutableStateFlow<EpisodeView?>(null)
+    val currentEpisodeView: StateFlow<EpisodeView?> = _currentEpisodeView.asStateFlow()
+
+    private val _episodeBookmarks = MutableStateFlow<List<Bookmark>>(emptyList())
+    val episodeBookmarks: StateFlow<List<Bookmark>> = _episodeBookmarks.asStateFlow()
+
+    private val _history = MutableStateFlow<List<EpisodeView>>(emptyList())
+    val history: StateFlow<List<EpisodeView>> = _history.asStateFlow()
+
+    private val _listeningStats = MutableStateFlow(ListeningStatsSummary(0L, 0, 0, emptyList(), emptyList()))
+    val listeningStats: StateFlow<ListeningStatsSummary> = _listeningStats.asStateFlow()
+
+    private val _refreshingPodcastId = MutableStateFlow<Long?>(null)
+    val refreshingPodcastId: StateFlow<Long?> = _refreshingPodcastId.asStateFlow()
+
+    private val _pendingSeekMs = MutableStateFlow<Long?>(null)
+    val pendingSeekMs: StateFlow<Long?> = _pendingSeekMs.asStateFlow()
 
     private val _selectedEpisode = MutableStateFlow<Episode?>(null)
     val selectedEpisode: StateFlow<Episode?> = _selectedEpisode.asStateFlow()
@@ -211,7 +235,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshStats() {
-        viewModelScope.launch { _stats.value = repository.libraryStats() }
+        viewModelScope.launch {
+            _stats.value = repository.libraryStats()
+            _listeningStats.value = repository.listeningStats(days = 84)
+        }
+    }
+
+    fun refreshHistory() {
+        viewModelScope.launch {
+            _history.value = repository.history(limit = 100)
+        }
+    }
+
+    fun loadEpisodeViews(podcastId: Long) {
+        viewModelScope.launch {
+            _episodeViews.value = repository.episodeViews(podcastId)
+        }
+    }
+
+    fun loadEpisodeDetail(episodeId: Long) {
+        viewModelScope.launch {
+            _currentEpisodeView.value = repository.episodeView(episodeId)
+            _episodeBookmarks.value = repository.bookmarks(episodeId)
+        }
+    }
+
+    fun refreshPodcast(podcast: Podcast) {
+        if (_refreshingPodcastId.value == podcast.id) return
+        _refreshingPodcastId.value = podcast.id
+        viewModelScope.launch {
+            repository.addPodcast(podcast.feedUrl)
+                .onSuccess { updated ->
+                    _message.value = getApplication<Application>().getString(R.string.msg_refreshed, updated.title)
+                    loadEpisodeViews(podcast.id)
+                    refreshStats()
+                    refreshRecentEpisodes()
+                }
+                .onFailure {
+                    _message.value = formatErrorMessage(getApplication(), it, R.string.error_add_failed)
+                }
+            if (_refreshingPodcastId.value == podcast.id) {
+                _refreshingPodcastId.value = null
+            }
+        }
+    }
+
+    fun toggleEpisodeCompleted(view: EpisodeView) {
+        val next = !view.completed
+        val durMs = if (view.durationMs > 0L) view.durationMs else view.episode.durationSeconds * 1000L
+        viewModelScope.launch {
+            repository.setEpisodeCompleted(view.episode.id, next, durMs)
+            loadEpisodeViews(view.episode.podcastId)
+            if (_currentEpisodeView.value?.episode?.id == view.episode.id) {
+                _currentEpisodeView.value = repository.episodeView(view.episode.id)
+            }
+            refreshHistory()
+            refreshStats()
+        }
+    }
+
+    fun addBookmark(episodeId: Long, positionSeconds: Long, note: String) {
+        viewModelScope.launch {
+            repository.addBookmark(episodeId, positionSeconds, note)
+            _episodeBookmarks.value = repository.bookmarks(episodeId)
+            _message.value = getApplication<Application>().getString(R.string.msg_bookmark_added)
+        }
+    }
+
+    fun deleteBookmark(episodeId: Long, bookmarkId: Long) {
+        viewModelScope.launch {
+            repository.deleteBookmark(bookmarkId)
+            _episodeBookmarks.value = repository.bookmarks(episodeId)
+            _message.value = getApplication<Application>().getString(R.string.msg_bookmark_deleted)
+        }
+    }
+
+    fun recordListening(episodeId: Long, podcastId: Long, seconds: Long) {
+        viewModelScope.launch {
+            repository.recordListening(episodeId, podcastId, seconds)
+        }
+    }
+
+    fun playEpisodeAt(episode: Episode, startPositionMs: Long? = null) {
+        _pendingSeekMs.value = startPositionMs
+        _selectedEpisode.value = episode
+    }
+
+    fun consumePendingSeekMs(): Long? {
+        val value = _pendingSeekMs.value
+        _pendingSeekMs.value = null
+        return value
     }
 
     fun refreshRecentEpisodes() {

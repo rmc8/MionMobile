@@ -1,0 +1,547 @@
+package com.rmc8.mionmobile.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.rmc8.mionmobile.R
+import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.EpisodeView
+import com.rmc8.mionmobile.shared.Podcast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class EpisodeStatusFilter(val labelRes: Int) {
+    ALL(R.string.status_all),
+    UNPLAYED(R.string.status_unplayed),
+    IN_PROGRESS(R.string.status_in_progress),
+    COMPLETED(R.string.status_completed),
+}
+
+private enum class EpisodeSortOrder(val labelRes: Int) {
+    NEWEST(R.string.sort_newest),
+    OLDEST(R.string.sort_oldest),
+    LONGEST(R.string.sort_longest),
+    SHORTEST(R.string.sort_shortest),
+    TITLE(R.string.sort_title),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PodcastDetailScreen(
+    podcast: Podcast?,
+    episodes: List<EpisodeView>,
+    refreshing: Boolean,
+    selectedEpisodeId: Long?,
+    contentPadding: PaddingValues,
+    onRefresh: () -> Unit,
+    onUnsubscribe: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueue: (Long) -> Unit,
+    onToggleCompleted: (EpisodeView) -> Unit,
+    onOpenEpisode: (Long) -> Unit,
+) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf(EpisodeStatusFilter.ALL) }
+    var sortOrder by rememberSaveable { mutableStateOf(EpisodeSortOrder.NEWEST) }
+    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
+    var unsubscribeDialogOpen by remember { mutableStateOf(false) }
+
+    val filteredEpisodes = remember(episodes, searchQuery, statusFilter, sortOrder) {
+        val q = searchQuery.trim().lowercase()
+        val matched = episodes.filter { view ->
+            val matchQuery = q.isEmpty() ||
+                view.episode.title.lowercase().contains(q) ||
+                view.episode.description?.lowercase()?.contains(q) == true
+            val matchStatus = when (statusFilter) {
+                EpisodeStatusFilter.ALL -> true
+                EpisodeStatusFilter.UNPLAYED -> !view.completed && view.positionMs <= 0L
+                EpisodeStatusFilter.IN_PROGRESS -> !view.completed && view.positionMs > 0L
+                EpisodeStatusFilter.COMPLETED -> view.completed
+            }
+            matchQuery && matchStatus
+        }
+        when (sortOrder) {
+            EpisodeSortOrder.NEWEST -> matched.sortedWith(compareByDescending<EpisodeView> { it.episode.publishedAt }.thenByDescending { it.episode.id })
+            EpisodeSortOrder.OLDEST -> matched.sortedWith(compareBy<EpisodeView> { it.episode.publishedAt }.thenBy { it.episode.id })
+            EpisodeSortOrder.LONGEST -> matched.sortedByDescending { it.episode.durationSeconds }
+            EpisodeSortOrder.SHORTEST -> matched.sortedBy { it.episode.durationSeconds }
+            EpisodeSortOrder.TITLE -> matched.sortedBy { it.episode.title.lowercase() }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        ),
+    ) {
+        if (podcast != null) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        PodcastArtwork(
+                            url = podcast.imageUrl,
+                            contentDescription = podcast.title,
+                            modifier = Modifier.size(84.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = podcast.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            podcast.author?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.common_episode_count, episodes.size),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onRefresh,
+                                        enabled = !refreshing,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_refresh),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(if (refreshing) R.string.common_refreshing else R.string.common_refresh),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { unsubscribeDialogOpen = true },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.common_unsubscribe),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    podcast.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (desc.length > 140 || desc.contains('\n')) {
+                                Text(
+                                    text = stringResource(if (descriptionExpanded) R.string.podcast_show_less else R.string.podcast_show_more),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.clickable { descriptionExpanded = !descriptionExpanded },
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.podcast_search_episodes)) },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        cursorColor = MaterialTheme.colorScheme.onBackground,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.background,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallDropdown(
+                        selectedLabel = stringResource(statusFilter.labelRes),
+                        options = EpisodeStatusFilter.entries.map { it to stringResource(it.labelRes) },
+                        onSelect = { statusFilter = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SmallDropdown(
+                        selectedLabel = stringResource(sortOrder.labelRes),
+                        options = EpisodeSortOrder.entries.map { it to stringResource(it.labelRes) },
+                        onSelect = { sortOrder = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+
+        if (filteredEpisodes.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(
+                        if (searchQuery.isNotBlank() || statusFilter != EpisodeStatusFilter.ALL) {
+                            R.string.podcast_no_matching_episodes
+                        } else {
+                            R.string.common_no_episodes
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                )
+            }
+        } else {
+            itemsIndexed(filteredEpisodes, key = { _, view -> view.episode.id }) { index, view ->
+                PodcastEpisodeDetailRow(
+                    view = view,
+                    isPlaying = view.episode.id == selectedEpisodeId,
+                    onOpenDetail = { onOpenEpisode(view.episode.id) },
+                    onPlay = { onPlayEpisode(view.episode) },
+                    onEnqueue = { onEnqueue(view.episode.id) },
+                    onToggleCompleted = { onToggleCompleted(view) },
+                )
+                if (index < filteredEpisodes.lastIndex) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+            item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
+        }
+    }
+
+    if (unsubscribeDialogOpen && podcast != null) {
+        AlertDialog(
+            onDismissRequest = { unsubscribeDialogOpen = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.podcast_unsubscribe_title)) },
+            text = { Text(stringResource(R.string.podcast_unsubscribe_desc)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        unsubscribeDialogOpen = false
+                        onUnsubscribe()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(stringResource(R.string.common_unsubscribe))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { unsubscribeDialogOpen = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PodcastEpisodeDetailRow(
+    view: EpisodeView,
+    isPlaying: Boolean,
+    onOpenDetail: () -> Unit,
+    onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
+    onToggleCompleted: () -> Unit,
+) {
+    val ep = view.episode
+    val durationSec = if (view.durationMs > 0) view.durationMs / 1000L else ep.durationSeconds
+    val posSec = view.positionMs / 1000L
+    val remainingSec = (durationSec - posSec).coerceAtLeast(0L)
+    val progress = if (durationSec > 0 && posSec > 0 && !view.completed) {
+        (posSec.toFloat() / durationSec.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDetail)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(if (isPlaying) MaterialTheme.colorScheme.primary else Color.Transparent),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = ep.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                formatEpDate(ep.publishedAt)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    view.completed -> {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondary,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.status_completed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+
+                    posSec > 0 && durationSec > 0 -> {
+                        Text(
+                            text = stringResource(R.string.episode_remaining, formatEpDuration(remainingSec)),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    durationSec > 0 -> {
+                        Text(
+                            text = formatEpDuration(durationSec),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (progress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .width(120.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(MaterialTheme.colorScheme.outline),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onToggleCompleted, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = stringResource(
+                        if (view.completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed,
+                    ),
+                    tint = if (view.completed) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onEnqueue, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_list_plus),
+                    contentDescription = stringResource(R.string.queue_add),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onPlay, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.common_play),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> SmallDropdown(
+    selectedLabel: String,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth().height(36.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            ) {
+                Text(
+                    text = selectedLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            options.forEach { (value, label) ->
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.bodySmall) },
+                    onClick = {
+                        expanded = false
+                        onSelect(value)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun formatEpDate(epochMs: Long): String? {
+    if (epochMs <= 0) return null
+    return SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(epochMs))
+}
+
+private fun formatEpDuration(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0)
+    val h = safe / 3600
+    val m = (safe % 3600) / 60
+    val s = safe % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}

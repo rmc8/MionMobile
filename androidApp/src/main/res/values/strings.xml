@@ -153,4 +153,45 @@
     <string name="msg_queue_play_next">Added to play next</string>
     <string name="msg_queue_removed">Removed from queue</string>
     <string name="msg_queue_cleared">Queue cleared</string>
+    <string name="msg_refreshed">Updated: %1$s</string>
+    <string name="msg_bookmark_added">Bookmark added</string>
+    <string name="msg_bookmark_deleted">Bookmark deleted</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Refresh</string>
+    <string name="common_refreshing">Updating…</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="podcast_show_more">Show more</string>
+    <string name="podcast_show_less">Show less</string>
+    <string name="podcast_search_episodes">Search episodes…</string>
+    <string name="podcast_no_matching_episodes">No matching episodes found.</string>
+    <string name="podcast_unsubscribe_title">Unsubscribe from this show?</string>
+    <string name="podcast_unsubscribe_desc">Downloaded episodes, progress, and bookmarks for this show will be removed from this device.</string>
+    <string name="status_all">All</string>
+    <string name="status_unplayed">Unplayed</string>
+    <string name="status_in_progress">In progress</string>
+    <string name="status_completed">Completed</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_longest">Longest</string>
+    <string name="sort_shortest">Shortest</string>
+    <string name="sort_title">Title</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">%1$s left</string>
+    <string name="episode_mark_completed">Mark played</string>
+    <string name="episode_mark_unplayed">Mark unplayed</string>
+    <string name="episode_show_notes">Show notes</string>
+    <string name="episode_no_notes">No show notes available.</string>
+    <string name="bookmark_note_placeholder">Note (optional)</string>
+    <string name="bookmark_add">Add</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Total listened</string>
+    <string name="stats_completed">Completed</string>
+    <string name="stats_streak">Streak</string>
+    <string name="stats_days">%1$d days</string>
+    <string name="stats_heatmap_title">Last 12 weeks</string>
+    <string name="stats_top_shows">Top shows</string>
 </resources>

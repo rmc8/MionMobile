@@ -1,6 +1,8 @@
 package com.rmc8.mionmobile
 
+import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -94,11 +96,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -108,9 +113,13 @@ import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.shared.RecentEpisode
 import com.rmc8.mionmobile.ui.DiscoverScreen
+import com.rmc8.mionmobile.ui.EpisodeDetailScreen
+import com.rmc8.mionmobile.ui.HistoryScreen
 import com.rmc8.mionmobile.ui.PlayerSheet
 import com.rmc8.mionmobile.ui.PodcastArtwork
+import com.rmc8.mionmobile.ui.PodcastDetailScreen
 import com.rmc8.mionmobile.ui.QueueScreen
+import com.rmc8.mionmobile.ui.StatsScreen
 import com.rmc8.mionmobile.ui.theme.MionMobileTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -154,6 +163,9 @@ private data object SettingsRoute : NavKey
 
 @Serializable
 private data class PodcastRoute(val podcastId: Long) : NavKey
+
+@Serializable
+private data class EpisodeRoute(val episodeId: Long) : NavKey
 
 private data class BottomTab(
     val route: NavKey,
@@ -222,7 +234,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val podcasts by viewModel.podcasts.collectAsStateWithLifecycle()
-    val episodes by viewModel.episodes.collectAsStateWithLifecycle()
+    val episodeViews by viewModel.episodeViews.collectAsStateWithLifecycle()
+    val currentEpisodeView by viewModel.currentEpisodeView.collectAsStateWithLifecycle()
+    val episodeBookmarks by viewModel.episodeBookmarks.collectAsStateWithLifecycle()
+    val historyItems by viewModel.history.collectAsStateWithLifecycle()
+    val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
+    val refreshingPodcastId by viewModel.refreshingPodcastId.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val recentLoading by viewModel.recentLoading.collectAsStateWithLifecycle()
     val recentLoadingMore by viewModel.recentLoadingMore.collectAsStateWithLifecycle()
@@ -262,7 +279,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     }
 
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    var controller by remember { mutableStateOf<MediaController?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -271,7 +288,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
 
     val latestEpisodeId by rememberUpdatedState(selectedEpisode?.id)
 
-    DisposableEffect(player) {
+    DisposableEffect(context) {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        var activeController: MediaController? = null
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -284,82 +304,130 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                 }
             }
         }
-        player.addListener(listener)
+        future.addListener(
+            {
+                runCatching { future.get() }.onSuccess { mc ->
+                    activeController = mc
+                    mc.addListener(listener)
+                    isPlaying = mc.isPlaying
+                    controller = mc
+                }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
         onDispose {
-            player.removeListener(listener)
-            player.release()
+            activeController?.removeListener(listener)
+            MediaController.releaseFuture(future)
+            controller = null
         }
     }
 
-    DisposableEffect(selectedEpisode?.id) {
+    DisposableEffect(selectedEpisode?.id, controller) {
         val episodeId = selectedEpisode?.id
+        val active = controller
         onDispose {
-            if (episodeId != null) {
-                viewModel.saveProgress(episodeId, player.currentPosition, player.duration.coerceAtLeast(0))
+            if (episodeId != null && active != null) {
+                viewModel.saveProgress(episodeId, active.currentPosition, active.duration.coerceAtLeast(0))
             }
         }
     }
 
-    LaunchedEffect(selectedEpisode?.id) {
+    LaunchedEffect(selectedEpisode?.id, controller) {
+        val active = controller ?: return@LaunchedEffect
         val episode = selectedEpisode ?: run {
-            player.stop()
-            player.clearMediaItems()
+            active.stop()
+            active.clearMediaItems()
             positionMs = 0L
             durationMs = 0L
             return@LaunchedEffect
         }
-        player.stop()
-        player.clearMediaItems()
-        val saved = viewModel.savedPositionMs(episode.id)
-        player.setMediaItem(MediaItem.fromUri(episode.audioUrl))
-        player.setPlaybackSpeed(playbackSpeed)
-        if (saved > 0) player.seekTo(saved)
-        player.prepare()
-        player.playWhenReady = true
+        val currentId = active.currentMediaItem?.mediaId
+        val requestedSeek = viewModel.consumePendingSeekMs()
+        if (currentId == episode.id.toString() && requestedSeek == null) {
+            positionMs = active.currentPosition.coerceAtLeast(0)
+            durationMs = active.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
+            isPlaying = active.isPlaying
+            return@LaunchedEffect
+        }
+        val startPos = requestedSeek ?: viewModel.savedPositionMs(episode.id)
+        val podcast = podcasts.firstOrNull { it.id == episode.podcastId }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(episode.title)
+            .setArtist(podcast?.title)
+            .apply {
+                podcast?.imageUrl?.takeIf { it.isNotBlank() }?.let {
+                    setArtworkUri(Uri.parse(it))
+                }
+            }
+            .build()
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(episode.id.toString())
+            .setUri(episode.audioUrl)
+            .setMediaMetadata(metadata)
+            .build()
+        active.stop()
+        active.clearMediaItems()
+        active.setMediaItem(mediaItem)
+        active.setPlaybackSpeed(playbackSpeed)
+        if (startPos > 0) active.seekTo(startPos)
+        active.prepare()
+        active.playWhenReady = true
         durationMs = episode.durationSeconds * 1000
-        positionMs = saved
+        positionMs = startPos
     }
 
-    LaunchedEffect(selectedEpisode?.id) {
+    LaunchedEffect(selectedEpisode?.id, controller) {
+        val active = controller ?: return@LaunchedEffect
         val episode = selectedEpisode ?: return@LaunchedEffect
         var ticks = 0
+        var listenedAccum = 0L
         while (isActive) {
             delay(1000)
-            positionMs = player.currentPosition.coerceAtLeast(0)
-            durationMs = player.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
+            positionMs = active.currentPosition.coerceAtLeast(0)
+            durationMs = active.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
             ticks++
-            if (player.isPlaying && ticks % 5 == 0) {
-                viewModel.saveProgress(episode.id, positionMs, durationMs)
+            if (active.isPlaying) {
+                listenedAccum += 1L
+                if (ticks % 5 == 0) {
+                    viewModel.saveProgress(episode.id, positionMs, durationMs)
+                }
+                if (listenedAccum >= 10L) {
+                    viewModel.recordListening(episode.id, episode.podcastId, listenedAccum)
+                    listenedAccum = 0L
+                }
             }
         }
     }
 
     fun togglePlayPause() {
-        if (selectedEpisode == null) {
+        val active = controller
+        if (selectedEpisode == null || active == null) {
             playerSheetOpen = true
             return
         }
-        player.playWhenReady = !player.playWhenReady
-        if (!player.playWhenReady) {
+        active.playWhenReady = !active.playWhenReady
+        if (!active.playWhenReady) {
             selectedEpisode?.let { ep ->
-                viewModel.saveProgress(ep.id, player.currentPosition, player.duration.coerceAtLeast(0))
+                viewModel.saveProgress(ep.id, active.currentPosition, active.duration.coerceAtLeast(0))
             }
         }
     }
 
     fun seekTo(targetMs: Long) {
+        val active = controller ?: return
         val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-        player.seekTo(clamped)
+        active.seekTo(clamped)
         positionMs = clamped
     }
 
     fun skipBy(deltaMs: Long) {
-        seekTo(player.currentPosition + deltaMs)
+        val active = controller ?: return
+        seekTo(active.currentPosition + deltaMs)
     }
 
     fun setSpeed(speed: Float) {
         playbackSpeed = speed
-        player.setPlaybackSpeed(speed)
+        controller?.setPlaybackSpeed(speed)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -438,6 +506,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             Text(
                                 text = when (currentRoute) {
                                     is PodcastRoute -> currentPodcast?.title ?: stringResource(R.string.nav_podcasts)
+                                    is EpisodeRoute -> currentEpisodeView?.podcastTitle ?: stringResource(R.string.nav_podcasts)
                                     else -> topLevelTitleRes(currentRoute)?.let { stringResource(it) }.orEmpty()
                                 },
                                 maxLines = 1,
@@ -559,10 +628,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<HistoryRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_history_title),
-                            description = stringResource(R.string.empty_history_desc),
+                        LaunchedEffect(Unit) { viewModel.refreshHistory() }
+                        HistoryScreen(
+                            items = historyItems,
                             contentPadding = innerPadding,
+                            onPlay = { ep -> viewModel.playEpisodeAt(ep) },
+                            onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
                         )
                     }
                     entry<HostsRoute> {
@@ -603,10 +674,12 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<StatsRoute> {
-                        EmptyPage(
-                            title = stringResource(R.string.empty_stats_title),
-                            description = stringResource(R.string.empty_stats_desc),
+                        LaunchedEffect(Unit) { viewModel.refreshStats() }
+                        StatsScreen(
+                            libraryStats = stats,
+                            listeningStats = listeningStats,
                             contentPadding = innerPadding,
+                            onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
                         )
                     }
                     entry<SettingsRoute> {
@@ -617,13 +690,41 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<PodcastRoute> { route ->
-                        LaunchedEffect(route.podcastId) { viewModel.loadEpisodes(route.podcastId) }
-                        PodcastScreen(
-                            episodes = episodes,
+                        LaunchedEffect(route.podcastId) { viewModel.loadEpisodeViews(route.podcastId) }
+                        val targetPodcast = podcasts.firstOrNull { it.id == route.podcastId }
+                        PodcastDetailScreen(
+                            podcast = targetPodcast,
+                            episodes = episodeViews,
+                            refreshing = refreshingPodcastId == route.podcastId,
                             selectedEpisodeId = selectedEpisode?.id,
                             contentPadding = innerPadding,
-                            onSelectEpisode = viewModel::selectEpisode,
+                            onRefresh = { targetPodcast?.let(viewModel::refreshPodcast) },
+                            onUnsubscribe = {
+                                targetPodcast?.let {
+                                    viewModel.unsubscribePodcast(it.id, it.title, it.feedUrl)
+                                    backStack.removeLastOrNull()
+                                }
+                            },
+                            onPlayEpisode = { ep -> viewModel.playEpisodeAt(ep) },
                             onEnqueue = { id -> viewModel.enqueueEpisode(id) },
+                            onToggleCompleted = viewModel::toggleEpisodeCompleted,
+                            onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
+                        )
+                    }
+                    entry<EpisodeRoute> { route ->
+                        LaunchedEffect(route.episodeId) { viewModel.loadEpisodeDetail(route.episodeId) }
+                        EpisodeDetailScreen(
+                            view = currentEpisodeView,
+                            bookmarks = episodeBookmarks,
+                            isCurrentPlayingEpisode = selectedEpisode?.id == route.episodeId,
+                            currentPositionMs = positionMs,
+                            contentPadding = innerPadding,
+                            onPlay = { ep, seekMs -> viewModel.playEpisodeAt(ep, seekMs) },
+                            onEnqueue = { id -> viewModel.enqueueEpisode(id) },
+                            onToggleCompleted = viewModel::toggleEpisodeCompleted,
+                            onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
+                            onAddBookmark = { posSec, note -> viewModel.addBookmark(route.episodeId, posSec, note) },
+                            onDeleteBookmark = { bmId -> viewModel.deleteBookmark(route.episodeId, bmId) },
                         )
                     }
                 },

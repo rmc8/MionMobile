@@ -153,4 +153,45 @@
     <string name="msg_queue_play_next">次に再生に追加しました</string>
     <string name="msg_queue_removed">キューから外しました</string>
     <string name="msg_queue_cleared">キューをクリアしました</string>
+    <string name="msg_refreshed">更新しました: %1$s</string>
+    <string name="msg_bookmark_added">ブックマークを追加しました</string>
+    <string name="msg_bookmark_deleted">ブックマークを削除しました</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">更新</string>
+    <string name="common_refreshing">更新中…</string>
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_delete">削除</string>
+    <string name="podcast_show_more">もっと見る</string>
+    <string name="podcast_show_less">閉じる</string>
+    <string name="podcast_search_episodes">エピソードを検索…</string>
+    <string name="podcast_no_matching_episodes">一致するエピソードが見つかりませんでした。</string>
+    <string name="podcast_unsubscribe_title">この番組の購読を解除しますか？</string>
+    <string name="podcast_unsubscribe_desc">この端末内のエピソード・再生位置・ブックマークも削除されます。</string>
+    <string name="status_all">すべて</string>
+    <string name="status_unplayed">未再生</string>
+    <string name="status_in_progress">再生中</string>
+    <string name="status_completed">完了</string>
+    <string name="sort_newest">新着順</string>
+    <string name="sort_oldest">古い順</string>
+    <string name="sort_longest">長い順</string>
+    <string name="sort_shortest">短い順</string>
+    <string name="sort_title">タイトル順</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">残り %1$s</string>
+    <string name="episode_mark_completed">既読にする</string>
+    <string name="episode_mark_unplayed">未読にする</string>
+    <string name="episode_show_notes">ショーノート</string>
+    <string name="episode_no_notes">ショーノートはありません。</string>
+    <string name="bookmark_note_placeholder">メモ（任意）</string>
+    <string name="bookmark_add">追加</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">合計聴取時間</string>
+    <string name="stats_completed">完了数</string>
+    <string name="stats_streak">連続日数</string>
+    <string name="stats_days">%1$d日</string>
+    <string name="stats_heatmap_title">直近 12 週間</string>
+    <string name="stats_top_shows">よく聴く番組</string>
 </resources>
