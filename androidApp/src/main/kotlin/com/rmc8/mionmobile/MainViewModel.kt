@@ -16,7 +16,6 @@ import com.rmc8.mionmobile.shared.MionAskAnswer
 import com.rmc8.mionmobile.shared.MionSearchResult
 import com.rmc8.mionmobile.shared.MionStatsOverview
 import com.rmc8.mionmobile.shared.MionTranscript
-import com.rmc8.mionmobile.shared.OpmlCodec
 import com.rmc8.mionmobile.shared.ParsedFeed
 import com.rmc8.mionmobile.shared.Playlist
 import com.rmc8.mionmobile.shared.Podcast
@@ -28,17 +27,14 @@ import com.rmc8.mionmobile.shared.YearReviewSummary
 import com.rmc8.mionmobile.shared.createPlatformStore
 import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
-import com.rmc8.mionmobile.shared.currentTimeMillis
 import com.rmc8.mionmobile.ui.AccentColor
 import com.rmc8.mionmobile.ui.PlaybackSettings
 import com.rmc8.mionmobile.ui.ThemeMode
 import com.rmc8.mionmobile.ui.formatErrorMessage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -217,11 +213,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _allBookmarks = MutableStateFlow<List<BookmarkView>>(emptyList())
     val allBookmarks: StateFlow<List<BookmarkView>> = _allBookmarks.asStateFlow()
 
-    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
-    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+    private val playlistController = PlaylistController(
+        application = application,
+        repository = repository,
+        scope = viewModelScope,
+        onMessage = { _message.value = it },
+    )
+    val playlists: StateFlow<List<Playlist>> = playlistController.playlists
+    val playlistEpisodes: StateFlow<List<EpisodeView>> = playlistController.playlistEpisodes
 
-    private val _playlistEpisodes = MutableStateFlow<List<EpisodeView>>(emptyList())
-    val playlistEpisodes: StateFlow<List<EpisodeView>> = _playlistEpisodes.asStateFlow()
+    private val localData = LocalDataController(
+        application = application,
+        repository = repository,
+        podcasts = podcasts,
+        scope = viewModelScope,
+        onLibraryRestored = {
+            refreshStats()
+            refreshRecentEpisodes()
+            refreshHistory()
+            refreshQueue()
+            refreshDownloads()
+            refreshPlaylists()
+            refreshAllBookmarks()
+        },
+        onLibraryUpdated = {
+            refreshStats()
+            refreshRecentEpisodes()
+        },
+        onMessage = { _message.value = it },
+    )
 
     val adding: StateFlow<Boolean> = directoryController.adding
 
@@ -305,28 +325,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         downloadController.enforceDownloadLimits()
     }
 
-    fun notifySqliteRestoreFailed() {
-        _message.value = getApplication<Application>().getString(R.string.msg_sqlite_restore_failed)
-    }
+    fun notifySqliteRestoreFailed() = localData.notifySqliteRestoreFailed()
 
-    fun restoreSqliteBackup(bytes: ByteArray) {
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            val ok = runCatching { repository.restoreDatabase(bytes) }.getOrDefault(false)
-            if (ok) {
-                refreshStats()
-                refreshRecentEpisodes()
-                refreshHistory()
-                refreshQueue()
-                refreshDownloads()
-                refreshPlaylists()
-                refreshAllBookmarks()
-                _message.value = app.getString(R.string.msg_sqlite_restored)
-            } else {
-                _message.value = app.getString(R.string.msg_sqlite_restore_failed)
-            }
-        }
-    }
+    fun restoreSqliteBackup(bytes: ByteArray) = localData.restoreSqliteBackup(bytes)
 
     fun loadPodcastSettings(podcastId: Long) {
         viewModelScope.launch {
@@ -376,51 +377,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshPlaylists() {
-        viewModelScope.launch {
-            _playlists.value = repository.playlists()
-        }
-    }
+    fun refreshPlaylists() = playlistController.refreshPlaylists()
 
-    fun createPlaylist(name: String) {
-        if (name.isBlank()) return
-        viewModelScope.launch {
-            repository.createPlaylist(name)
-            refreshPlaylists()
-            _message.value = getApplication<Application>().getString(R.string.msg_playlist_created)
-        }
-    }
+    fun createPlaylist(name: String) = playlistController.createPlaylist(name)
 
-    fun deletePlaylist(playlistId: Long) {
-        viewModelScope.launch {
-            repository.deletePlaylist(playlistId)
-            refreshPlaylists()
-            _message.value = getApplication<Application>().getString(R.string.msg_playlist_deleted)
-        }
-    }
+    fun deletePlaylist(playlistId: Long) = playlistController.deletePlaylist(playlistId)
 
-    fun loadPlaylistEpisodes(playlistId: Long) {
-        viewModelScope.launch {
-            _playlistEpisodes.value = repository.playlistEpisodes(playlistId)
-        }
-    }
+    fun loadPlaylistEpisodes(playlistId: Long) = playlistController.loadPlaylistEpisodes(playlistId)
 
-    fun addToPlaylist(playlistId: Long, episodeId: Long) {
-        viewModelScope.launch {
-            repository.addToPlaylist(playlistId, episodeId)
-            refreshPlaylists()
-            _message.value = getApplication<Application>().getString(R.string.msg_added_to_playlist)
-        }
-    }
+    fun addToPlaylist(playlistId: Long, episodeId: Long) = playlistController.addToPlaylist(playlistId, episodeId)
 
-    fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
-        viewModelScope.launch {
-            repository.removeFromPlaylist(playlistId, episodeId)
-            _playlistEpisodes.value = _playlistEpisodes.value.filterNot { it.episode.id == episodeId }
-            refreshPlaylists()
-            _message.value = getApplication<Application>().getString(R.string.msg_removed_from_playlist)
-        }
-    }
+    fun removeFromPlaylist(playlistId: Long, episodeId: Long) =
+        playlistController.removeFromPlaylist(playlistId, episodeId)
 
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
@@ -428,23 +396,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updatePlaybackSettings(settings: PlaybackSettings) = settingsStore.updatePlaybackSettings(settings)
 
-    suspend fun databaseSizeBytes(): Long = withContext(Dispatchers.IO) {
-        File(getApplication<Application>().filesDir, "mionmobile.db").length()
-    }
+    suspend fun databaseSizeBytes(): Long = localData.databaseSizeBytes()
 
-    suspend fun copyDatabaseTo(output: java.io.OutputStream): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val dbFile = File(getApplication<Application>().filesDir, "mionmobile.db")
-            dbFile.inputStream().use { input -> input.copyTo(output) }
-            true
-        }.getOrDefault(false)
-    }
+    suspend fun copyDatabaseTo(output: java.io.OutputStream): Boolean = localData.copyDatabaseTo(output)
 
-    fun notifySqliteExported(success: Boolean) {
-        _message.value = getApplication<Application>().getString(
-            if (success) R.string.msg_sqlite_exported else R.string.msg_sqlite_export_failed,
-        )
-    }
+    fun notifySqliteExported(success: Boolean) = localData.notifySqliteExported(success)
 
     fun saveAndTestMionServer(baseUrl: String, apiKey: String) {
         mionSync.saveAndTestServer(baseUrl, apiKey)
@@ -494,30 +450,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gpodderSync.sync(baseUrl, username, secret, deviceId)
     }
 
-    fun exportOpmlText(): String = OpmlCodec.export(podcasts.value)
+    fun exportOpmlText(): String = localData.exportOpmlText()
 
-    fun notifyOpmlExported() {
-        _message.value = getApplication<Application>().getString(R.string.msg_opml_exported)
-    }
+    fun notifyOpmlExported() = localData.notifyOpmlExported()
 
-    fun importOpmlText(xml: String) {
-        viewModelScope.launch {
-            val urls = OpmlCodec.parseFeedUrls(xml)
-            val existing = podcasts.value.mapTo(mutableSetOf()) { it.feedUrl }
-            val fresh = urls.filter { it !in existing }
-            var added = 0
-            for (url in fresh) {
-                repository.addPodcast(url).onSuccess { added++ }
-            }
-            refreshStats()
-            refreshRecentEpisodes()
-            _message.value = getApplication<Application>().getString(R.string.msg_opml_imported, added)
-        }
-    }
+    fun importOpmlText(xml: String) = localData.importOpmlText(xml)
 
-    fun notifyOpmlImportFailed() {
-        _message.value = getApplication<Application>().getString(R.string.msg_opml_import_failed)
-    }
+    fun notifyOpmlImportFailed() = localData.notifyOpmlImportFailed()
 
     fun refreshQueue() = queueController.refreshQueue()
 
@@ -551,43 +490,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importLocalAudio(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) return
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            var imported = 0
-            for (uri in uris) {
-                val title = runCatching {
-                    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        }
-                }.getOrNull()?.substringBeforeLast('.') ?: uri.lastPathSegment ?: "Audio"
-                val durationMs = runCatching {
-                    val retriever = android.media.MediaMetadataRetriever()
-                    try {
-                        retriever.setDataSource(app, uri)
-                        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                            ?.toLongOrNull() ?: 0L
-                    } finally {
-                        runCatching { retriever.release() }
-                    }
-                }.getOrDefault(0L)
-                runCatching {
-                    repository.importLocalAudio(
-                        podcastTitle = app.getString(R.string.local_audio_podcast),
-                        title = title,
-                        uri = uri.toString(),
-                        durationSeconds = durationMs / 1000L,
-                        publishedAt = currentTimeMillis(),
-                    )
-                }.onSuccess { imported++ }
-            }
-            refreshStats()
-            refreshRecentEpisodes()
-            _message.value = app.getString(R.string.msg_local_audio_imported, imported)
-        }
-    }
+    fun importLocalAudio(uris: List<android.net.Uri>) = localData.importLocalAudio(uris)
 
     fun refreshHistory() {
         viewModelScope.launch {
