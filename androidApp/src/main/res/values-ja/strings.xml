@@ -243,4 +243,10 @@
     <string name="action_view_details">詳細を開く</string>
     <string name="status_favorites">お気に入り</string>
     <string name="favorites_empty_podcasts">お気に入りの番組はまだありません。</string>
+    <string name="playlist_empty_episodes">このプレイリストにはまだエピソードがありません。</string>
+    <string name="playlist_add_episode">プレイリストに追加</string>
+    <string name="playlist_pick_title">プレイリストに追加</string>
+    <string name="msg_added_to_playlist">プレイリストに追加しました</string>
+    <string name="msg_removed_from_playlist">プレイリストから削除しました</string>
+    <string name="common_close">閉じる</string>
 </resources>

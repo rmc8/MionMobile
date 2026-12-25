@@ -243,4 +243,10 @@
     <string name="action_view_details">Details</string>
     <string name="status_favorites">Favorites</string>
     <string name="favorites_empty_podcasts">No favorite shows yet.</string>
+    <string name="playlist_empty_episodes">No episodes in this playlist yet.</string>
+    <string name="playlist_add_episode">Add to playlist</string>
+    <string name="playlist_pick_title">Add to playlist</string>
+    <string name="msg_added_to_playlist">Added to playlist</string>
+    <string name="msg_removed_from_playlist">Removed from playlist</string>
+    <string name="common_close">Close</string>
 </resources>

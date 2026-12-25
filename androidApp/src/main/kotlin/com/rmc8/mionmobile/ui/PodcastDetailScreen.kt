@@ -98,6 +98,7 @@ fun PodcastDetailScreen(
     onToggleCompleted: (EpisodeView) -> Unit,
     onToggleFavorite: (EpisodeView) -> Unit,
     onToggleDownload: (Episode) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
     onOpenEpisode: (Long) -> Unit,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -355,6 +356,7 @@ fun PodcastDetailScreen(
                     onToggleCompleted = { onToggleCompleted(view) },
                     onToggleFavorite = { onToggleFavorite(view) },
                     onToggleDownload = { onToggleDownload(view.episode) },
+                    onAddToPlaylist = { onAddToPlaylist(view.episode.id) },
                 )
                 if (index < filteredEpisodes.lastIndex) {
                     HorizontalDivider(
@@ -409,8 +411,8 @@ private fun PodcastEpisodeDetailRow(
     onToggleCompleted: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleDownload: () -> Unit,
+    onAddToPlaylist: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     val ep = view.episode
     val durationSec = if (view.durationMs > 0) view.durationMs / 1000L else ep.durationSeconds
     val posSec = view.positionMs / 1000L
@@ -535,6 +537,7 @@ private fun PodcastEpisodeDetailRow(
                 onToggleFavorite = onToggleFavorite,
                 onToggleCompleted = onToggleCompleted,
                 onToggleDownload = onToggleDownload,
+                onAddToPlaylist = onAddToPlaylist,
                 onOpenDetail = onOpenDetail,
             )
         }

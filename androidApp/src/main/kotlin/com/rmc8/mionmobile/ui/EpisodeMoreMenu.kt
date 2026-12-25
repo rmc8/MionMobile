@@ -31,6 +31,7 @@ internal fun EpisodeMoreMenu(
     onToggleFavorite: () -> Unit,
     onToggleCompleted: () -> Unit,
     onToggleDownload: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
     onOpenDetail: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -102,6 +103,13 @@ internal fun EpisodeMoreMenu(
                         )
                     },
                     onClick = { menuOpen = false; onToggleDownload() },
+                )
+            }
+            if (onAddToPlaylist != null) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_list_plus), null, Modifier.size(18.dp)) },
+                    text = { Text(stringResource(R.string.playlist_add_episode), style = MaterialTheme.typography.bodySmall) },
+                    onClick = { menuOpen = false; onAddToPlaylist() },
                 )
             }
             DropdownMenuItem(

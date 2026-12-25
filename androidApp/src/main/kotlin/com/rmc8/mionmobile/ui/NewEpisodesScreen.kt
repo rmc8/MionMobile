@@ -55,6 +55,7 @@ internal fun NewEpisodesScreen(
     onPlayNext: (Long) -> Unit,
     onToggleFavorite: (RecentEpisode) -> Unit,
     onToggleCompleted: (RecentEpisode) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
     onOpenEpisode: (Long) -> Unit,
     onOpenPodcast: (Long) -> Unit,
     onOpenDiscover: () -> Unit,
@@ -143,6 +144,7 @@ internal fun NewEpisodesScreen(
                             onPlayNext = { onPlayNext(item.episode.id) },
                             onToggleFavorite = { onToggleFavorite(item) },
                             onToggleCompleted = { onToggleCompleted(item) },
+                            onAddToPlaylist = { onAddToPlaylist(item.episode.id) },
                             onOpenDetail = { onOpenEpisode(item.episode.id) },
                             onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
                         )
@@ -195,6 +197,7 @@ private fun RecentEpisodeRow(
     onPlayNext: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleCompleted: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenPodcast: () -> Unit,
 ) {
@@ -283,6 +286,7 @@ private fun RecentEpisodeRow(
                 onEnqueue = onEnqueue,
                 onToggleFavorite = onToggleFavorite,
                 onToggleCompleted = onToggleCompleted,
+                onAddToPlaylist = onAddToPlaylist,
                 onOpenDetail = onOpenDetail,
             )
         }

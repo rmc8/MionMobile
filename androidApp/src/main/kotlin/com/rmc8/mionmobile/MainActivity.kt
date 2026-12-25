@@ -138,6 +138,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.rmc8.mionmobile.ui.NewEpisodesScreen
+import com.rmc8.mionmobile.ui.PlaylistDetailScreen
 import com.rmc8.mionmobile.ui.SubscriptionsScreen
 import com.rmc8.mionmobile.ui.formatDurationMs
 
@@ -167,6 +168,9 @@ private data object BookmarksRoute : NavKey
 
 @Serializable
 private data object PlaylistsRoute : NavKey
+
+@Serializable
+private data class PlaylistRoute(val playlistId: Long) : NavKey
 
 @Serializable
 private data object SettingsRoute : NavKey
@@ -287,6 +291,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val downloadingIds by viewModel.downloadingIds.collectAsStateWithLifecycle()
     val allBookmarks by viewModel.allBookmarks.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val playlistEpisodes by viewModel.playlistEpisodes.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 
     val visiblePodcasts = remember(podcasts, optimisticPodcasts, optimisticUnsubscribedIds) {
@@ -307,6 +312,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     var durationMs by remember { mutableLongStateOf(0L) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var playerSheetOpen by remember { mutableStateOf(false) }
+    var playlistPickerEpisodeId by remember { mutableStateOf<Long?>(null) }
     var sleepTimerRemainingSeconds by remember { mutableStateOf<Long?>(null) }
     var sleepAtEpisodeEnd by remember { mutableStateOf(false) }
 
@@ -577,6 +583,7 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             Text(
                                 text = when (currentRoute) {
                                     is PodcastRoute -> currentPodcast?.title ?: stringResource(R.string.nav_podcasts)
+                                    is PlaylistRoute -> playlists.firstOrNull { it.id == currentRoute.playlistId }?.name ?: stringResource(R.string.nav_playlists)
                                     is EpisodeRoute -> currentEpisodeView?.podcastTitle ?: stringResource(R.string.nav_podcasts)
                                     else -> topLevelTitleRes(currentRoute)?.let { stringResource(it) }.orEmpty()
                                 },
@@ -659,6 +666,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                                 viewModel.toggleEpisodeFavorite(item.episode.id, item.episode.podcastId, item.isFavorited)
                             },
                             onToggleCompleted = { item -> viewModel.toggleRecentEpisodeCompleted(item) },
+                            onAddToPlaylist = { epId ->
+                                viewModel.refreshPlaylists()
+                                playlistPickerEpisodeId = epId
+                            },
                             onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
                             onOpenPodcast = { podcastId -> backStack.add(PodcastRoute(podcastId)) },
                             onOpenDiscover = { selectTopLevel(DiscoverRoute) },
@@ -741,7 +752,21 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             contentPadding = innerPadding,
                             onCreatePlaylist = viewModel::createPlaylist,
                             onDeletePlaylist = viewModel::deletePlaylist,
-                            onOpenPlaylist = { /* detail screen planned */ },
+                            onOpenPlaylist = { id -> backStack.add(PlaylistRoute(id)) },
+                        )
+                    }
+                    entry<PlaylistRoute> { route ->
+                        LaunchedEffect(route.playlistId) {
+                            viewModel.refreshPlaylists()
+                            viewModel.loadPlaylistEpisodes(route.playlistId)
+                        }
+                        PlaylistDetailScreen(
+                            episodes = playlistEpisodes,
+                            selectedEpisodeId = selectedEpisode?.id,
+                            contentPadding = innerPadding,
+                            onPlay = { ep -> viewModel.playEpisodeAt(ep) },
+                            onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
+                            onRemove = { epId -> viewModel.removeFromPlaylist(route.playlistId, epId) },
                         )
                     }
                     entry<QueueRoute> {
@@ -808,6 +833,10 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                                 viewModel.toggleEpisodeFavorite(view.episode.id, view.episode.podcastId, view.isFavorited)
                             },
                             onToggleDownload = viewModel::toggleDownload,
+                            onAddToPlaylist = { epId ->
+                                viewModel.refreshPlaylists()
+                                playlistPickerEpisodeId = epId
+                            },
                             onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
                         )
                     }
@@ -836,6 +865,57 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                 },
             )
         }
+    }
+
+    playlistPickerEpisodeId?.let { targetEpisodeId ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { playlistPickerEpisodeId = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.playlist_pick_title)) },
+            text = {
+                if (playlists.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.empty_playlists_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column {
+                        playlists.forEach { playlist ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.addToPlaylist(playlist.id, targetEpisodeId)
+                                        playlistPickerEpisodeId = null
+                                    }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = playlist.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = stringResource(R.string.common_episode_count, playlist.episodeCount),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { playlistPickerEpisodeId = null }) {
+                    Text(stringResource(R.string.common_close))
+                }
+            },
+        )
     }
 
     if (playerSheetOpen) {

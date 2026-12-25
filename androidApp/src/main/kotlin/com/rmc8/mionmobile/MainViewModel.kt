@@ -77,6 +77,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    private val _playlistEpisodes = MutableStateFlow<List<EpisodeView>>(emptyList())
+    val playlistEpisodes: StateFlow<List<EpisodeView>> = _playlistEpisodes.asStateFlow()
+
     private val _themeMode = MutableStateFlow(
         ThemeMode.fromStorage(
             application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
@@ -250,6 +253,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.deletePlaylist(playlistId)
             refreshPlaylists()
             _message.value = getApplication<Application>().getString(R.string.msg_playlist_deleted)
+        }
+    }
+
+    fun loadPlaylistEpisodes(playlistId: Long) {
+        viewModelScope.launch {
+            _playlistEpisodes.value = repository.playlistEpisodes(playlistId)
+        }
+    }
+
+    fun addToPlaylist(playlistId: Long, episodeId: Long) {
+        viewModelScope.launch {
+            repository.addToPlaylist(playlistId, episodeId)
+            refreshPlaylists()
+            _message.value = getApplication<Application>().getString(R.string.msg_added_to_playlist)
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
+        viewModelScope.launch {
+            repository.removeFromPlaylist(playlistId, episodeId)
+            _playlistEpisodes.value = _playlistEpisodes.value.filterNot { it.episode.id == episodeId }
+            refreshPlaylists()
+            _message.value = getApplication<Application>().getString(R.string.msg_removed_from_playlist)
         }
     }
 
