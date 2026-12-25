@@ -147,7 +147,7 @@ internal fun SettingsGeneralTab(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Mion", style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = "0.1.0 · MPL-2.0",
+                text = "0.1.2 · MPL-2.0",
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

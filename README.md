@@ -51,7 +51,7 @@ RSS フィード購読・オフライン再生などの基本機能に加え、M
 - `RELEASE_KEYSTORE_PASSWORD`
 - `RELEASE_KEY_ALIAS`
 - `RELEASE_KEY_PASSWORD`
-- `VERSION_NAME`（任意、既定値 `0.1.1`）
+- `VERSION_NAME`（任意、既定値 `0.1.2`）
 - `VERSION_CODE`（任意、既定値 `1`）
 
 ## CI / リリース
