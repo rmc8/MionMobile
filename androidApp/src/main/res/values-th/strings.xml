@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">ใหม่</string>
+    <string name="nav_podcasts">รายการ</string>
+    <string name="nav_discover">สำรวจ</string>
+    <string name="nav_queue">คิวเล่น</string>
+    <string name="nav_stats">สถิติ</string>
+    <string name="nav_history">ประวัติ</string>
+    <string name="nav_hosts">ผู้จัดรายการ</string>
+    <string name="nav_bookmarks">บุ๊กมาร์ก</string>
+    <string name="nav_playlists">เพลย์ลิสต์</string>
+    <string name="nav_settings">ตั้งค่า</string>
+    <string name="nav_open_player">เปิดเครื่องเล่น</string>
+    <string name="nav_open_player_playing">เปิดเครื่องเล่น (กำลังเล่น)</string>
+    <string name="nav_profile_menu">โปรไฟล์ / เมนู</string>
+
+    <!-- Common -->
+    <string name="common_back">ย้อนกลับ</string>
+    <string name="common_play">เล่น</string>
+    <string name="common_pause">พัก</string>
+    <string name="common_subscribe">ติดตาม</string>
+    <string name="common_subscribing">กำลังเพิ่ม…</string>
+    <string name="common_unsubscribe">เลิกติดตาม</string>
+    <string name="common_processing">กำลังดำเนินการ…</string>
+    <string name="common_prev">ก่อนหน้า</string>
+    <string name="common_next">ถัดไป</string>
+    <string name="common_search">ค้นหา</string>
+    <string name="common_searching">กำลังค้นหา…</string>
+    <string name="common_see_all">ดูทั้งหมด</string>
+    <string name="common_local_library">คลังในเครื่อง</string>
+    <string name="common_episode_count">%1$d ตอน</string>
+    <string name="common_podcasts_label">รายการ</string>
+    <string name="common_episodes_label">ตอน</string>
+    <string name="common_no_episodes">ยังไม่มีตอน</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">ติดตามแล้ว: %1$s</string>
+    <string name="msg_unsubscribed">เลิกติดตามแล้ว: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">โปรดป้อน URL ของ RSS ที่ขึ้นต้นด้วย http:// หรือ https://</string>
+    <string name="error_empty_search_query">โปรดป้อนคำค้นหา</string>
+    <string name="error_cleartext_http">Android บล็อกการเชื่อมต่อ HTTP ที่ไม่ได้เข้ารหัส โปรดลองใช้ URL แบบ HTTPS หากมี</string>
+    <string name="error_network">ไม่สามารถเชื่อมต่อเครือข่ายได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="error_timeout">หมดเวลาการเชื่อมต่อ โปรดลองอีกครั้งในภายหลัง</string>
+    <string name="error_tls">ไม่สามารถยืนยันใบรับรองความปลอดภัยของเซิร์ฟเวอร์ได้</string>
+    <string name="error_http">เซิร์ฟเวอร์ส่งข้อผิดพลาดกลับมา (HTTP %1$d)</string>
+    <string name="error_parse">ไม่สามารถแยกวิเคราะห์ฟีดหรือข้อมูลตอบกลับได้</string>
+    <string name="error_add_failed">เพิ่มพอดแคสต์ไม่สำเร็จ</string>
+    <string name="error_search_failed">ค้นหาไม่สำเร็จ</string>
+    <string name="error_charts_failed">โหลดอันดับยอดนิยมไม่สำเร็จ</string>
+    <string name="error_preview_failed">ไม่สามารถโหลดตัวอย่างพอดแคสต์ได้</string>
+    <string name="error_unknown">เกิดข้อผิดพลาดที่ไม่คาดคิด</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">ตอนใหม่</string>
+    <string name="recent_empty">ยังไม่มีตอนใหม่</string>
+    <string name="recent_find_podcasts">สำรวจรายการ</string>
+    <string name="recent_end_of_list">คุณดูตอนทั้งหมดแล้ว</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">พอดแคสต์ที่ติดตาม</string>
+    <string name="subscriptions_view_list">รายการ</string>
+    <string name="subscriptions_view_grid">ตาราง</string>
+    <string name="subscriptions_empty">ยังไม่มีรายการที่ติดตาม</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">ค้นหา</string>
+    <string name="discover_tab_charts">อันดับ</string>
+    <string name="discover_tab_rss">URL RSS</string>
+    <string name="discover_search_placeholder">ค้นหารายการหรือคำสำคัญ…</string>
+    <string name="discover_search_hint">ค้นหาพอดแคสต์ตามภูมิภาคและภาษาจาก Apple Podcasts</string>
+    <string name="discover_search_empty">ไม่พบรายการที่ตรงกัน</string>
+    <string name="discover_charts_subtitle">รายการยอดนิยมตามประเทศและหมวดหมู่</string>
+    <string name="discover_charts_empty">ไม่สามารถโหลดอันดับสำหรับภูมิภาคนี้ได้</string>
+    <string name="discover_all_genres">ทุกหมวดหมู่</string>
+    <string name="discover_no_rss">ไม่มี RSS</string>
+    <string name="discover_rss_label">URL RSS</string>
+    <string name="discover_rss_hint">ป้อน URL ฟีด RSS ของพอดแคสต์เพื่อติดตาม</string>
+    <string name="discover_open_show">เปิดรายการ</string>
+    <string name="discover_preview_recent">ตอนล่าสุด</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">ศิลปะ</string>
+    <string name="genre_1321">ธุรกิจ</string>
+    <string name="genre_1303">ตลก</string>
+    <string name="genre_1304">การศึกษา</string>
+    <string name="genre_1483">เรื่องแต่ง</string>
+    <string name="genre_1511">รัฐบาลและการเมือง</string>
+    <string name="genre_1512">สุขภาพและฟิตเนส</string>
+    <string name="genre_1487">ประวัติศาสตร์</string>
+    <string name="genre_1305">เด็กและครอบครัว</string>
+    <string name="genre_1302">งานอดิเรกและสันทนาการ</string>
+    <string name="genre_1310">ดนตรี</string>
+    <string name="genre_1489">ข่าว</string>
+    <string name="genre_1314">ศาสนาและจิตวิญญาณ</string>
+    <string name="genre_1533">วิทยาศาสตร์</string>
+    <string name="genre_1324">สังคมและวัฒนธรรม</string>
+    <string name="genre_1545">กีฬา</string>
+    <string name="genre_1318">เทคโนโลยี</string>
+    <string name="genre_1488">อาชญากรรมจริง</string>
+    <string name="genre_1309">ทีวีและภาพยนตร์</string>
+
+    <!-- Countries -->
+    <string name="country_jp">ญี่ปุ่น (JP)</string>
+    <string name="country_us">สหรัฐอเมริกา (US)</string>
+    <string name="country_gb">สหราชอาณาจักร (GB)</string>
+    <string name="country_kr">เกาหลีใต้ (KR)</string>
+    <string name="country_tw">ไต้หวัน (TW)</string>
+    <string name="country_de">เยอรมนี (DE)</string>
+    <string name="country_fr">ฝรั่งเศส (FR)</string>
+    <string name="country_es">สเปน (ES)</string>
+    <string name="country_it">อิตาลี (IT)</string>
+    <string name="country_br">บราซิล (BR)</string>
+    <string name="country_cn">จีน (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">ไม่มีเสียงที่กำลังเล่น</string>
+    <string name="player_empty_description">เลือกตอนจากแท็บ ใหม่ หรือ รายการ เพื่อควบคุมการเล่นที่นี่</string>
+    <string name="player_open_new">ดูตอนใหม่</string>
+    <string name="player_skip_back_15">ย้อนหลัง 15 วินาที</string>
+    <string name="player_skip_forward_30">เดินหน้า 30 วินาที</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">ยังไม่มีประวัติการฟัง</string>
+    <string name="empty_history_desc">ตอนที่คุณเล่นจะแสดงที่นี่</string>
+    <string name="empty_hosts_title">ยังไม่มีผู้จัดรายการ</string>
+    <string name="empty_hosts_desc">ผู้จัดรายการที่ติดตามและตอนล่าสุดจะแสดงที่นี่</string>
+    <string name="empty_bookmarks_title">ยังไม่มีบุ๊กมาร์ก</string>
+    <string name="empty_bookmarks_desc">บุ๊กมาร์กที่บันทึกไว้จะแสดงที่นี่</string>
+    <string name="empty_playlists_title">ยังไม่มีเพลย์ลิสต์</string>
+    <string name="empty_playlists_desc">เพลย์ลิสต์ของคุณจะแสดงที่นี่</string>
+    <string name="empty_queue_title">คิวว่างอยู่</string>
+    <string name="empty_queue_desc">เพิ่มตอนลงในคิวเพื่อเล่นต่อเนื่อง</string>
+    <string name="empty_stats_title">ยังไม่มีสถิติการฟัง</string>
+    <string name="empty_stats_desc">ฟังต่อไปเพื่อดูแผนที่ความร้อนและอันดับรายการยอดนิยมที่นี่</string>
+    <string name="empty_settings_title">โปรไฟล์ / ตั้งค่า</string>
+    <string name="empty_settings_desc">การซิงค์ Mion และการตั้งค่าธีมจะถูกเพิ่มที่นี่</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">รายการถัดไปสำหรับเล่นต่อเนื่อง</string>
+    <string name="queue_remaining">เวลาที่เหลือ</string>
+    <string name="queue_shuffle">สุ่ม</string>
+    <string name="queue_auto_play">เล่นอัตโนมัติ</string>
+    <string name="queue_clear">ล้างคิว</string>
+    <string name="queue_move_up">เลื่อนขึ้น</string>
+    <string name="queue_move_down">เลื่อนลง</string>
+    <string name="queue_remove">นำออก</string>
+    <string name="queue_add">เพิ่มลงคิว</string>
+    <string name="msg_queue_added">เพิ่มลงในคิวแล้ว</string>
+    <string name="msg_queue_play_next">เพิ่มเป็นตอนถัดไปแล้ว</string>
+    <string name="msg_queue_removed">นำออกจากคิวแล้ว</string>
+    <string name="msg_queue_cleared">ล้างคิวแล้ว</string>
+    <string name="msg_refreshed">อัปเดตแล้ว: %1$s</string>
+    <string name="msg_bookmark_added">เพิ่มบุ๊กมาร์กแล้ว</string>
+    <string name="msg_bookmark_deleted">ลบบุ๊กมาร์กแล้ว</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">รีเฟรช</string>
+    <string name="common_refreshing">กำลังอัปเดต…</string>
+    <string name="common_cancel">ยกเลิก</string>
+    <string name="common_delete">ลบ</string>
+    <string name="podcast_show_more">แสดงเพิ่มเติม</string>
+    <string name="podcast_show_less">แสดงน้อยลง</string>
+    <string name="podcast_search_episodes">ค้นหาตอน…</string>
+    <string name="podcast_no_matching_episodes">ไม่พบตอนที่ตรงกัน</string>
+    <string name="podcast_unsubscribe_title">เลิกติดตามรายการนี้หรือไม่?</string>
+    <string name="podcast_unsubscribe_desc">ตอนที่ดาวน์โหลดไว้ ความคืบหน้าในการฟัง และบุ๊กมาร์กของรายการนี้จะถูกลบออกจากอุปกรณ์</string>
+    <string name="status_all">ทั้งหมด</string>
+    <string name="status_unplayed">ยังไม่ได้เล่น</string>
+    <string name="status_in_progress">กำลังฟัง</string>
+    <string name="status_completed">ฟังแล้ว</string>
+    <string name="sort_newest">ใหม่สุด</string>
+    <string name="sort_oldest">เก่าสุด</string>
+    <string name="sort_longest">ยาวสุด</string>
+    <string name="sort_shortest">สั้นสุด</string>
+    <string name="sort_title">ชื่อตอน</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">เหลือ %1$s</string>
+    <string name="episode_mark_completed">ทำเครื่องหมายว่าเล่นแล้ว</string>
+    <string name="episode_mark_unplayed">ทำเครื่องหมายว่ายังไม่ได้เล่น</string>
+    <string name="episode_show_notes">บันทึกย่อรายการ</string>
+    <string name="episode_no_notes">ไม่มีบันทึกย่อรายการ</string>
+    <string name="bookmark_note_placeholder">โน้ต (ไม่บังคับ)</string>
+    <string name="bookmark_add">เพิ่ม</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">เวลาฟังทั้งหมด</string>
+    <string name="stats_completed">ฟังจบแล้ว</string>
+    <string name="stats_streak">ฟังต่อเนื่อง</string>
+    <string name="stats_days">%1$d วัน</string>
+    <string name="stats_heatmap_title">12 สัปดาห์ที่ผ่านมา</string>
+    <string name="stats_top_shows">รายการยอดนิยม</string>
+
+    <!-- Downloads -->
+    <string name="download_save">ดาวน์โหลด</string>
+    <string name="download_in_progress">กำลังโหลด…</string>
+    <string name="download_remove">ลบไฟล์</string>
+    <string name="msg_downloaded">ดาวน์โหลดแล้ว: %1$s</string>
+    <string name="msg_download_deleted">ลบไฟล์ที่ดาวน์โหลดแล้ว</string>
+    <string name="msg_downloads_cleared">ลบไฟล์ที่ดาวน์โหลดทั้งหมดแล้ว</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">ชื่อเพลย์ลิสต์ใหม่</string>
+    <string name="playlist_create">สร้าง</string>
+    <string name="msg_playlist_created">สร้างเพลย์ลิสต์แล้ว</string>
+    <string name="msg_playlist_deleted">ลบเพลย์ลิสต์แล้ว</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">รูปลักษณ์</string>
+    <string name="settings_theme">ธีม</string>
+    <string name="settings_theme_system">ตามระบบ</string>
+    <string name="settings_theme_light">สว่าง</string>
+    <string name="settings_theme_dark">มืด</string>
+    <string name="settings_storage">พื้นที่จัดเก็บ</string>
+    <string name="settings_downloads_usage">ดาวน์โหลดออฟไลน์</string>
+    <string name="settings_clear_downloads">ลบทั้งหมด</string>
+    <string name="settings_backup">สำรองข้อมูล</string>
+    <string name="settings_opml">การติดตาม OPML</string>
+    <string name="settings_opml_desc">%1$d รายการ</string>
+    <string name="settings_import">นำเข้า</string>
+    <string name="settings_export">ส่งออก</string>
+    <string name="settings_about">เกี่ยวกับ</string>
+    <string name="msg_opml_exported">ส่งออก OPML แล้ว</string>
+    <string name="msg_opml_imported">นำเข้าฟีดใหม่ %1$d รายการแล้ว</string>
+    <string name="msg_opml_import_failed">นำเข้า OPML ไม่สำเร็จ</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">ปิด</string>
+    <string name="sleep_end_of_ep">จบตอน</string>
+    <string name="sleep_remaining">ตั้งเวลาปิดใน %1$s</string>
+    <string name="player_quick_bookmark">บุ๊กมาร์กจุดนี้</string>
+    <string name="player_now_playing">กำลังเล่น</string>
+    <string name="player_sleep_timer">ตั้งเวลาปิด</string>
+    <string name="player_bookmark_short">บุ๊กมาร์ก</string>
+    <string name="player_skip_next">ตอนถัดไป</string>
+    <string name="player_skip_previous">เริ่มตอนใหม่</string>
+    <string name="player_auto_play">เล่นอัตโนมัติ</string>
+    <string name="player_tab_queue">คิวเล่น</string>
+    <string name="player_tab_notes">โน้ต</string>
+    <string name="player_tab_bookmarks">บุ๊กมาร์ก</string>
+    <string name="player_notes_empty">ไม่มีบันทึกย่อรายการ</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">รายการโปรด</string>
+    <string name="favorite_add">เพิ่มในรายการโปรด</string>
+    <string name="favorite_remove">นำออกจากรายการโปรด</string>
+    <string name="action_more">ตัวเลือกเพิ่มเติม</string>
+    <string name="action_play_next">เล่นถัดไป</string>
+    <string name="action_view_details">รายละเอียด</string>
+    <string name="status_favorites">รายการโปรด</string>
+    <string name="favorites_empty_podcasts">ยังไม่มีรายการโปรด</string>
+    <string name="playlist_empty_episodes">ยังไม่มีตอนในเพลย์ลิสต์นี้</string>
+    <string name="playlist_add_episode">เพิ่มลงเพลย์ลิสต์</string>
+    <string name="playlist_pick_title">เพิ่มลงเพลย์ลิสต์</string>
+    <string name="msg_added_to_playlist">เพิ่มลงในเพลย์ลิสต์แล้ว</string>
+    <string name="msg_removed_from_playlist">นำออกจากเพลย์ลิสต์แล้ว</string>
+    <string name="common_close">ปิด</string>
+    <string name="hosts_search_placeholder">ค้นหาผู้จัดรายการ</string>
+    <string name="hosts_show_count">%1$d รายการ</string>
+    <string name="settings_mion_server">ซิงค์เซิร์ฟเวอร์ Mion</string>
+    <string name="settings_mion_url">URL เซิร์ฟเวอร์</string>
+    <string name="settings_mion_api_key">คีย์ API</string>
+    <string name="settings_mion_test">ทดสอบการเชื่อมต่อ</string>
+    <string name="settings_mion_testing">กำลังทดสอบ…</string>
+    <string name="settings_mion_connected">เชื่อมต่อแล้ว (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">ซิงค์รายการ</string>
+    <string name="settings_mion_syncing">กำลังซิงค์…</string>
+    <string name="settings_mion_synced">ซิงค์รายการใหม่ %1$d รายการแล้ว (ทั้งหมด %2$d)</string>
+    <string name="settings_mion_scan_qr">สแกนคิวอาร์โค้ด</string>
+    <string name="msg_qr_invalid">ไม่สามารถอ่านคิวอาร์โค้ดเซิร์ฟเวอร์ Mion ที่ถูกต้องได้</string>
+    <string name="msg_qr_failed">ตัวสแกน QR ไม่พร้อมใช้งาน</string>
+    <string name="settings_tab_general">ทั่วไป</string>
+    <string name="settings_tab_playback">การเล่น</string>
+    <string name="settings_tab_data">ข้อมูล</string>
+    <string name="settings_tab_sync">ซิงค์</string>
+    <string name="settings_accent">สีเน้น</string>
+    <string name="accent_neutral">กลาง</string>
+    <string name="accent_rose">กุหลาบ</string>
+    <string name="accent_orange">ส้ม</string>
+    <string name="accent_green">เขียว</string>
+    <string name="accent_blue">น้ำเงิน</string>
+    <string name="accent_purple">ม่วง</string>
+    <string name="settings_playback">การเล่น</string>
+    <string name="settings_default_speed">ความเร็วเริ่มต้น</string>
+    <string name="settings_skip_back">ข้ามย้อนกลับ</string>
+    <string name="settings_skip_forward">ข้ามไปข้างหน้า</string>
+    <string name="settings_auto_complete">จบอัตโนมัติเมื่อเหลือ</string>
+    <string name="settings_skip_intro">ข้ามช่วงเปิดรายการ</string>
+    <string name="settings_skip_outro">ข้ามช่วงปิดรายการ</string>
+    <string name="settings_db_size">ฐานข้อมูล</string>
+    <string name="settings_sqlite_backup">สำรองข้อมูล SQLite</string>
+    <string name="settings_github">ที่เก็บ GitHub</string>
+    <string name="msg_sqlite_exported">ส่งออกไฟล์สำรองฐานข้อมูลแล้ว</string>
+    <string name="msg_sqlite_export_failed">ส่งออกฐานข้อมูลไม่สำเร็จ</string>
+    <string name="settings_language">ภาษา</string>
+    <string name="lang_system">ค่าเริ่มต้นระบบ</string>
+    <string name="settings_swipe_right">ปัดขวา</string>
+    <string name="settings_swipe_left">ปัดซ้าย</string>
+    <string name="swipe_none">ปิดใช้งาน</string>
+</resources>

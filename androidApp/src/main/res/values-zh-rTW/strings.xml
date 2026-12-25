@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">最新</string>
+    <string name="nav_podcasts">節目</string>
+    <string name="nav_discover">探索</string>
+    <string name="nav_queue">待播清單</string>
+    <string name="nav_stats">統計</string>
+    <string name="nav_history">紀錄</string>
+    <string name="nav_hosts">主持人</string>
+    <string name="nav_bookmarks">書籤</string>
+    <string name="nav_playlists">播放清單</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_open_player">開啟播放器</string>
+    <string name="nav_open_player_playing">開啟播放器（播放中）</string>
+    <string name="nav_profile_menu">個人檔案 / 選單</string>
+
+    <!-- Common -->
+    <string name="common_back">返回</string>
+    <string name="common_play">播放</string>
+    <string name="common_pause">暫停</string>
+    <string name="common_subscribe">訂閱</string>
+    <string name="common_subscribing">新增中…</string>
+    <string name="common_unsubscribe">取消訂閱</string>
+    <string name="common_processing">處理中…</string>
+    <string name="common_prev">上一頁</string>
+    <string name="common_next">下一頁</string>
+    <string name="common_search">搜尋</string>
+    <string name="common_searching">搜尋中…</string>
+    <string name="common_see_all">查看全部</string>
+    <string name="common_local_library">本機媒體庫</string>
+    <string name="common_episode_count">%1$d 集</string>
+    <string name="common_podcasts_label">節目</string>
+    <string name="common_episodes_label">單集</string>
+    <string name="common_no_episodes">目前沒有單集。</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">已訂閱：%1$s</string>
+    <string name="msg_unsubscribed">已取消訂閱：%1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">請輸入以 http:// 或 https:// 開頭的 RSS 網址。</string>
+    <string name="error_empty_search_query">請輸入搜尋關鍵字。</string>
+    <string name="error_cleartext_http">Android 已封鎖未加密的 HTTP 連線。若有 HTTPS 網址，請改用該網址。</string>
+    <string name="error_network">無法連線至網路。請檢查網路連線後再試一次。</string>
+    <string name="error_timeout">連線逾時，請稍後再試。</string>
+    <string name="error_tls">無法驗證伺服器安全性憑證。</string>
+    <string name="error_http">伺服器傳回錯誤（HTTP %1$d）。</string>
+    <string name="error_parse">無法解析訂閱來源或回應資料。</string>
+    <string name="error_add_failed">新增 Podcast 失敗。</string>
+    <string name="error_search_failed">搜尋失敗。</string>
+    <string name="error_charts_failed">無法載入熱門排行榜。</string>
+    <string name="error_preview_failed">無法載入 Podcast 預覽。</string>
+    <string name="error_unknown">發生未預期的錯誤。</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">最新單集</string>
+    <string name="recent_empty">尚無最新單集</string>
+    <string name="recent_find_podcasts">探索節目</string>
+    <string name="recent_end_of_list">已瀏覽完所有單集</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">已訂閱的 Podcast</string>
+    <string name="subscriptions_view_list">清單</string>
+    <string name="subscriptions_view_grid">格狀</string>
+    <string name="subscriptions_empty">尚未訂閱任何節目</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">搜尋</string>
+    <string name="discover_tab_charts">排行榜</string>
+    <string name="discover_tab_rss">RSS 網址</string>
+    <string name="discover_search_placeholder">搜尋節目或關鍵字…</string>
+    <string name="discover_search_hint">從 Apple Podcasts 依地區與語言搜尋節目。</string>
+    <string name="discover_search_empty">找不到符合的節目。</string>
+    <string name="discover_charts_subtitle">依國家/地區與類別顯示熱門節目</string>
+    <string name="discover_charts_empty">無法載入此地區的排行榜。</string>
+    <string name="discover_all_genres">所有類別</string>
+    <string name="discover_no_rss">無 RSS</string>
+    <string name="discover_rss_label">RSS 網址</string>
+    <string name="discover_rss_hint">輸入 Podcast 的 RSS 訂閱網址即可訂閱。</string>
+    <string name="discover_open_show">開啟節目</string>
+    <string name="discover_preview_recent">最新單集</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">藝術</string>
+    <string name="genre_1321">商業</string>
+    <string name="genre_1303">喜劇</string>
+    <string name="genre_1304">教育</string>
+    <string name="genre_1483">小說</string>
+    <string name="genre_1511">政府</string>
+    <string name="genre_1512">健康與健身</string>
+    <string name="genre_1487">歷史</string>
+    <string name="genre_1305">兒童與家庭</string>
+    <string name="genre_1302">休閒</string>
+    <string name="genre_1310">音樂</string>
+    <string name="genre_1489">新聞</string>
+    <string name="genre_1314">宗教與心靈</string>
+    <string name="genre_1533">科學</string>
+    <string name="genre_1324">社會與文化</string>
+    <string name="genre_1545">運動</string>
+    <string name="genre_1318">科技</string>
+    <string name="genre_1488">真實犯罪</string>
+    <string name="genre_1309">電視與電影</string>
+
+    <!-- Countries -->
+    <string name="country_jp">日本 (JP)</string>
+    <string name="country_us">美國 (US)</string>
+    <string name="country_gb">英國 (GB)</string>
+    <string name="country_kr">韓國 (KR)</string>
+    <string name="country_tw">台灣 (TW)</string>
+    <string name="country_de">德國 (DE)</string>
+    <string name="country_fr">法國 (FR)</string>
+    <string name="country_es">西班牙 (ES)</string>
+    <string name="country_it">義大利 (IT)</string>
+    <string name="country_br">巴西 (BR)</string>
+    <string name="country_cn">中國 (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">目前沒有播放內容</string>
+    <string name="player_empty_description">請從「最新」或「節目」挑選一集，即可在此控制播放。</string>
+    <string name="player_open_new">瀏覽最新</string>
+    <string name="player_skip_back_15">倒轉 15 秒</string>
+    <string name="player_skip_forward_30">快轉 30 秒</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">尚無收聽紀錄</string>
+    <string name="empty_history_desc">您播放過的單集將會顯示在這裡。</string>
+    <string name="empty_hosts_title">尚無主持人</string>
+    <string name="empty_hosts_desc">追蹤的主持人與其最新單集將會顯示在這裡。</string>
+    <string name="empty_bookmarks_title">尚無書籤</string>
+    <string name="empty_bookmarks_desc">儲存的書籤將會顯示在這裡。</string>
+    <string name="empty_playlists_title">尚無播放清單</string>
+    <string name="empty_playlists_desc">您的播放清單將會顯示在這裡。</string>
+    <string name="empty_queue_title">待播清單是空的</string>
+    <string name="empty_queue_desc">將單集加入待播清單即可連續播放。</string>
+    <string name="empty_stats_title">尚無收聽統計</string>
+    <string name="empty_stats_desc">持續收聽即可在此查看熱度圖與熱門節目排行。</string>
+    <string name="empty_settings_title">個人檔案 / 設定</string>
+    <string name="empty_settings_desc">Mion 同步與主題設定將新增於此。</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">接下來將連續播放的項目</string>
+    <string name="queue_remaining">剩餘</string>
+    <string name="queue_shuffle">隨機播放</string>
+    <string name="queue_auto_play">自動連播</string>
+    <string name="queue_clear">清除</string>
+    <string name="queue_move_up">上移</string>
+    <string name="queue_move_down">下移</string>
+    <string name="queue_remove">移除</string>
+    <string name="queue_add">加入待播清單</string>
+    <string name="msg_queue_added">已加入待播清單</string>
+    <string name="msg_queue_play_next">已加入下一集播放</string>
+    <string name="msg_queue_removed">已從待播清單移除</string>
+    <string name="msg_queue_cleared">已清除待播清單</string>
+    <string name="msg_refreshed">已更新：%1$s</string>
+    <string name="msg_bookmark_added">已新增書籤</string>
+    <string name="msg_bookmark_deleted">已刪除書籤</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">重新整理</string>
+    <string name="common_refreshing">更新中…</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_delete">刪除</string>
+    <string name="podcast_show_more">顯示更多</string>
+    <string name="podcast_show_less">收合</string>
+    <string name="podcast_search_episodes">搜尋單集…</string>
+    <string name="podcast_no_matching_episodes">找不到符合的單集。</string>
+    <string name="podcast_unsubscribe_title">要取消訂閱此節目嗎？</string>
+    <string name="podcast_unsubscribe_desc">此裝置中該節目的已下載單集、播放進度與書籤都會一併移除。</string>
+    <string name="status_all">全部</string>
+    <string name="status_unplayed">未播放</string>
+    <string name="status_in_progress">播放中</string>
+    <string name="status_completed">已播完</string>
+    <string name="sort_newest">最新</string>
+    <string name="sort_oldest">最舊</string>
+    <string name="sort_longest">最長</string>
+    <string name="sort_shortest">最短</string>
+    <string name="sort_title">標題</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">剩餘 %1$s</string>
+    <string name="episode_mark_completed">標示為已播放</string>
+    <string name="episode_mark_unplayed">標示為未播放</string>
+    <string name="episode_show_notes">單集資訊</string>
+    <string name="episode_no_notes">沒有單集資訊。</string>
+    <string name="bookmark_note_placeholder">備註（選填）</string>
+    <string name="bookmark_add">新增</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">總收聽時間</string>
+    <string name="stats_completed">已播完</string>
+    <string name="stats_streak">連續收聽</string>
+    <string name="stats_days">%1$d 天</string>
+    <string name="stats_heatmap_title">最近 12 週</string>
+    <string name="stats_top_shows">最常收聽節目</string>
+
+    <!-- Downloads -->
+    <string name="download_save">下載</string>
+    <string name="download_in_progress">下載中…</string>
+    <string name="download_remove">刪除下載</string>
+    <string name="msg_downloaded">已下載：%1$s</string>
+    <string name="msg_download_deleted">已刪除下載項目</string>
+    <string name="msg_downloads_cleared">已清除所有下載</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">新播放清單名稱</string>
+    <string name="playlist_create">建立</string>
+    <string name="msg_playlist_created">已建立播放清單</string>
+    <string name="msg_playlist_deleted">已刪除播放清單</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_theme">主題</string>
+    <string name="settings_theme_system">系統</string>
+    <string name="settings_theme_light">淺色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_storage">儲存空間</string>
+    <string name="settings_downloads_usage">離線下載</string>
+    <string name="settings_clear_downloads">全部清除</string>
+    <string name="settings_backup">備份</string>
+    <string name="settings_opml">OPML 訂閱清單</string>
+    <string name="settings_opml_desc">%1$d 個節目</string>
+    <string name="settings_import">匯入</string>
+    <string name="settings_export">匯出</string>
+    <string name="settings_about">關於</string>
+    <string name="msg_opml_exported">已匯出 OPML</string>
+    <string name="msg_opml_imported">已匯入 %1$d 個新訂閱來源</string>
+    <string name="msg_opml_import_failed">匯入 OPML 失敗</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">關閉</string>
+    <string name="sleep_end_of_ep">本集結束</string>
+    <string name="sleep_remaining">%1$s 後睡眠定時關閉</string>
+    <string name="player_quick_bookmark">在此位置新增書籤</string>
+    <string name="player_now_playing">正在播放</string>
+    <string name="player_sleep_timer">睡眠定時器</string>
+    <string name="player_bookmark_short">書籤</string>
+    <string name="player_skip_next">下一集</string>
+    <string name="player_skip_previous">重新播放本集</string>
+    <string name="player_auto_play">自動連播</string>
+    <string name="player_tab_queue">待播</string>
+    <string name="player_tab_notes">簡介</string>
+    <string name="player_tab_bookmarks">書籤</string>
+    <string name="player_notes_empty">沒有單集資訊。</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">最愛</string>
+    <string name="favorite_add">加入最愛</string>
+    <string name="favorite_remove">取消最愛</string>
+    <string name="action_more">更多操作</string>
+    <string name="action_play_next">下一集播放</string>
+    <string name="action_view_details">詳細資料</string>
+    <string name="status_favorites">最愛</string>
+    <string name="favorites_empty_podcasts">尚無最愛的節目。</string>
+    <string name="playlist_empty_episodes">此播放清單中尚無單集。</string>
+    <string name="playlist_add_episode">加入播放清單</string>
+    <string name="playlist_pick_title">加入播放清單</string>
+    <string name="msg_added_to_playlist">已加入播放清單</string>
+    <string name="msg_removed_from_playlist">已從播放清單移除</string>
+    <string name="common_close">關閉</string>
+    <string name="hosts_search_placeholder">搜尋主持人</string>
+    <string name="hosts_show_count">%1$d 個節目</string>
+    <string name="settings_mion_server">Mion 伺服器同步</string>
+    <string name="settings_mion_url">伺服器網址</string>
+    <string name="settings_mion_api_key">API 金鑰</string>
+    <string name="settings_mion_test">測試連線</string>
+    <string name="settings_mion_testing">測試中…</string>
+    <string name="settings_mion_connected">已連線（Mion %1$s）</string>
+    <string name="settings_mion_sync_subs">同步節目</string>
+    <string name="settings_mion_syncing">同步中…</string>
+    <string name="settings_mion_synced">已同步 %1$d 個新節目（共 %2$d 個）</string>
+    <string name="settings_mion_scan_qr">掃描 QR Code</string>
+    <string name="msg_qr_invalid">無法讀取有效的 Mion 伺服器 QR Code</string>
+    <string name="msg_qr_failed">無法使用 QR 掃描器</string>
+    <string name="settings_tab_general">一般</string>
+    <string name="settings_tab_playback">播放</string>
+    <string name="settings_tab_data">資料</string>
+    <string name="settings_tab_sync">同步</string>
+    <string name="settings_accent">強調色</string>
+    <string name="accent_neutral">中性灰</string>
+    <string name="accent_rose">玫瑰紅</string>
+    <string name="accent_orange">橘色</string>
+    <string name="accent_green">綠色</string>
+    <string name="accent_blue">藍色</string>
+    <string name="accent_purple">紫色</string>
+    <string name="settings_playback">播放</string>
+    <string name="settings_default_speed">預設播放速度</string>
+    <string name="settings_skip_back">倒轉秒數</string>
+    <string name="settings_skip_forward">快轉秒數</string>
+    <string name="settings_auto_complete">自動標記已播的剩餘時間</string>
+    <string name="settings_skip_intro">略過片頭</string>
+    <string name="settings_skip_outro">略過片尾</string>
+    <string name="settings_db_size">資料庫</string>
+    <string name="settings_sqlite_backup">SQLite 備份</string>
+    <string name="settings_github">GitHub 儲存庫</string>
+    <string name="msg_sqlite_exported">已匯出資料庫備份</string>
+    <string name="msg_sqlite_export_failed">匯出資料庫失敗</string>
+    <string name="settings_language">語言</string>
+    <string name="lang_system">系統預設</string>
+    <string name="settings_swipe_right">向右滑動</string>
+    <string name="settings_swipe_left">向左滑動</string>
+    <string name="swipe_none">停用</string>
+</resources>

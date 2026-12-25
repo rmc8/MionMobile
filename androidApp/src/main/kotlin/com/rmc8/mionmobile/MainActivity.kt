@@ -140,6 +140,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import com.rmc8.mionmobile.ui.AccentColor
+import com.rmc8.mionmobile.ui.AppLanguage
 import com.rmc8.mionmobile.ui.BottomTab
 import com.rmc8.mionmobile.ui.DrawerContent
 import com.rmc8.mionmobile.ui.DrawerItem
@@ -235,12 +237,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = viewModel()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
             val darkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            MionMobileTheme(darkTheme = darkTheme) {
+            MionMobileTheme(darkTheme = darkTheme, accentColor = accentColor) {
                 MionMobileApp(viewModel = viewModel)
             }
         }
@@ -289,6 +292,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistEpisodes by viewModel.playlistEpisodes.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
+    val playbackSettings by viewModel.playbackSettings.collectAsStateWithLifecycle()
     val mionServerUrl by viewModel.mionServerUrl.collectAsStateWithLifecycle()
     val mionApiKey by viewModel.mionApiKey.collectAsStateWithLifecycle()
     val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
@@ -329,6 +334,19 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                     it.write(viewModel.exportOpmlText())
                 }
             }.onSuccess { viewModel.notifyOpmlExported() }
+        }
+    }
+
+    val exportSqliteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    viewModel.copyDatabaseTo(out)
+                } ?: false
+            }.getOrDefault(false)
+            viewModel.notifySqliteExported(ok)
         }
     }
 
@@ -666,6 +684,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             loadingMore = recentLoadingMore,
                             hasMore = recentHasMore,
                             selectedEpisodeId = selectedEpisode?.id,
+                            swipeRightAction = playbackSettings.swipeRightAction,
+                            swipeLeftAction = playbackSettings.swipeLeftAction,
                             contentPadding = innerPadding,
                             onLoadMore = viewModel::loadMoreRecentEpisodes,
                             onPlayEpisode = viewModel::selectEpisode,
@@ -804,11 +824,25 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                         )
                     }
                     entry<SettingsRoute> {
+                        val currentLanguage = remember(context) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val lm = context.getSystemService(android.app.LocaleManager::class.java)
+                                AppLanguage.fromTag(lm?.applicationLocales?.toLanguageTags()?.substringBefore(','))
+                            } else {
+                                AppLanguage.SYSTEM
+                            }
+                        }
                         SettingsScreen(
                             themeMode = themeMode,
+                            accentColor = accentColor,
+                            currentLanguage = currentLanguage,
+                            playbackSettings = playbackSettings,
+                            autoPlay = autoPlay,
                             downloadCount = downloads.size,
                             downloadBytes = downloads.values.sumOf { it.sizeBytes },
+                            dbBytes = viewModel.databaseSizeBytes(),
                             podcastCount = podcasts.size,
+                            episodeCount = stats.episodeCount,
                             mionServerUrl = mionServerUrl,
                             mionApiKey = mionApiKey,
                             mionTesting = mionTesting,
@@ -816,9 +850,26 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             mionConnectionStatus = mionConnectionStatus,
                             contentPadding = innerPadding,
                             onSelectTheme = viewModel::setThemeMode,
+                            onSelectAccent = viewModel::setAccentColor,
+                            onSelectLanguage = { lang ->
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val lm = context.getSystemService(android.app.LocaleManager::class.java)
+                                    lm?.applicationLocales = if (lang == AppLanguage.SYSTEM) {
+                                        android.os.LocaleList.getEmptyLocaleList()
+                                    } else {
+                                        android.os.LocaleList.forLanguageTags(lang.tag)
+                                    }
+                                }
+                            },
+                            onUpdatePlaybackSettings = { next ->
+                                viewModel.updatePlaybackSettings(next)
+                                setSpeed(next.defaultSpeed)
+                            },
+                            onToggleAutoPlay = viewModel::toggleAutoPlay,
                             onClearDownloads = viewModel::clearAllDownloads,
                             onExportOpml = { exportOpmlLauncher.launch("mion-subscriptions.opml") },
                             onImportOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
+                            onExportSqliteBackup = { exportSqliteLauncher.launch("mion-backup.db") },
                             onTestMionConnection = viewModel::saveAndTestMionServer,
                             onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
                             onScanMionQr = {
@@ -849,6 +900,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
                             downloadedIds = downloads.keys,
                             refreshing = refreshingPodcastId == route.podcastId,
                             selectedEpisodeId = selectedEpisode?.id,
+                            swipeRightAction = playbackSettings.swipeRightAction,
+                            swipeLeftAction = playbackSettings.swipeLeftAction,
                             contentPadding = innerPadding,
                             onRefresh = { targetPodcast?.let(viewModel::refreshPodcast) },
                             onTogglePodcastFavorite = { targetPodcast?.let(viewModel::togglePodcastFavorite) },
@@ -963,6 +1016,8 @@ private fun MionMobileApp(viewModel: MainViewModel = viewModel()) {
             positionMs = positionMs,
             durationMs = durationMs,
             playbackSpeed = playbackSpeed,
+            skipBackSeconds = playbackSettings.skipBackSeconds,
+            skipForwardSeconds = playbackSettings.skipForwardSeconds,
             autoPlay = autoPlay,
             queueItems = queueItems,
             bookmarks = episodeBookmarks,

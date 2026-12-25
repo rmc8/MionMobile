@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Mới</string>
+    <string name="nav_podcasts">Chương trình</string>
+    <string name="nav_discover">Khám phá</string>
+    <string name="nav_queue">Hàng đợi</string>
+    <string name="nav_stats">Thống kê</string>
+    <string name="nav_history">Lịch sử</string>
+    <string name="nav_hosts">Người dẫn</string>
+    <string name="nav_bookmarks">Dấu trang</string>
+    <string name="nav_playlists">Danh sách phát</string>
+    <string name="nav_settings">Cài đặt</string>
+    <string name="nav_open_player">Mở trình phát</string>
+    <string name="nav_open_player_playing">Mở trình phát (đang phát)</string>
+    <string name="nav_profile_menu">Hồ sơ / Menu</string>
+
+    <!-- Common -->
+    <string name="common_back">Quay lại</string>
+    <string name="common_play">Phát</string>
+    <string name="common_pause">Tạm dừng</string>
+    <string name="common_subscribe">Theo dõi</string>
+    <string name="common_subscribing">Đang thêm…</string>
+    <string name="common_unsubscribe">Hủy theo dõi</string>
+    <string name="common_processing">Đang xử lý…</string>
+    <string name="common_prev">Trước</string>
+    <string name="common_next">Tiếp</string>
+    <string name="common_search">Tìm kiếm</string>
+    <string name="common_searching">Đang tìm…</string>
+    <string name="common_see_all">Xem tất cả</string>
+    <string name="common_local_library">Thư viện cục bộ</string>
+    <string name="common_episode_count">%1$d tập</string>
+    <string name="common_podcasts_label">Chương trình</string>
+    <string name="common_episodes_label">Tập</string>
+    <string name="common_no_episodes">Chưa có tập nào.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Đã theo dõi: %1$s</string>
+    <string name="msg_unsubscribed">Đã hủy theo dõi: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Vui lòng nhập URL RSS bắt đầu bằng http:// hoặc https://.</string>
+    <string name="error_empty_search_query">Vui lòng nhập từ khóa tìm kiếm.</string>
+    <string name="error_cleartext_http">Kết nối HTTP không mã hóa bị Android chặn. Hãy thử URL HTTPS nếu có.</string>
+    <string name="error_network">Không thể kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.</string>
+    <string name="error_timeout">Hết thời gian kết nối. Vui lòng thử lại sau.</string>
+    <string name="error_tls">Không thể xác minh chứng chỉ bảo mật của máy chủ.</string>
+    <string name="error_http">Máy chủ trả về lỗi (HTTP %1$d).</string>
+    <string name="error_parse">Không thể phân tích nguồn cấp hoặc dữ liệu phản hồi.</string>
+    <string name="error_add_failed">Không thể thêm podcast.</string>
+    <string name="error_search_failed">Tìm kiếm thất bại.</string>
+    <string name="error_charts_failed">Không thể tải bảng xếp hạng.</string>
+    <string name="error_preview_failed">Không thể tải bản xem trước podcast.</string>
+    <string name="error_unknown">Đã xảy ra lỗi không mong muốn.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Tập mới</string>
+    <string name="recent_empty">Chưa có tập mới nào</string>
+    <string name="recent_find_podcasts">Khám phá chương trình</string>
+    <string name="recent_end_of_list">Bạn đã xem hết tất cả các tập</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Podcast đang theo dõi</string>
+    <string name="subscriptions_view_list">Danh sách</string>
+    <string name="subscriptions_view_grid">Lưới</string>
+    <string name="subscriptions_empty">Chưa theo dõi chương trình nào</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Tìm kiếm</string>
+    <string name="discover_tab_charts">Xếp hạng</string>
+    <string name="discover_tab_rss">URL RSS</string>
+    <string name="discover_search_placeholder">Tìm chương trình hoặc từ khóa…</string>
+    <string name="discover_search_hint">Tìm kiếm podcast theo khu vực và ngôn ngữ từ Apple Podcasts.</string>
+    <string name="discover_search_empty">Không tìm thấy chương trình phù hợp.</string>
+    <string name="discover_charts_subtitle">Chương trình hàng đầu theo quốc gia và thể loại</string>
+    <string name="discover_charts_empty">Không thể tải bảng xếp hạng cho khu vực này.</string>
+    <string name="discover_all_genres">Tất cả thể loại</string>
+    <string name="discover_no_rss">Không có RSS</string>
+    <string name="discover_rss_label">URL RSS</string>
+    <string name="discover_rss_hint">Nhập URL nguồn cấp RSS của podcast để theo dõi.</string>
+    <string name="discover_open_show">Mở chương trình</string>
+    <string name="discover_preview_recent">Tập mới nhất</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Nghệ thuật</string>
+    <string name="genre_1321">Kinh doanh</string>
+    <string name="genre_1303">Hài hước</string>
+    <string name="genre_1304">Giáo dục</string>
+    <string name="genre_1483">Viễn tưởng</string>
+    <string name="genre_1511">Chính phủ</string>
+    <string name="genre_1512">Sức khỏe &amp; Thể hình</string>
+    <string name="genre_1487">Lịch sử</string>
+    <string name="genre_1305">Trẻ em &amp; Gia đình</string>
+    <string name="genre_1302">Giải trí</string>
+    <string name="genre_1310">Âm nhạc</string>
+    <string name="genre_1489">Tin tức</string>
+    <string name="genre_1314">Tôn giáo &amp; Tâm linh</string>
+    <string name="genre_1533">Khoa học</string>
+    <string name="genre_1324">Xã hội &amp; Văn hóa</string>
+    <string name="genre_1545">Thể thao</string>
+    <string name="genre_1318">Công nghệ</string>
+    <string name="genre_1488">Tội phạm có thật</string>
+    <string name="genre_1309">TV &amp; Phim ảnh</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Nhật Bản (JP)</string>
+    <string name="country_us">Hoa Kỳ (US)</string>
+    <string name="country_gb">Vương quốc Anh (GB)</string>
+    <string name="country_kr">Hàn Quốc (KR)</string>
+    <string name="country_tw">Đài Loan (TW)</string>
+    <string name="country_de">Đức (DE)</string>
+    <string name="country_fr">Pháp (FR)</string>
+    <string name="country_es">Tây Ban Nha (ES)</string>
+    <string name="country_it">Ý (IT)</string>
+    <string name="country_br">Brazil (BR)</string>
+    <string name="country_cn">Trung Quốc (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Không có nội dung đang phát</string>
+    <string name="player_empty_description">Chọn một tập từ mục Mới hoặc Chương trình để điều khiển phát lại tại đây.</string>
+    <string name="player_open_new">Xem tập mới</string>
+    <string name="player_skip_back_15">Lùi 15 giây</string>
+    <string name="player_skip_forward_30">Tua tới 30 giây</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Chưa có lịch sử nghe</string>
+    <string name="empty_history_desc">Các tập bạn đã phát sẽ xuất hiện tại đây.</string>
+    <string name="empty_hosts_title">Chưa có người dẫn nào</string>
+    <string name="empty_hosts_desc">Người dẫn đang theo dõi và các tập mới nhất của họ sẽ xuất hiện tại đây.</string>
+    <string name="empty_bookmarks_title">Chưa có dấu trang nào</string>
+    <string name="empty_bookmarks_desc">Các dấu trang đã lưu sẽ xuất hiện tại đây.</string>
+    <string name="empty_playlists_title">Chưa có danh sách phát nào</string>
+    <string name="empty_playlists_desc">Danh sách phát của bạn sẽ xuất hiện tại đây.</string>
+    <string name="empty_queue_title">Hàng đợi đang trống</string>
+    <string name="empty_queue_desc">Thêm tập vào hàng đợi để phát liên tục.</string>
+    <string name="empty_stats_title">Chưa có thống kê nghe</string>
+    <string name="empty_stats_desc">Tiếp tục nghe để xem biểu đồ nhiệt và bảng xếp hạng chương trình yêu thích tại đây.</string>
+    <string name="empty_settings_title">Hồ sơ / Cài đặt</string>
+    <string name="empty_settings_desc">Tính năng đồng bộ Mion và cài đặt giao diện sẽ được thêm tại đây.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Tiếp theo để phát liên tục</string>
+    <string name="queue_remaining">Còn lại</string>
+    <string name="queue_shuffle">Trộn bài</string>
+    <string name="queue_auto_play">Tự động phát</string>
+    <string name="queue_clear">Xóa hết</string>
+    <string name="queue_move_up">Chuyển lên</string>
+    <string name="queue_move_down">Chuyển xuống</string>
+    <string name="queue_remove">Xóa</string>
+    <string name="queue_add">Thêm vào hàng đợi</string>
+    <string name="msg_queue_added">Đã thêm vào hàng đợi</string>
+    <string name="msg_queue_play_next">Đã thêm vào phát tiếp theo</string>
+    <string name="msg_queue_removed">Đã xóa khỏi hàng đợi</string>
+    <string name="msg_queue_cleared">Đã xóa sạch hàng đợi</string>
+    <string name="msg_refreshed">Đã cập nhật: %1$s</string>
+    <string name="msg_bookmark_added">Đã thêm dấu trang</string>
+    <string name="msg_bookmark_deleted">Đã xóa dấu trang</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Làm mới</string>
+    <string name="common_refreshing">Đang cập nhật…</string>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_delete">Xóa</string>
+    <string name="podcast_show_more">Xem thêm</string>
+    <string name="podcast_show_less">Thu gọn</string>
+    <string name="podcast_search_episodes">Tìm kiếm tập…</string>
+    <string name="podcast_no_matching_episodes">Không tìm thấy tập phù hợp.</string>
+    <string name="podcast_unsubscribe_title">Hủy theo dõi chương trình này?</string>
+    <string name="podcast_unsubscribe_desc">Các tập đã tải xuống, tiến trình nghe và dấu trang của chương trình này sẽ bị xóa khỏi thiết bị.</string>
+    <string name="status_all">Tất cả</string>
+    <string name="status_unplayed">Chưa nghe</string>
+    <string name="status_in_progress">Đang nghe</string>
+    <string name="status_completed">Đã nghe</string>
+    <string name="sort_newest">Mới nhất</string>
+    <string name="sort_oldest">Cũ nhất</string>
+    <string name="sort_longest">Dài nhất</string>
+    <string name="sort_shortest">Ngắn nhất</string>
+    <string name="sort_title">Tên tập</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">Còn %1$s</string>
+    <string name="episode_mark_completed">Đánh dấu đã nghe</string>
+    <string name="episode_mark_unplayed">Đánh dấu chưa nghe</string>
+    <string name="episode_show_notes">Ghi chú tập</string>
+    <string name="episode_no_notes">Không có ghi chú tập.</string>
+    <string name="bookmark_note_placeholder">Ghi chú (tùy chọn)</string>
+    <string name="bookmark_add">Thêm</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Tổng thời gian nghe</string>
+    <string name="stats_completed">Đã hoàn thành</string>
+    <string name="stats_streak">Chuỗi ngày</string>
+    <string name="stats_days">%1$d ngày</string>
+    <string name="stats_heatmap_title">12 tuần qua</string>
+    <string name="stats_top_shows">Nghe nhiều nhất</string>
+
+    <!-- Downloads -->
+    <string name="download_save">Tải xuống</string>
+    <string name="download_in_progress">Đang tải…</string>
+    <string name="download_remove">Xóa bản tải</string>
+    <string name="msg_downloaded">Đã tải xuống: %1$s</string>
+    <string name="msg_download_deleted">Đã xóa bản tải xuống</string>
+    <string name="msg_downloads_cleared">Đã xóa tất cả bản tải xuống</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Tên danh sách phát mới</string>
+    <string name="playlist_create">Tạo</string>
+    <string name="msg_playlist_created">Đã tạo danh sách phát</string>
+    <string name="msg_playlist_deleted">Đã xóa danh sách phát</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Giao diện</string>
+    <string name="settings_theme">Chủ đề</string>
+    <string name="settings_theme_system">Hệ thống</string>
+    <string name="settings_theme_light">Sáng</string>
+    <string name="settings_theme_dark">Tối</string>
+    <string name="settings_storage">Lưu trữ</string>
+    <string name="settings_downloads_usage">Tải xuống ngoại tuyến</string>
+    <string name="settings_clear_downloads">Xóa tất cả</string>
+    <string name="settings_backup">Sao lưu</string>
+    <string name="settings_opml">Danh sách đăng ký OPML</string>
+    <string name="settings_opml_desc">%1$d chương trình</string>
+    <string name="settings_import">Nhập</string>
+    <string name="settings_export">Xuất</string>
+    <string name="settings_about">Giới thiệu</string>
+    <string name="msg_opml_exported">Đã xuất OPML</string>
+    <string name="msg_opml_imported">Đã nhập %1$d nguồn cấp mới</string>
+    <string name="msg_opml_import_failed">Nhập OPML thất bại</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Tắt</string>
+    <string name="sleep_end_of_ep">Hết tập</string>
+    <string name="sleep_remaining">Hẹn giờ tắt sau %1$s</string>
+    <string name="player_quick_bookmark">Đánh dấu vị trí này</string>
+    <string name="player_now_playing">Đang phát</string>
+    <string name="player_sleep_timer">Hẹn giờ tắt</string>
+    <string name="player_bookmark_short">Dấu trang</string>
+    <string name="player_skip_next">Tập tiếp theo</string>
+    <string name="player_skip_previous">Phát lại từ đầu</string>
+    <string name="player_auto_play">Tự động phát</string>
+    <string name="player_tab_queue">Hàng đợi</string>
+    <string name="player_tab_notes">Ghi chú</string>
+    <string name="player_tab_bookmarks">Dấu trang</string>
+    <string name="player_notes_empty">Không có ghi chú tập.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Yêu thích</string>
+    <string name="favorite_add">Yêu thích</string>
+    <string name="favorite_remove">Bỏ yêu thích</string>
+    <string name="action_more">Tùy chọn khác</string>
+    <string name="action_play_next">Phát tiếp theo</string>
+    <string name="action_view_details">Chi tiết</string>
+    <string name="status_favorites">Yêu thích</string>
+    <string name="favorites_empty_podcasts">Chưa có chương trình yêu thích nào.</string>
+    <string name="playlist_empty_episodes">Danh sách phát này chưa có tập nào.</string>
+    <string name="playlist_add_episode">Thêm vào danh sách phát</string>
+    <string name="playlist_pick_title">Thêm vào danh sách phát</string>
+    <string name="msg_added_to_playlist">Đã thêm vào danh sách phát</string>
+    <string name="msg_removed_from_playlist">Đã xóa khỏi danh sách phát</string>
+    <string name="common_close">Đóng</string>
+    <string name="hosts_search_placeholder">Tìm người dẫn</string>
+    <string name="hosts_show_count">%1$d chương trình</string>
+    <string name="settings_mion_server">Đồng bộ máy chủ Mion</string>
+    <string name="settings_mion_url">URL máy chủ</string>
+    <string name="settings_mion_api_key">Khóa API</string>
+    <string name="settings_mion_test">Kiểm tra kết nối</string>
+    <string name="settings_mion_testing">Đang kiểm tra…</string>
+    <string name="settings_mion_connected">Đã kết nối (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Đồng bộ chương trình</string>
+    <string name="settings_mion_syncing">Đang đồng bộ…</string>
+    <string name="settings_mion_synced">Đã đồng bộ %1$d chương trình mới (tổng %2$d)</string>
+    <string name="settings_mion_scan_qr">Quét mã QR</string>
+    <string name="msg_qr_invalid">Không đọc được mã QR máy chủ Mion hợp lệ</string>
+    <string name="msg_qr_failed">Trình quét QR không khả dụng</string>
+    <string name="settings_tab_general">Chung</string>
+    <string name="settings_tab_playback">Phát lại</string>
+    <string name="settings_tab_data">Dữ liệu</string>
+    <string name="settings_tab_sync">Đồng bộ</string>
+    <string name="settings_accent">Màu nhấn</string>
+    <string name="accent_neutral">Trung tính</string>
+    <string name="accent_rose">Hồng</string>
+    <string name="accent_orange">Cam</string>
+    <string name="accent_green">Xanh lá</string>
+    <string name="accent_blue">Xanh dương</string>
+    <string name="accent_purple">Tím</string>
+    <string name="settings_playback">Phát lại</string>
+    <string name="settings_default_speed">Tốc độ mặc định</string>
+    <string name="settings_skip_back">Tua lùi</string>
+    <string name="settings_skip_forward">Tua tới</string>
+    <string name="settings_auto_complete">Tự động hoàn thành khi còn</string>
+    <string name="settings_skip_intro">Bỏ qua phần mở đầu</string>
+    <string name="settings_skip_outro">Bỏ qua phần kết</string>
+    <string name="settings_db_size">Cơ sở dữ liệu</string>
+    <string name="settings_sqlite_backup">Sao lưu SQLite</string>
+    <string name="settings_github">Kho lưu trữ GitHub</string>
+    <string name="msg_sqlite_exported">Đã xuất bản sao lưu cơ sở dữ liệu</string>
+    <string name="msg_sqlite_export_failed">Xuất cơ sở dữ liệu thất bại</string>
+    <string name="settings_language">Ngôn ngữ</string>
+    <string name="lang_system">Mặc định hệ thống</string>
+    <string name="settings_swipe_right">Vuốt sang phải</string>
+    <string name="settings_swipe_left">Vuốt sang trái</string>
+    <string name="swipe_none">Tắt</string>
+</resources>

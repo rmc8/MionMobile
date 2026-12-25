@@ -24,35 +24,50 @@ import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
 
 /**
- * Snap-back swipe actions for episode rows:
- * - StartToEnd (swipe right): add to queue
- * - EndToStart (swipe left): toggle completed/played state
+ * Configurable snap-back swipe actions for episode rows.
  */
 @Composable
 internal fun EpisodeSwipeRow(
     completed: Boolean,
+    isFavorited: Boolean,
+    rightAction: SwipeAction,
+    leftAction: SwipeAction,
     onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onToggleCompleted: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (rightAction == SwipeAction.NONE && leftAction == SwipeAction.NONE) {
+        content()
+        return
+    }
+
     val haptic = LocalHapticFeedback.current
     val currentOnEnqueue = rememberUpdatedState(onEnqueue)
+    val currentOnPlayNext = rememberUpdatedState(onPlayNext)
+    val currentOnToggleFavorite = rememberUpdatedState(onToggleFavorite)
     val currentOnToggleCompleted = rememberUpdatedState(onToggleCompleted)
+
+    fun trigger(action: SwipeAction) {
+        if (action == SwipeAction.NONE) return
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        when (action) {
+            SwipeAction.QUEUE -> currentOnEnqueue.value()
+            SwipeAction.PLAY_NEXT -> currentOnPlayNext.value()
+            SwipeAction.FAVORITE -> currentOnToggleFavorite.value()
+            SwipeAction.MARK_PLAYED -> currentOnToggleCompleted.value()
+            SwipeAction.NONE -> Unit
+        }
+    }
 
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnEnqueue.value()
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnToggleCompleted.value()
-                }
+                SwipeToDismissBoxValue.StartToEnd -> trigger(rightAction)
+                SwipeToDismissBoxValue.EndToStart -> trigger(leftAction)
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            // Keep row in list and snap back after triggering the action.
             false
         },
         positionalThreshold = { totalDistance -> totalDistance * 0.35f },
@@ -60,70 +75,75 @@ internal fun EpisodeSwipeRow(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = true,
+        enableDismissFromStartToEnd = rightAction != SwipeAction.NONE,
+        enableDismissFromEndToStart = leftAction != SwipeAction.NONE,
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val isStartToEnd = direction == SwipeToDismissBoxValue.StartToEnd
             val isEndToStart = direction == SwipeToDismissBoxValue.EndToStart
+            val activeAction = when {
+                isStartToEnd -> rightAction
+                isEndToStart -> leftAction
+                else -> SwipeAction.NONE
+            }
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        when {
-                            isStartToEnd || isEndToStart -> MaterialTheme.colorScheme.secondary
-                            else -> MaterialTheme.colorScheme.background
+                        if (activeAction != SwipeAction.NONE) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.background
                         },
                     )
                     .padding(horizontal = 20.dp),
-                horizontalArrangement = when {
-                    isStartToEnd -> Arrangement.Start
-                    isEndToStart -> Arrangement.End
-                    else -> Arrangement.Start
-                },
+                horizontalArrangement = if (isEndToStart) Arrangement.End else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isStartToEnd) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_list_plus),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.queue_add),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondary,
-                        )
+                if (activeAction != SwipeAction.NONE) {
+                    val iconRes = when (activeAction) {
+                        SwipeAction.QUEUE -> R.drawable.ic_list_plus
+                        SwipeAction.PLAY_NEXT -> R.drawable.ic_list_start
+                        SwipeAction.FAVORITE -> if (isFavorited) R.drawable.ic_heart else R.drawable.ic_heart_filled
+                        SwipeAction.MARK_PLAYED -> R.drawable.ic_check
+                        SwipeAction.NONE -> R.drawable.ic_check
                     }
-                } else if (isEndToStart) {
+                    val labelRes = when (activeAction) {
+                        SwipeAction.QUEUE -> R.string.queue_add
+                        SwipeAction.PLAY_NEXT -> R.string.action_play_next
+                        SwipeAction.FAVORITE -> if (isFavorited) R.string.favorite_remove else R.string.favorite_add
+                        SwipeAction.MARK_PLAYED -> if (completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed
+                        SwipeAction.NONE -> R.string.swipe_none
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (isStartToEnd) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                         Text(
-                            text = stringResource(
-                                if (completed) R.string.episode_mark_unplayed else R.string.episode_mark_completed,
-                            ),
+                            text = stringResource(labelRes),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSecondary,
                         )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        if (isEndToStart) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
         },
-        content = {
-            content()
-        },
+        content = { content() },
     )
 }

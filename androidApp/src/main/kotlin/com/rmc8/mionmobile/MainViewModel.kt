@@ -24,6 +24,8 @@ import com.rmc8.mionmobile.shared.RecentEpisode
 import com.rmc8.mionmobile.shared.createPlatformStore
 import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.ui.AccentColor
+import com.rmc8.mionmobile.ui.PlaybackSettings
 import com.rmc8.mionmobile.ui.ThemeMode
 import com.rmc8.mionmobile.ui.formatErrorMessage
 import kotlinx.coroutines.Job
@@ -91,6 +93,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ),
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _accentColor = MutableStateFlow(
+        AccentColor.fromStorage(
+            application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("mion-accent-color", null),
+        ),
+    )
+    val accentColor: StateFlow<AccentColor> = _accentColor.asStateFlow()
+
+    private val _playbackSettings = MutableStateFlow(
+        PlaybackSettings.load(
+            application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE),
+        ),
+    )
+    val playbackSettings: StateFlow<PlaybackSettings> = _playbackSettings.asStateFlow()
 
     private val _mionServerUrl = MutableStateFlow(
         application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
@@ -307,6 +324,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         queuePrefs.edit().putString("mion-theme-mode", mode.storageValue).apply()
+    }
+
+    fun setAccentColor(color: AccentColor) {
+        _accentColor.value = color
+        queuePrefs.edit().putString("mion-accent-color", color.storageValue).apply()
+    }
+
+    fun updatePlaybackSettings(settings: PlaybackSettings) {
+        _playbackSettings.value = settings
+        PlaybackSettings.save(queuePrefs, settings)
+    }
+
+    fun databaseSizeBytes(): Long =
+        File(getApplication<Application>().filesDir, "mionmobile.db").length()
+
+    fun copyDatabaseTo(output: java.io.OutputStream): Boolean = runCatching {
+        val dbFile = File(getApplication<Application>().filesDir, "mionmobile.db")
+        dbFile.inputStream().use { input -> input.copyTo(output) }
+        true
+    }.getOrDefault(false)
+
+    fun notifySqliteExported(success: Boolean) {
+        _message.value = getApplication<Application>().getString(
+            if (success) R.string.msg_sqlite_exported else R.string.msg_sqlite_export_failed,
+        )
     }
 
     fun saveAndTestMionServer(baseUrl: String, apiKey: String) {

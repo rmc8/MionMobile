@@ -88,6 +88,8 @@ fun PodcastDetailScreen(
     downloadedIds: Set<Long>,
     refreshing: Boolean,
     selectedEpisodeId: Long?,
+    swipeRightAction: SwipeAction = SwipeAction.QUEUE,
+    swipeLeftAction: SwipeAction = SwipeAction.MARK_PLAYED,
     contentPadding: PaddingValues,
     onRefresh: () -> Unit,
     onTogglePodcastFavorite: () -> Unit,
@@ -347,7 +349,12 @@ fun PodcastDetailScreen(
             ) { index, view ->
                 EpisodeSwipeRow(
                     completed = view.completed,
+                    isFavorited = view.isFavorited,
+                    rightAction = swipeRightAction,
+                    leftAction = swipeLeftAction,
                     onEnqueue = { onEnqueue(view.episode.id) },
+                    onPlayNext = { onPlayNext(view.episode.id) },
+                    onToggleFavorite = { onToggleFavorite(view) },
                     onToggleCompleted = { onToggleCompleted(view) },
                 ) {
                     PodcastEpisodeDetailRow(

@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Yeni</string>
+    <string name="nav_podcasts">Programlar</string>
+    <string name="nav_discover">Keşfet</string>
+    <string name="nav_queue">Sıra</string>
+    <string name="nav_stats">İstatistikler</string>
+    <string name="nav_history">Geçmiş</string>
+    <string name="nav_hosts">Sunucular</string>
+    <string name="nav_bookmarks">Yer İmleri</string>
+    <string name="nav_playlists">Çalma Listeleri</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="nav_open_player">Oynatıcıyı aç</string>
+    <string name="nav_open_player_playing">Oynatıcıyı aç (oynatılıyor)</string>
+    <string name="nav_profile_menu">Profil / Menü</string>
+
+    <!-- Common -->
+    <string name="common_back">Geri</string>
+    <string name="common_play">Oynat</string>
+    <string name="common_pause">Duraklat</string>
+    <string name="common_subscribe">Abone ol</string>
+    <string name="common_subscribing">Ekleniyor…</string>
+    <string name="common_unsubscribe">Abonelikten çık</string>
+    <string name="common_processing">İşleniyor…</string>
+    <string name="common_prev">Önceki</string>
+    <string name="common_next">Sonraki</string>
+    <string name="common_search">Ara</string>
+    <string name="common_searching">Aranıyor…</string>
+    <string name="common_see_all">Tümünü gör</string>
+    <string name="common_local_library">Yerel kitaplık</string>
+    <string name="common_episode_count">%1$d bölüm</string>
+    <string name="common_podcasts_label">Programlar</string>
+    <string name="common_episodes_label">Bölümler</string>
+    <string name="common_no_episodes">Bölüm yok.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Abone olundu: %1$s</string>
+    <string name="msg_unsubscribed">Abonelikten çıkıldı: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Lütfen http:// veya https:// ile başlayan bir RSS URL\'si girin.</string>
+    <string name="error_empty_search_query">Lütfen bir arama kelimesi girin.</string>
+    <string name="error_cleartext_http">Şifrelenmemiş HTTP bağlantıları Android tarafından engelleniyor. Varsa HTTPS URL\'si deneyin.</string>
+    <string name="error_network">Ağa bağlanılamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="error_timeout">Bağlantı zaman aşımına uğradı. Lütfen daha sonra tekrar deneyin.</string>
+    <string name="error_tls">Sunucu güvenlik sertifikası doğrulanamadı.</string>
+    <string name="error_http">Sunucu hata döndürdü (HTTP %1$d).</string>
+    <string name="error_parse">Akış veya yanıt verileri ayrıştırılamadı.</string>
+    <string name="error_add_failed">Podcast eklenemedi.</string>
+    <string name="error_search_failed">Arama başarısız oldu.</string>
+    <string name="error_charts_failed">Listeler yüklenemedi.</string>
+    <string name="error_preview_failed">Podcast önizlemesi yüklenemedi.</string>
+    <string name="error_unknown">Beklenmeyen bir hata oluştu.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Yeni bölümler</string>
+    <string name="recent_empty">Henüz yeni bölüm yok</string>
+    <string name="recent_find_podcasts">Programları keşfet</string>
+    <string name="recent_end_of_list">Bölümlerinizin sonuna ulaştınız</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Abone olunan podcast\'ler</string>
+    <string name="subscriptions_view_list">Liste</string>
+    <string name="subscriptions_view_grid">Izgara</string>
+    <string name="subscriptions_empty">Henüz abone olunan program yok</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Ara</string>
+    <string name="discover_tab_charts">Listeler</string>
+    <string name="discover_tab_rss">RSS URL</string>
+    <string name="discover_search_placeholder">Program veya anahtar kelime ara…</string>
+    <string name="discover_search_hint">Apple Podcasts üzerinden bölge ve dile göre podcast arayın.</string>
+    <string name="discover_search_empty">Eşleşen program bulunamadı.</string>
+    <string name="discover_charts_subtitle">Ülke ve türe göre popüler programlar</string>
+    <string name="discover_charts_empty">Bu bölge için listeler yüklenemedi.</string>
+    <string name="discover_all_genres">Tüm türler</string>
+    <string name="discover_no_rss">RSS yok</string>
+    <string name="discover_rss_label">RSS URL</string>
+    <string name="discover_rss_hint">Abone olmak için bir podcast RSS akış URL\'si girin.</string>
+    <string name="discover_open_show">Programı aç</string>
+    <string name="discover_preview_recent">Son bölümler</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Sanat</string>
+    <string name="genre_1321">İş Dünyası</string>
+    <string name="genre_1303">Komedi</string>
+    <string name="genre_1304">Eğitim</string>
+    <string name="genre_1483">Kurgu</string>
+    <string name="genre_1511">Kamu</string>
+    <string name="genre_1512">Sağlık ve Fitness</string>
+    <string name="genre_1487">Tarih</string>
+    <string name="genre_1305">Çocuk ve Aile</string>
+    <string name="genre_1302">Boş Zaman</string>
+    <string name="genre_1310">Müzik</string>
+    <string name="genre_1489">Haberler</string>
+    <string name="genre_1314">Din ve Maneviyat</string>
+    <string name="genre_1533">Bilim</string>
+    <string name="genre_1324">Toplum ve Kültür</string>
+    <string name="genre_1545">Spor</string>
+    <string name="genre_1318">Teknoloji</string>
+    <string name="genre_1488">Gerçek Suç</string>
+    <string name="genre_1309">TV ve Sinema</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Japonya (JP)</string>
+    <string name="country_us">Amerika Birleşik Devletleri (US)</string>
+    <string name="country_gb">Birleşik Krallık (GB)</string>
+    <string name="country_kr">Güney Kore (KR)</string>
+    <string name="country_tw">Tayvan (TW)</string>
+    <string name="country_de">Almanya (DE)</string>
+    <string name="country_fr">Fransa (FR)</string>
+    <string name="country_es">İspanya (ES)</string>
+    <string name="country_it">İtalya (IT)</string>
+    <string name="country_br">Brezilya (BR)</string>
+    <string name="country_cn">Çin (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Hiçbir şey oynatılmıyor</string>
+    <string name="player_empty_description">Oynatmayı buradan kontrol etmek için Yeni veya Programlar bölümünden bir bölüm seçin.</string>
+    <string name="player_open_new">Yeniye göz at</string>
+    <string name="player_skip_back_15">15 saniye geri</string>
+    <string name="player_skip_forward_30">30 saniye ileri</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Henüz dinleme geçmişi yok</string>
+    <string name="empty_history_desc">Oynattığınız bölümler burada görünecek.</string>
+    <string name="empty_hosts_title">Henüz sunucu yok</string>
+    <string name="empty_hosts_desc">Takip ettiğiniz sunucular ve son bölümleri burada görünecek.</string>
+    <string name="empty_bookmarks_title">Henüz yer imi yok</string>
+    <string name="empty_bookmarks_desc">Kaydedilen yer imleri burada görünecek.</string>
+    <string name="empty_playlists_title">Henüz çalma listesi yok</string>
+    <string name="empty_playlists_desc">Çalma listeleriniz burada görünecek.</string>
+    <string name="empty_queue_title">Sıra boş</string>
+    <string name="empty_queue_desc">Arka arkaya dinlemek için sıraya bölüm ekleyin.</string>
+    <string name="empty_stats_title">Henüz dinleme istatistiği yok</string>
+    <string name="empty_stats_desc">Isı haritalarını ve en çok dinlenen programları görmek için dinlemeye devam edin.</string>
+    <string name="empty_settings_title">Profil / Ayarlar</string>
+    <string name="empty_settings_desc">Mion senkronizasyonu ve tema ayarları buraya eklenecek.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Kesintisiz oynatma için sıradakiler</string>
+    <string name="queue_remaining">Kalan</string>
+    <string name="queue_shuffle">Karıştır</string>
+    <string name="queue_auto_play">Otomatik oynat</string>
+    <string name="queue_clear">Temizle</string>
+    <string name="queue_move_up">Yukarı taşı</string>
+    <string name="queue_move_down">Aşağı taşı</string>
+    <string name="queue_remove">Kaldır</string>
+    <string name="queue_add">Sıraya ekle</string>
+    <string name="msg_queue_added">Sıraya eklendi</string>
+    <string name="msg_queue_play_next">Sıradaki olarak eklendi</string>
+    <string name="msg_queue_removed">Sıradan kaldırıldı</string>
+    <string name="msg_queue_cleared">Sıra temizlendi</string>
+    <string name="msg_refreshed">Güncellendi: %1$s</string>
+    <string name="msg_bookmark_added">Yer imi eklendi</string>
+    <string name="msg_bookmark_deleted">Yer imi silindi</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Yenile</string>
+    <string name="common_refreshing">Güncelleniyor…</string>
+    <string name="common_cancel">İptal</string>
+    <string name="common_delete">Sil</string>
+    <string name="podcast_show_more">Daha fazla göster</string>
+    <string name="podcast_show_less">Daha az göster</string>
+    <string name="podcast_search_episodes">Bölüm ara…</string>
+    <string name="podcast_no_matching_episodes">Eşleşen bölüm bulunamadı.</string>
+    <string name="podcast_unsubscribe_title">Bu programdan abonelik iptal edilsin mi?</string>
+    <string name="podcast_unsubscribe_desc">Bu programa ait indirilen bölümler, ilerleme ve yer imleri bu cihazdan silinecek.</string>
+    <string name="status_all">Tümü</string>
+    <string name="status_unplayed">Oynatılmamış</string>
+    <string name="status_in_progress">Devam eden</string>
+    <string name="status_completed">Tamamlandı</string>
+    <string name="sort_newest">En yeni</string>
+    <string name="sort_oldest">En eski</string>
+    <string name="sort_longest">En uzun</string>
+    <string name="sort_shortest">En kısa</string>
+    <string name="sort_title">Başlık</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">%1$s kaldı</string>
+    <string name="episode_mark_completed">Oynatıldı işaretle</string>
+    <string name="episode_mark_unplayed">Oynatılmadı işaretle</string>
+    <string name="episode_show_notes">Bölüm notları</string>
+    <string name="episode_no_notes">Bölüm notu yok.</string>
+    <string name="bookmark_note_placeholder">Not (isteğe bağlı)</string>
+    <string name="bookmark_add">Ekle</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Toplam dinleme</string>
+    <string name="stats_completed">Tamamlanan</string>
+    <string name="stats_streak">Seri</string>
+    <string name="stats_days">%1$d gün</string>
+    <string name="stats_heatmap_title">Son 12 hafta</string>
+    <string name="stats_top_shows">En çok dinlenenler</string>
+
+    <!-- Downloads -->
+    <string name="download_save">İndir</string>
+    <string name="download_in_progress">İndiriliyor…</string>
+    <string name="download_remove">İndirmeyi sil</string>
+    <string name="msg_downloaded">İndirildi: %1$s</string>
+    <string name="msg_download_deleted">İndirme silindi</string>
+    <string name="msg_downloads_cleared">Tüm indirmeler temizlendi</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Yeni çalma listesi adı</string>
+    <string name="playlist_create">Oluştur</string>
+    <string name="msg_playlist_created">Çalma listesi oluşturuldu</string>
+    <string name="msg_playlist_deleted">Çalma listesi silindi</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Görünüm</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_light">Açık</string>
+    <string name="settings_theme_dark">Koyu</string>
+    <string name="settings_storage">Depolama</string>
+    <string name="settings_downloads_usage">Çevrimdışı indirmeler</string>
+    <string name="settings_clear_downloads">Tümünü temizle</string>
+    <string name="settings_backup">Yedekleme</string>
+    <string name="settings_opml">OPML abonelikleri</string>
+    <string name="settings_opml_desc">%1$d program</string>
+    <string name="settings_import">İçe aktar</string>
+    <string name="settings_export">Dışa aktar</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="msg_opml_exported">OPML dışa aktarıldı</string>
+    <string name="msg_opml_imported">%1$d yeni akış içe aktarıldı</string>
+    <string name="msg_opml_import_failed">OPML içe aktarılamadı</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Kapalı</string>
+    <string name="sleep_end_of_ep">Bölüm sonu</string>
+    <string name="sleep_remaining">%1$s sonra kapanır</string>
+    <string name="player_quick_bookmark">Buraya yer imi ekle</string>
+    <string name="player_now_playing">Şimdi oynatılıyor</string>
+    <string name="player_sleep_timer">Uyku zamanlayıcısı</string>
+    <string name="player_bookmark_short">Yer imi</string>
+    <string name="player_skip_next">Sonraki bölüm</string>
+    <string name="player_skip_previous">Bölümü baştan başlat</string>
+    <string name="player_auto_play">Otomatik oynat</string>
+    <string name="player_tab_queue">Sıra</string>
+    <string name="player_tab_notes">Notlar</string>
+    <string name="player_tab_bookmarks">Yer İmleri</string>
+    <string name="player_notes_empty">Bölüm notu yok.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Favoriler</string>
+    <string name="favorite_add">Favorilere ekle</string>
+    <string name="favorite_remove">Favorilerden çıkar</string>
+    <string name="action_more">Diğer işlemler</string>
+    <string name="action_play_next">Sıradaki olarak oynat</string>
+    <string name="action_view_details">Ayrıntılar</string>
+    <string name="status_favorites">Favoriler</string>
+    <string name="favorites_empty_podcasts">Henüz favori program yok.</string>
+    <string name="playlist_empty_episodes">Bu çalma listesinde henüz bölüm yok.</string>
+    <string name="playlist_add_episode">Çalma listesine ekle</string>
+    <string name="playlist_pick_title">Çalma listesine ekle</string>
+    <string name="msg_added_to_playlist">Çalma listesine eklendi</string>
+    <string name="msg_removed_from_playlist">Çalma listesinden kaldırıldı</string>
+    <string name="common_close">Kapat</string>
+    <string name="hosts_search_placeholder">Sunucu ara</string>
+    <string name="hosts_show_count">%1$d program</string>
+    <string name="settings_mion_server">Mion sunucu senkronizasyonu</string>
+    <string name="settings_mion_url">Sunucu URL\'si</string>
+    <string name="settings_mion_api_key">API anahtarı</string>
+    <string name="settings_mion_test">Bağlantıyı test et</string>
+    <string name="settings_mion_testing">Test ediliyor…</string>
+    <string name="settings_mion_connected">Bağlandı (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Programları senkronize et</string>
+    <string name="settings_mion_syncing">Senkronize ediliyor…</string>
+    <string name="settings_mion_synced">%1$d yeni program senkronize edildi (toplam %2$d)</string>
+    <string name="settings_mion_scan_qr">QR kodu tara</string>
+    <string name="msg_qr_invalid">Geçerli bir Mion sunucusu QR kodu okunamadı</string>
+    <string name="msg_qr_failed">QR tarayıcı kullanılamıyor</string>
+    <string name="settings_tab_general">Genel</string>
+    <string name="settings_tab_playback">Oynatma</string>
+    <string name="settings_tab_data">Veri</string>
+    <string name="settings_tab_sync">Senkronizasyon</string>
+    <string name="settings_accent">Vurgu rengi</string>
+    <string name="accent_neutral">Nötr</string>
+    <string name="accent_rose">Gül</string>
+    <string name="accent_orange">Turuncu</string>
+    <string name="accent_green">Yeşil</string>
+    <string name="accent_blue">Mavi</string>
+    <string name="accent_purple">Mor</string>
+    <string name="settings_playback">Oynatma</string>
+    <string name="settings_default_speed">Varsayılan hız</string>
+    <string name="settings_skip_back">Geri atla</string>
+    <string name="settings_skip_forward">İleri atla</string>
+    <string name="settings_auto_complete">Kalanı otomatik tamamla</string>
+    <string name="settings_skip_intro">Girişi atla</string>
+    <string name="settings_skip_outro">Çıkışı atla</string>
+    <string name="settings_db_size">Veritabanı</string>
+    <string name="settings_sqlite_backup">SQLite yedeği</string>
+    <string name="settings_github">GitHub deposu</string>
+    <string name="msg_sqlite_exported">Veritabanı yedeği dışa aktarıldı</string>
+    <string name="msg_sqlite_export_failed">Veritabanı dışa aktarılamadı</string>
+    <string name="settings_language">Dil</string>
+    <string name="lang_system">Sistem varsayılanı</string>
+    <string name="settings_swipe_right">Sağa kaydır</string>
+    <string name="settings_swipe_left">Sola kaydır</string>
+    <string name="swipe_none">Devre dışı</string>
+</resources>

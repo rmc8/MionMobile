@@ -48,6 +48,8 @@ internal fun NewEpisodesScreen(
     loadingMore: Boolean,
     hasMore: Boolean,
     selectedEpisodeId: Long?,
+    swipeRightAction: SwipeAction = SwipeAction.QUEUE,
+    swipeLeftAction: SwipeAction = SwipeAction.MARK_PLAYED,
     contentPadding: PaddingValues,
     onLoadMore: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
@@ -138,7 +140,12 @@ internal fun NewEpisodesScreen(
                     ) { index, item ->
                         EpisodeSwipeRow(
                             completed = item.completed,
+                            isFavorited = item.isFavorited,
+                            rightAction = swipeRightAction,
+                            leftAction = swipeLeftAction,
                             onEnqueue = { onEnqueue(item.episode.id) },
+                            onPlayNext = { onPlayNext(item.episode.id) },
+                            onToggleFavorite = { onToggleFavorite(item) },
                             onToggleCompleted = { onToggleCompleted(item) },
                         ) {
                             RecentEpisodeRow(

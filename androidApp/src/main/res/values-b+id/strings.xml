@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Baru</string>
+    <string name="nav_podcasts">Acara</string>
+    <string name="nav_discover">Jelajahi</string>
+    <string name="nav_queue">Antrean</string>
+    <string name="nav_stats">Statistik</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_hosts">Pembawa Acara</string>
+    <string name="nav_bookmarks">Markah</string>
+    <string name="nav_playlists">Daftar Putar</string>
+    <string name="nav_settings">Setelan</string>
+    <string name="nav_open_player">Buka pemutar</string>
+    <string name="nav_open_player_playing">Buka pemutar (memutar)</string>
+    <string name="nav_profile_menu">Profil / Menu</string>
+
+    <!-- Common -->
+    <string name="common_back">Kembali</string>
+    <string name="common_play">Putar</string>
+    <string name="common_pause">Jeda</string>
+    <string name="common_subscribe">Langganan</string>
+    <string name="common_subscribing">Menambahkan…</string>
+    <string name="common_unsubscribe">Berhenti</string>
+    <string name="common_processing">Memproses…</string>
+    <string name="common_prev">Sblm</string>
+    <string name="common_next">Lanjut</string>
+    <string name="common_search">Cari</string>
+    <string name="common_searching">Mencari…</string>
+    <string name="common_see_all">Lihat semua</string>
+    <string name="common_local_library">Pustaka lokal</string>
+    <string name="common_episode_count">%1$d episode</string>
+    <string name="common_podcasts_label">Acara</string>
+    <string name="common_episodes_label">Episode</string>
+    <string name="common_no_episodes">Belum ada episode.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Berlangganan: %1$s</string>
+    <string name="msg_unsubscribed">Berhenti berlangganan: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Masukkan URL RSS yang diawali dengan http:// atau https://.</string>
+    <string name="error_empty_search_query">Masukkan kata kunci pencarian.</string>
+    <string name="error_cleartext_http">Koneksi HTTP tanpa enkripsi diblokir oleh Android. Coba gunakan URL HTTPS jika tersedia.</string>
+    <string name="error_network">Tidak dapat terhubung ke jaringan. Periksa koneksi Anda lalu coba lagi.</string>
+    <string name="error_timeout">Waktu koneksi habis. Silakan coba lagi nanti.</string>
+    <string name="error_tls">Tidak dapat memverifikasi sertifikat keamanan server.</string>
+    <string name="error_http">Server mengembalikan galat (HTTP %1$d).</string>
+    <string name="error_parse">Tidak dapat mengurai feed atau data respons.</string>
+    <string name="error_add_failed">Gagal menambahkan podcast.</string>
+    <string name="error_search_failed">Pencarian gagal.</string>
+    <string name="error_charts_failed">Gagal memuat tangga acara.</string>
+    <string name="error_preview_failed">Tidak dapat memuat pratinjau podcast.</string>
+    <string name="error_unknown">Terjadi kesalahan tak terduga.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Episode baru</string>
+    <string name="recent_empty">Belum ada episode baru</string>
+    <string name="recent_find_podcasts">Jelajahi acara</string>
+    <string name="recent_end_of_list">Anda sudah mencapai akhir daftar episode</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Podcast langganan</string>
+    <string name="subscriptions_view_list">Daftar</string>
+    <string name="subscriptions_view_grid">Kisi</string>
+    <string name="subscriptions_empty">Belum ada acara yang dilanggan</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Cari</string>
+    <string name="discover_tab_charts">Tangga</string>
+    <string name="discover_tab_rss">URL RSS</string>
+    <string name="discover_search_placeholder">Cari acara atau kata kunci…</string>
+    <string name="discover_search_hint">Cari podcast berdasarkan wilayah dan bahasa dari Apple Podcasts.</string>
+    <string name="discover_search_empty">Tidak ditemukan acara yang cocok.</string>
+    <string name="discover_charts_subtitle">Acara teratas menurut negara dan genre</string>
+    <string name="discover_charts_empty">Tidak dapat memuat tangga untuk wilayah ini.</string>
+    <string name="discover_all_genres">Semua genre</string>
+    <string name="discover_no_rss">Tanpa RSS</string>
+    <string name="discover_rss_label">URL RSS</string>
+    <string name="discover_rss_hint">Masukkan URL feed RSS podcast untuk berlangganan.</string>
+    <string name="discover_open_show">Buka acara</string>
+    <string name="discover_preview_recent">Episode terbaru</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Seni</string>
+    <string name="genre_1321">Bisnis</string>
+    <string name="genre_1303">Komedi</string>
+    <string name="genre_1304">Pendidikan</string>
+    <string name="genre_1483">Fiksi</string>
+    <string name="genre_1511">Pemerintahan</string>
+    <string name="genre_1512">Kesehatan &amp; Kebugaran</string>
+    <string name="genre_1487">Sejarah</string>
+    <string name="genre_1305">Anak &amp; Keluarga</string>
+    <string name="genre_1302">Hiburan Santai</string>
+    <string name="genre_1310">Musik</string>
+    <string name="genre_1489">Berita</string>
+    <string name="genre_1314">Agama &amp; Spiritualitas</string>
+    <string name="genre_1533">Sains</string>
+    <string name="genre_1324">Masyarakat &amp; Budaya</string>
+    <string name="genre_1545">Olahraga</string>
+    <string name="genre_1318">Teknologi</string>
+    <string name="genre_1488">Kriminal Nyata</string>
+    <string name="genre_1309">TV &amp; Film</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Jepang (JP)</string>
+    <string name="country_us">Amerika Serikat (US)</string>
+    <string name="country_gb">Inggris Raya (GB)</string>
+    <string name="country_kr">Korea Selatan (KR)</string>
+    <string name="country_tw">Taiwan (TW)</string>
+    <string name="country_de">Jerman (DE)</string>
+    <string name="country_fr">Prancis (FR)</string>
+    <string name="country_es">Spanyol (ES)</string>
+    <string name="country_it">Italia (IT)</string>
+    <string name="country_br">Brasil (BR)</string>
+    <string name="country_cn">Tiongkok (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Tidak ada yang diputar</string>
+    <string name="player_empty_description">Pilih episode dari Baru atau Acara untuk mengontrol pemutaran di sini.</string>
+    <string name="player_open_new">Lihat Baru</string>
+    <string name="player_skip_back_15">Mundur 15 detik</string>
+    <string name="player_skip_forward_30">Maju 30 detik</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Belum ada riwayat dengar</string>
+    <string name="empty_history_desc">Episode yang Anda putar akan muncul di sini.</string>
+    <string name="empty_hosts_title">Belum ada pembawa acara</string>
+    <string name="empty_hosts_desc">Pembawa acara yang diikuti dan episode terbarunya akan muncul di sini.</string>
+    <string name="empty_bookmarks_title">Belum ada markah</string>
+    <string name="empty_bookmarks_desc">Markah yang tersimpan akan muncul di sini.</string>
+    <string name="empty_playlists_title">Belum ada daftar putar</string>
+    <string name="empty_playlists_desc">Daftar putar Anda akan muncul di sini.</string>
+    <string name="empty_queue_title">Antrean kosong</string>
+    <string name="empty_queue_desc">Tambahkan episode ke antrean untuk memutarnya secara berurutan.</string>
+    <string name="empty_stats_title">Belum ada statistik dengar</string>
+    <string name="empty_stats_desc">Terus dengarkan untuk melihat peta panas dan peringkat acara teratas di sini.</string>
+    <string name="empty_settings_title">Profil / Setelan</string>
+    <string name="empty_settings_desc">Sinkronisasi Mion dan setelan tema akan ditambahkan di sini.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Berikutnya untuk pemutaran berurutan</string>
+    <string name="queue_remaining">Tersisa</string>
+    <string name="queue_shuffle">Acak</string>
+    <string name="queue_auto_play">Putar otomatis</string>
+    <string name="queue_clear">Kosongkan</string>
+    <string name="queue_move_up">Pindah ke atas</string>
+    <string name="queue_move_down">Pindah ke bawah</string>
+    <string name="queue_remove">Hapus</string>
+    <string name="queue_add">Tambah ke antrean</string>
+    <string name="msg_queue_added">Ditambahkan ke antrean</string>
+    <string name="msg_queue_play_next">Ditambahkan ke putar berikutnya</string>
+    <string name="msg_queue_removed">Dihapus dari antrean</string>
+    <string name="msg_queue_cleared">Antrean dikosongkan</string>
+    <string name="msg_refreshed">Diperbarui: %1$s</string>
+    <string name="msg_bookmark_added">Markah ditambahkan</string>
+    <string name="msg_bookmark_deleted">Markah dihapus</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Segarkan</string>
+    <string name="common_refreshing">Memperbarui…</string>
+    <string name="common_cancel">Batal</string>
+    <string name="common_delete">Hapus</string>
+    <string name="podcast_show_more">Selengkapnya</string>
+    <string name="podcast_show_less">Lebih sedikit</string>
+    <string name="podcast_search_episodes">Cari episode…</string>
+    <string name="podcast_no_matching_episodes">Tidak ditemukan episode yang cocok.</string>
+    <string name="podcast_unsubscribe_title">Berhenti berlangganan acara ini?</string>
+    <string name="podcast_unsubscribe_desc">Episode unduhan, progres, dan markah untuk acara ini akan dihapus dari perangkat ini.</string>
+    <string name="status_all">Semua</string>
+    <string name="status_unplayed">Belum diputar</string>
+    <string name="status_in_progress">Sedang diputar</string>
+    <string name="status_completed">Selesai</string>
+    <string name="sort_newest">Terbaru</string>
+    <string name="sort_oldest">Terlama</string>
+    <string name="sort_longest">Terpanjang</string>
+    <string name="sort_shortest">Terpendek</string>
+    <string name="sort_title">Judul</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">Sisa %1$s</string>
+    <string name="episode_mark_completed">Tandai sudah diputar</string>
+    <string name="episode_mark_unplayed">Tandai belum diputar</string>
+    <string name="episode_show_notes">Catatan acara</string>
+    <string name="episode_no_notes">Catatan acara tidak tersedia.</string>
+    <string name="bookmark_note_placeholder">Catatan (opsional)</string>
+    <string name="bookmark_add">Tambah</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Total didengar</string>
+    <string name="stats_completed">Selesai</string>
+    <string name="stats_streak">Beruntun</string>
+    <string name="stats_days">%1$d hari</string>
+    <string name="stats_heatmap_title">12 minggu terakhir</string>
+    <string name="stats_top_shows">Acara teratas</string>
+
+    <!-- Downloads -->
+    <string name="download_save">Unduh</string>
+    <string name="download_in_progress">Mengunduh…</string>
+    <string name="download_remove">Hapus unduhan</string>
+    <string name="msg_downloaded">Diunduh: %1$s</string>
+    <string name="msg_download_deleted">Unduhan dihapus</string>
+    <string name="msg_downloads_cleared">Semua unduhan dihapus</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Nama daftar putar baru</string>
+    <string name="playlist_create">Buat</string>
+    <string name="msg_playlist_created">Daftar putar dibuat</string>
+    <string name="msg_playlist_deleted">Daftar putar dihapus</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Tampilan</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_light">Terang</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_storage">Penyimpanan</string>
+    <string name="settings_downloads_usage">Unduhan luring</string>
+    <string name="settings_clear_downloads">Hapus semua</string>
+    <string name="settings_backup">Cadangan</string>
+    <string name="settings_opml">Langganan OPML</string>
+    <string name="settings_opml_desc">%1$d acara</string>
+    <string name="settings_import">Impor</string>
+    <string name="settings_export">Ekspor</string>
+    <string name="settings_about">Tentang</string>
+    <string name="msg_opml_exported">OPML diekspor</string>
+    <string name="msg_opml_imported">Mengimpor %1$d feed baru</string>
+    <string name="msg_opml_import_failed">Gagal mengimpor OPML</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Mati</string>
+    <string name="sleep_end_of_ep">Akhir</string>
+    <string name="sleep_remaining">Tidur dalam %1$s</string>
+    <string name="player_quick_bookmark">Markahi bagian ini</string>
+    <string name="player_now_playing">Sedang diputar</string>
+    <string name="player_sleep_timer">Pengatur waktu tidur</string>
+    <string name="player_bookmark_short">Markah</string>
+    <string name="player_skip_next">Episode berikutnya</string>
+    <string name="player_skip_previous">Ulang episode</string>
+    <string name="player_auto_play">Putar otomatis</string>
+    <string name="player_tab_queue">Antrean</string>
+    <string name="player_tab_notes">Catatan</string>
+    <string name="player_tab_bookmarks">Markah</string>
+    <string name="player_notes_empty">Tidak ada catatan acara.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Favorit</string>
+    <string name="favorite_add">Favoritkan</string>
+    <string name="favorite_remove">Hapus favorit</string>
+    <string name="action_more">Tindakan lainnya</string>
+    <string name="action_play_next">Putar berikutnya</string>
+    <string name="action_view_details">Detail</string>
+    <string name="status_favorites">Favorit</string>
+    <string name="favorites_empty_podcasts">Belum ada acara favorit.</string>
+    <string name="playlist_empty_episodes">Belum ada episode di daftar putar ini.</string>
+    <string name="playlist_add_episode">Tambah ke daftar putar</string>
+    <string name="playlist_pick_title">Tambah ke daftar putar</string>
+    <string name="msg_added_to_playlist">Ditambahkan ke daftar putar</string>
+    <string name="msg_removed_from_playlist">Dihapus dari daftar putar</string>
+    <string name="common_close">Tutup</string>
+    <string name="hosts_search_placeholder">Cari pembawa acara</string>
+    <string name="hosts_show_count">%1$d acara</string>
+    <string name="settings_mion_server">Sinkronisasi server Mion</string>
+    <string name="settings_mion_url">URL server</string>
+    <string name="settings_mion_api_key">Kunci API</string>
+    <string name="settings_mion_test">Uji koneksi</string>
+    <string name="settings_mion_testing">Menguji…</string>
+    <string name="settings_mion_connected">Terhubung (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Sinkronkan acara</string>
+    <string name="settings_mion_syncing">Menyinkronkan…</string>
+    <string name="settings_mion_synced">Menyinkronkan %1$d acara baru (total %2$d)</string>
+    <string name="settings_mion_scan_qr">Pindai kode QR</string>
+    <string name="msg_qr_invalid">Tidak dapat membaca kode QR server Mion yang valid</string>
+    <string name="msg_qr_failed">Pemindai QR tidak tersedia</string>
+    <string name="settings_tab_general">Umum</string>
+    <string name="settings_tab_playback">Pemutaran</string>
+    <string name="settings_tab_data">Data</string>
+    <string name="settings_tab_sync">Sinkronisasi</string>
+    <string name="settings_accent">Warna aksen</string>
+    <string name="accent_neutral">Netral</string>
+    <string name="accent_rose">Mawar</string>
+    <string name="accent_orange">Oranye</string>
+    <string name="accent_green">Hijau</string>
+    <string name="accent_blue">Biru</string>
+    <string name="accent_purple">Ungu</string>
+    <string name="settings_playback">Pemutaran</string>
+    <string name="settings_default_speed">Kecepatan bawaan</string>
+    <string name="settings_skip_back">Lompat mundur</string>
+    <string name="settings_skip_forward">Lompat maju</string>
+    <string name="settings_auto_complete">Selesai otomatis saat tersisa</string>
+    <string name="settings_skip_intro">Lewati intro</string>
+    <string name="settings_skip_outro">Lewati outro</string>
+    <string name="settings_db_size">Basis data</string>
+    <string name="settings_sqlite_backup">Cadangan SQLite</string>
+    <string name="settings_github">Repositori GitHub</string>
+    <string name="msg_sqlite_exported">Cadangan basis data diekspor</string>
+    <string name="msg_sqlite_export_failed">Gagal mengekspor basis data</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="lang_system">Default sistem</string>
+    <string name="settings_swipe_right">Geser ke kanan</string>
+    <string name="settings_swipe_left">Geser ke kiri</string>
+    <string name="swipe_none">Nonaktif</string>
+</resources>

@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Neu</string>
+    <string name="nav_podcasts">Shows</string>
+    <string name="nav_discover">Entdecken</string>
+    <string name="nav_queue">Warteschlange</string>
+    <string name="nav_stats">Statistiken</string>
+    <string name="nav_history">Verlauf</string>
+    <string name="nav_hosts">Hosts</string>
+    <string name="nav_bookmarks">Lesezeichen</string>
+    <string name="nav_playlists">Playlists</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_open_player">Player öffnen</string>
+    <string name="nav_open_player_playing">Player öffnen (Wiedergabe)</string>
+    <string name="nav_profile_menu">Profil / Menü</string>
+
+    <!-- Common -->
+    <string name="common_back">Zurück</string>
+    <string name="common_play">Wiedergabe</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_subscribe">Abonnieren</string>
+    <string name="common_subscribing">Wird hinzugefügt…</string>
+    <string name="common_unsubscribe">Deabonnieren</string>
+    <string name="common_processing">Wird verarbeitet…</string>
+    <string name="common_prev">Zurück</string>
+    <string name="common_next">Weiter</string>
+    <string name="common_search">Suchen</string>
+    <string name="common_searching">Suche läuft…</string>
+    <string name="common_see_all">Alle anzeigen</string>
+    <string name="common_local_library">Lokale Mediathek</string>
+    <string name="common_episode_count">%1$d Folgen</string>
+    <string name="common_podcasts_label">Shows</string>
+    <string name="common_episodes_label">Folgen</string>
+    <string name="common_no_episodes">Keine Folgen verfügbar.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Abonniert: %1$s</string>
+    <string name="msg_unsubscribed">Deabonniert: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Bitte gib eine RSS-URL ein, die mit http:// oder https:// beginnt.</string>
+    <string name="error_empty_search_query">Bitte gib einen Suchbegriff ein.</string>
+    <string name="error_cleartext_http">Unverschlüsselte HTTP-Verbindungen werden von Android blockiert. Nutze nach Möglichkeit eine HTTPS-URL.</string>
+    <string name="error_network">Keine Netzwerkverbindung möglich. Bitte prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="error_timeout">Zeitüberschreitung der Verbindung. Bitte versuche es später erneut.</string>
+    <string name="error_tls">Das Sicherheitszertifikat des Servers konnte nicht überprüft werden.</string>
+    <string name="error_http">Der Server hat einen Fehler gemeldet (HTTP %1$d).</string>
+    <string name="error_parse">Feed- oder Antwortdaten konnten nicht gelesen werden.</string>
+    <string name="error_add_failed">Podcast konnte nicht hinzugefügt werden.</string>
+    <string name="error_search_failed">Suche fehlgeschlagen.</string>
+    <string name="error_charts_failed">Top-Charts konnten nicht geladen werden.</string>
+    <string name="error_preview_failed">Podcast-Vorschau konnte nicht geladen werden.</string>
+    <string name="error_unknown">Ein unerwarteter Fehler ist aufgetreten.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Neue Folgen</string>
+    <string name="recent_empty">Noch keine neuen Folgen</string>
+    <string name="recent_find_podcasts">Shows entdecken</string>
+    <string name="recent_end_of_list">Du hast das Ende deiner Folgen erreicht</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Abonnierte Podcasts</string>
+    <string name="subscriptions_view_list">Liste</string>
+    <string name="subscriptions_view_grid">Raster</string>
+    <string name="subscriptions_empty">Noch keine abonnierten Shows</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Suche</string>
+    <string name="discover_tab_charts">Charts</string>
+    <string name="discover_tab_rss">RSS-URL</string>
+    <string name="discover_search_placeholder">Shows oder Stichwörter suchen…</string>
+    <string name="discover_search_hint">Durchsuche Apple Podcasts nach Region und Sprache.</string>
+    <string name="discover_search_empty">Keine passenden Shows gefunden.</string>
+    <string name="discover_charts_subtitle">Top-Shows nach Land und Kategorie</string>
+    <string name="discover_charts_empty">Charts für diese Region konnten nicht geladen werden.</string>
+    <string name="discover_all_genres">Alle Kategorien</string>
+    <string name="discover_no_rss">Kein RSS</string>
+    <string name="discover_rss_label">RSS-URL</string>
+    <string name="discover_rss_hint">Gib die RSS-Feed-URL eines Podcasts ein, um ihn zu abonnieren.</string>
+    <string name="discover_open_show">Show öffnen</string>
+    <string name="discover_preview_recent">Neueste Folgen</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Kunst</string>
+    <string name="genre_1321">Wirtschaft</string>
+    <string name="genre_1303">Comedy</string>
+    <string name="genre_1304">Bildung</string>
+    <string name="genre_1483">Fiktion</string>
+    <string name="genre_1511">Politik</string>
+    <string name="genre_1512">Gesundheit &amp; Fitness</string>
+    <string name="genre_1487">Geschichte</string>
+    <string name="genre_1305">Kinder &amp; Familie</string>
+    <string name="genre_1302">Freizeit</string>
+    <string name="genre_1310">Musik</string>
+    <string name="genre_1489">Nachrichten</string>
+    <string name="genre_1314">Religion &amp; Spiritualität</string>
+    <string name="genre_1533">Wissenschaft</string>
+    <string name="genre_1324">Gesellschaft &amp; Kultur</string>
+    <string name="genre_1545">Sport</string>
+    <string name="genre_1318">Technologie</string>
+    <string name="genre_1488">True Crime</string>
+    <string name="genre_1309">TV &amp; Film</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Japan (JP)</string>
+    <string name="country_us">USA (US)</string>
+    <string name="country_gb">Vereinigtes Königreich (GB)</string>
+    <string name="country_kr">Südkorea (KR)</string>
+    <string name="country_tw">Taiwan (TW)</string>
+    <string name="country_de">Deutschland (DE)</string>
+    <string name="country_fr">Frankreich (FR)</string>
+    <string name="country_es">Spanien (ES)</string>
+    <string name="country_it">Italien (IT)</string>
+    <string name="country_br">Brasilien (BR)</string>
+    <string name="country_cn">China (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Keine Wiedergabe</string>
+    <string name="player_empty_description">Wähle eine Folge unter „Neu“ oder „Shows“, um die Wiedergabe hier zu steuern.</string>
+    <string name="player_open_new">Zu „Neu“</string>
+    <string name="player_skip_back_15">15 Sekunden zurück</string>
+    <string name="player_skip_forward_30">30 Sekunden vor</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Noch kein Hörverlauf</string>
+    <string name="empty_history_desc">Abgespielte Folgen erscheinen hier.</string>
+    <string name="empty_hosts_title">Noch keine Hosts</string>
+    <string name="empty_hosts_desc">Gefolgte Hosts und ihre neuesten Folgen erscheinen hier.</string>
+    <string name="empty_bookmarks_title">Noch keine Lesezeichen</string>
+    <string name="empty_bookmarks_desc">Gespeicherte Lesezeichen erscheinen hier.</string>
+    <string name="empty_playlists_title">Noch keine Playlists</string>
+    <string name="empty_playlists_desc">Deine Playlists erscheinen hier.</string>
+    <string name="empty_queue_title">Warteschlange ist leer</string>
+    <string name="empty_queue_desc">Füge Folgen zur Warteschlange hinzu, um sie nacheinander abzuspielen.</string>
+    <string name="empty_stats_title">Noch keine Hörstatistiken</string>
+    <string name="empty_stats_desc">Höre weiter zu, um hier Heatmaps und Top-Shows zu sehen.</string>
+    <string name="empty_settings_title">Profil / Einstellungen</string>
+    <string name="empty_settings_desc">Einstellungen für Mion-Sync und Design werden hier ergänzt.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Als Nächstes für fortlaufende Wiedergabe</string>
+    <string name="queue_remaining">Verbleibend</string>
+    <string name="queue_shuffle">Zufallswiedergabe</string>
+    <string name="queue_auto_play">Auto-Wiedergabe</string>
+    <string name="queue_clear">Leeren</string>
+    <string name="queue_move_up">Nach oben</string>
+    <string name="queue_move_down">Nach unten</string>
+    <string name="queue_remove">Entfernen</string>
+    <string name="queue_add">Zur Warteschlange</string>
+    <string name="msg_queue_added">Zur Warteschlange hinzugefügt</string>
+    <string name="msg_queue_play_next">Als Nächstes eingereiht</string>
+    <string name="msg_queue_removed">Aus Warteschlange entfernt</string>
+    <string name="msg_queue_cleared">Warteschlange geleert</string>
+    <string name="msg_refreshed">Aktualisiert: %1$s</string>
+    <string name="msg_bookmark_added">Lesezeichen hinzugefügt</string>
+    <string name="msg_bookmark_deleted">Lesezeichen gelöscht</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Aktualisieren</string>
+    <string name="common_refreshing">Aktualisiere…</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_delete">Löschen</string>
+    <string name="podcast_show_more">Mehr anzeigen</string>
+    <string name="podcast_show_less">Weniger anzeigen</string>
+    <string name="podcast_search_episodes">Folgen durchsuchen…</string>
+    <string name="podcast_no_matching_episodes">Keine passenden Folgen gefunden.</string>
+    <string name="podcast_unsubscribe_title">Diese Show deabonnieren?</string>
+    <string name="podcast_unsubscribe_desc">Heruntergeladene Folgen, Wiedergabefortschritt und Lesezeichen dieser Show werden von diesem Gerät entfernt.</string>
+    <string name="status_all">Alle</string>
+    <string name="status_unplayed">Ungespielt</string>
+    <string name="status_in_progress">Angefangen</string>
+    <string name="status_completed">Abgeschlossen</string>
+    <string name="sort_newest">Neueste</string>
+    <string name="sort_oldest">Älteste</string>
+    <string name="sort_longest">Längste</string>
+    <string name="sort_shortest">Kürzeste</string>
+    <string name="sort_title">Titel</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">Noch %1$s</string>
+    <string name="episode_mark_completed">Als gespielt markieren</string>
+    <string name="episode_mark_unplayed">Als ungespielt markieren</string>
+    <string name="episode_show_notes">Shownotes</string>
+    <string name="episode_no_notes">Keine Shownotes verfügbar.</string>
+    <string name="bookmark_note_placeholder">Notiz (optional)</string>
+    <string name="bookmark_add">Hinzufügen</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Gesamthörzeit</string>
+    <string name="stats_completed">Abgeschlossen</string>
+    <string name="stats_streak">Serie</string>
+    <string name="stats_days">%1$d Tage</string>
+    <string name="stats_heatmap_title">Letzte 12 Wochen</string>
+    <string name="stats_top_shows">Top-Shows</string>
+
+    <!-- Downloads -->
+    <string name="download_save">Herunterladen</string>
+    <string name="download_in_progress">Wird geladen…</string>
+    <string name="download_remove">Download löschen</string>
+    <string name="msg_downloaded">Heruntergeladen: %1$s</string>
+    <string name="msg_download_deleted">Download entfernt</string>
+    <string name="msg_downloads_cleared">Alle Downloads gelöscht</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Name der neuen Playlist</string>
+    <string name="playlist_create">Erstellen</string>
+    <string name="msg_playlist_created">Playlist erstellt</string>
+    <string name="msg_playlist_deleted">Playlist gelöscht</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_theme">Design</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_storage">Speicher</string>
+    <string name="settings_downloads_usage">Offline-Downloads</string>
+    <string name="settings_clear_downloads">Alle löschen</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_opml">OPML-Abonnements</string>
+    <string name="settings_opml_desc">%1$d Shows</string>
+    <string name="settings_import">Importieren</string>
+    <string name="settings_export">Exportieren</string>
+    <string name="settings_about">Über</string>
+    <string name="msg_opml_exported">OPML exportiert</string>
+    <string name="msg_opml_imported">%1$d neue Feeds importiert</string>
+    <string name="msg_opml_import_failed">OPML-Import fehlgeschlagen</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Aus</string>
+    <string name="sleep_end_of_ep">Ende</string>
+    <string name="sleep_remaining">Schlafmodus in %1$s</string>
+    <string name="player_quick_bookmark">Stelle merken</string>
+    <string name="player_now_playing">Aktuelle Wiedergabe</string>
+    <string name="player_sleep_timer">Sleep-Timer</string>
+    <string name="player_bookmark_short">Lesezeichen</string>
+    <string name="player_skip_next">Nächste Folge</string>
+    <string name="player_skip_previous">Folge neu starten</string>
+    <string name="player_auto_play">Auto-Wiedergabe</string>
+    <string name="player_tab_queue">Warteschlange</string>
+    <string name="player_tab_notes">Notizen</string>
+    <string name="player_tab_bookmarks">Lesezeichen</string>
+    <string name="player_notes_empty">Keine Shownotes.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Favoriten</string>
+    <string name="favorite_add">Favorisieren</string>
+    <string name="favorite_remove">Entfavorisieren</string>
+    <string name="action_more">Weitere Aktionen</string>
+    <string name="action_play_next">Als Nächstes</string>
+    <string name="action_view_details">Details</string>
+    <string name="status_favorites">Favoriten</string>
+    <string name="favorites_empty_podcasts">Noch keine favorisierten Shows.</string>
+    <string name="playlist_empty_episodes">Noch keine Folgen in dieser Playlist.</string>
+    <string name="playlist_add_episode">Zur Playlist</string>
+    <string name="playlist_pick_title">Zur Playlist hinzufügen</string>
+    <string name="msg_added_to_playlist">Zur Playlist hinzugefügt</string>
+    <string name="msg_removed_from_playlist">Aus Playlist entfernt</string>
+    <string name="common_close">Schließen</string>
+    <string name="hosts_search_placeholder">Hosts suchen</string>
+    <string name="hosts_show_count">%1$d Shows</string>
+    <string name="settings_mion_server">Mion-Server-Sync</string>
+    <string name="settings_mion_url">Server-URL</string>
+    <string name="settings_mion_api_key">API-Schlüssel</string>
+    <string name="settings_mion_test">Verbindung testen</string>
+    <string name="settings_mion_testing">Teste…</string>
+    <string name="settings_mion_connected">Verbunden (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Shows synchronisieren</string>
+    <string name="settings_mion_syncing">Synchronisiere…</string>
+    <string name="settings_mion_synced">%1$d neue Shows synchronisiert (%2$d gesamt)</string>
+    <string name="settings_mion_scan_qr">QR-Code scannen</string>
+    <string name="msg_qr_invalid">Kein gültiger Mion-Server-QR-Code erkannt</string>
+    <string name="msg_qr_failed">QR-Scanner ist nicht verfügbar</string>
+    <string name="settings_tab_general">Allgemein</string>
+    <string name="settings_tab_playback">Wiedergabe</string>
+    <string name="settings_tab_data">Daten</string>
+    <string name="settings_tab_sync">Sync</string>
+    <string name="settings_accent">Akzentfarbe</string>
+    <string name="accent_neutral">Neutral</string>
+    <string name="accent_rose">Rosé</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_green">Grün</string>
+    <string name="accent_blue">Blau</string>
+    <string name="accent_purple">Violett</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_default_speed">Standardtempo</string>
+    <string name="settings_skip_back">Zurückspringen</string>
+    <string name="settings_skip_forward">Vorspringen</string>
+    <string name="settings_auto_complete">Restzeit automatisch abschließen</string>
+    <string name="settings_skip_intro">Intro überspringen</string>
+    <string name="settings_skip_outro">Outro überspringen</string>
+    <string name="settings_db_size">Datenbank</string>
+    <string name="settings_sqlite_backup">SQLite-Backup</string>
+    <string name="settings_github">GitHub-Repository</string>
+    <string name="msg_sqlite_exported">Datenbank-Backup exportiert</string>
+    <string name="msg_sqlite_export_failed">Datenbank-Export fehlgeschlagen</string>
+    <string name="settings_language">Sprache</string>
+    <string name="lang_system">Systemstandard</string>
+    <string name="settings_swipe_right">Nach rechts wischen</string>
+    <string name="settings_swipe_left">Nach links wischen</string>
+    <string name="swipe_none">Deaktiviert</string>
+</resources>

@@ -74,6 +74,8 @@ fun PlayerSheet(
     positionMs: Long,
     durationMs: Long,
     playbackSpeed: Float,
+    skipBackSeconds: Int = 15,
+    skipForwardSeconds: Int = 30,
     autoPlay: Boolean,
     queueItems: List<QueueItemView>,
     bookmarks: List<Bookmark>,
@@ -300,7 +302,7 @@ fun PlayerSheet(
                         )
                     }
                     IconButton(
-                        onClick = { onSkipBy(-15_000L) },
+                        onClick = { onSkipBy(-skipBackSeconds * 1000L) },
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
@@ -335,7 +337,7 @@ fun PlayerSheet(
                         }
                     }
                     IconButton(
-                        onClick = { onSkipBy(30_000L) },
+                        onClick = { onSkipBy(skipForwardSeconds * 1000L) },
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(

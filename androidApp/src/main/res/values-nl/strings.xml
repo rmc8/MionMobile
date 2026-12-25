@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Nieuw</string>
+    <string name="nav_podcasts">Shows</string>
+    <string name="nav_discover">Ontdek</string>
+    <string name="nav_queue">Wachtrij</string>
+    <string name="nav_stats">Statistieken</string>
+    <string name="nav_history">Geschiedenis</string>
+    <string name="nav_hosts">Presentatoren</string>
+    <string name="nav_bookmarks">Bladwijzers</string>
+    <string name="nav_playlists">Afspeellijsten</string>
+    <string name="nav_settings">Instellingen</string>
+    <string name="nav_open_player">Speler openen</string>
+    <string name="nav_open_player_playing">Speler openen (speelt af)</string>
+    <string name="nav_profile_menu">Profiel / Menu</string>
+
+    <!-- Common -->
+    <string name="common_back">Terug</string>
+    <string name="common_play">Afspelen</string>
+    <string name="common_pause">Pauzeren</string>
+    <string name="common_subscribe">Abonneren</string>
+    <string name="common_subscribing">Toevoegen…</string>
+    <string name="common_unsubscribe">Opzeggen</string>
+    <string name="common_processing">Bezig…</string>
+    <string name="common_prev">Vorige</string>
+    <string name="common_next">Volgende</string>
+    <string name="common_search">Zoeken</string>
+    <string name="common_searching">Zoeken…</string>
+    <string name="common_see_all">Alles bekijken</string>
+    <string name="common_local_library">Lokale bibliotheek</string>
+    <string name="common_episode_count">%1$d afleveringen</string>
+    <string name="common_podcasts_label">Shows</string>
+    <string name="common_episodes_label">Afleveringen</string>
+    <string name="common_no_episodes">Geen afleveringen beschikbaar.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Geabonneerd: %1$s</string>
+    <string name="msg_unsubscribed">Uitgeschreven: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Voer een RSS-URL in die begint met http:// of https://.</string>
+    <string name="error_empty_search_query">Voer een zoekterm in.</string>
+    <string name="error_cleartext_http">Niet-versleutelde HTTP-verbindingen worden geblokkeerd door Android. Probeer een HTTPS-URL indien beschikbaar.</string>
+    <string name="error_network">Kan geen verbinding maken met het netwerk. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="error_timeout">De verbinding is verlopen. Probeer het later opnieuw.</string>
+    <string name="error_tls">Kan het beveiligingscertificaat van de server niet verifiëren.</string>
+    <string name="error_http">De server gaf een fout terug (HTTP %1$d).</string>
+    <string name="error_parse">Kan de feed of antwoordgegevens niet verwerken.</string>
+    <string name="error_add_failed">Toevoegen van podcast mislukt.</string>
+    <string name="error_search_failed">Zoeken mislukt.</string>
+    <string name="error_charts_failed">Laden van toplijsten mislukt.</string>
+    <string name="error_preview_failed">Kan podcastvoorvertoning niet laden.</string>
+    <string name="error_unknown">Er is een onverwachte fout opgetreden.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Nieuwe afleveringen</string>
+    <string name="recent_empty">Nog geen nieuwe afleveringen</string>
+    <string name="recent_find_podcasts">Shows ontdekken</string>
+    <string name="recent_end_of_list">Je hebt het einde van je afleveringen bereikt</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Geabonneerde podcasts</string>
+    <string name="subscriptions_view_list">Lijst</string>
+    <string name="subscriptions_view_grid">Raster</string>
+    <string name="subscriptions_empty">Nog geen geabonneerde shows</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Zoeken</string>
+    <string name="discover_tab_charts">Toplijsten</string>
+    <string name="discover_tab_rss">RSS-URL</string>
+    <string name="discover_search_placeholder">Zoek shows of trefwoorden…</string>
+    <string name="discover_search_hint">Zoek podcasts per regio en taal via Apple Podcasts.</string>
+    <string name="discover_search_empty">Geen overeenkomende shows gevonden.</string>
+    <string name="discover_charts_subtitle">Topshows per land en genre</string>
+    <string name="discover_charts_empty">Kan toplijsten voor deze regio niet laden.</string>
+    <string name="discover_all_genres">Alle genres</string>
+    <string name="discover_no_rss">Geen RSS</string>
+    <string name="discover_rss_label">RSS-URL</string>
+    <string name="discover_rss_hint">Voer een RSS-feed-URL van een podcast in om te abonneren.</string>
+    <string name="discover_open_show">Show openen</string>
+    <string name="discover_preview_recent">Nieuwste afleveringen</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Kunst</string>
+    <string name="genre_1321">Zakelijk</string>
+    <string name="genre_1303">Comedy</string>
+    <string name="genre_1304">Onderwijs</string>
+    <string name="genre_1483">Fictie</string>
+    <string name="genre_1511">Overheid</string>
+    <string name="genre_1512">Gezondheid &amp; fitness</string>
+    <string name="genre_1487">Geschiedenis</string>
+    <string name="genre_1305">Kinderen &amp; gezin</string>
+    <string name="genre_1302">Vrije tijd</string>
+    <string name="genre_1310">Muziek</string>
+    <string name="genre_1489">Nieuws</string>
+    <string name="genre_1314">Religie &amp; spiritualiteit</string>
+    <string name="genre_1533">Wetenschap</string>
+    <string name="genre_1324">Maatschappij &amp; cultuur</string>
+    <string name="genre_1545">Sport</string>
+    <string name="genre_1318">Technologie</string>
+    <string name="genre_1488">True Crime</string>
+    <string name="genre_1309">Tv &amp; film</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Japan (JP)</string>
+    <string name="country_us">Verenigde Staten (US)</string>
+    <string name="country_gb">Verenigd Koninkrijk (GB)</string>
+    <string name="country_kr">Zuid-Korea (KR)</string>
+    <string name="country_tw">Taiwan (TW)</string>
+    <string name="country_de">Duitsland (DE)</string>
+    <string name="country_fr">Frankrijk (FR)</string>
+    <string name="country_es">Spanje (ES)</string>
+    <string name="country_it">Italië (IT)</string>
+    <string name="country_br">Brazilië (BR)</string>
+    <string name="country_cn">China (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Niets aan het afspelen</string>
+    <string name="player_empty_description">Kies een aflevering bij Nieuw of Shows om het afspelen hier te bedienen.</string>
+    <string name="player_open_new">Bekijk Nieuw</string>
+    <string name="player_skip_back_15">15 seconden terug</string>
+    <string name="player_skip_forward_30">30 seconden vooruit</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Nog geen luistergeschiedenis</string>
+    <string name="empty_history_desc">Afleveringen die je afspeelt verschijnen hier.</string>
+    <string name="empty_hosts_title">Nog geen presentatoren</string>
+    <string name="empty_hosts_desc">Gevolgde presentatoren en hun nieuwste afleveringen verschijnen hier.</string>
+    <string name="empty_bookmarks_title">Nog geen bladwijzers</string>
+    <string name="empty_bookmarks_desc">Opgeslagen bladwijzers verschijnen hier.</string>
+    <string name="empty_playlists_title">Nog geen afspeellijsten</string>
+    <string name="empty_playlists_desc">Je afspeellijsten verschijnen hier.</string>
+    <string name="empty_queue_title">Wachtrij is leeg</string>
+    <string name="empty_queue_desc">Voeg afleveringen toe aan je wachtrij om ze achter elkaar af te spelen.</string>
+    <string name="empty_stats_title">Nog geen luisterstatistieken</string>
+    <string name="empty_stats_desc">Blijf luisteren om hier heatmaps en top-showranglijsten te zien.</string>
+    <string name="empty_settings_title">Profiel / Instellingen</string>
+    <string name="empty_settings_desc">Mion-synchronisatie en thema-instellingen worden hier toegevoegd.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Hierna voor continu afspelen</string>
+    <string name="queue_remaining">Resterend</string>
+    <string name="queue_shuffle">Shuffle</string>
+    <string name="queue_auto_play">Automatisch afspelen</string>
+    <string name="queue_clear">Wissen</string>
+    <string name="queue_move_up">Omhoog</string>
+    <string name="queue_move_down">Omlaag</string>
+    <string name="queue_remove">Verwijderen</string>
+    <string name="queue_add">Aan wachtrij toevoegen</string>
+    <string name="msg_queue_added">Toegevoegd aan wachtrij</string>
+    <string name="msg_queue_play_next">Speelt hierna af</string>
+    <string name="msg_queue_removed">Verwijderd uit wachtrij</string>
+    <string name="msg_queue_cleared">Wachtrij gewist</string>
+    <string name="msg_refreshed">Bijgewerkt: %1$s</string>
+    <string name="msg_bookmark_added">Bladwijzer toegevoegd</string>
+    <string name="msg_bookmark_deleted">Bladwijzer verwijderd</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Vernieuwen</string>
+    <string name="common_refreshing">Bijwerken…</string>
+    <string name="common_cancel">Annuleren</string>
+    <string name="common_delete">Verwijderen</string>
+    <string name="podcast_show_more">Meer tonen</string>
+    <string name="podcast_show_less">Minder tonen</string>
+    <string name="podcast_search_episodes">Afleveringen zoeken…</string>
+    <string name="podcast_no_matching_episodes">Geen overeenkomende afleveringen gevonden.</string>
+    <string name="podcast_unsubscribe_title">Abonnement op deze show opzeggen?</string>
+    <string name="podcast_unsubscribe_desc">Gedownloade afleveringen, voortgang en bladwijzers voor deze show worden van dit apparaat verwijderd.</string>
+    <string name="status_all">Alles</string>
+    <string name="status_unplayed">Niet afgespeeld</string>
+    <string name="status_in_progress">Bezig</string>
+    <string name="status_completed">Afgerond</string>
+    <string name="sort_newest">Nieuwste</string>
+    <string name="sort_oldest">Oudste</string>
+    <string name="sort_longest">Langste</string>
+    <string name="sort_shortest">Kortste</string>
+    <string name="sort_title">Titel</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">Nog %1$s</string>
+    <string name="episode_mark_completed">Markeren als afgespeeld</string>
+    <string name="episode_mark_unplayed">Markeren als niet afgespeeld</string>
+    <string name="episode_show_notes">Shownotities</string>
+    <string name="episode_no_notes">Geen shownotities beschikbaar.</string>
+    <string name="bookmark_note_placeholder">Notitie (optioneel)</string>
+    <string name="bookmark_add">Toevoegen</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Totaal geluisterd</string>
+    <string name="stats_completed">Afgerond</string>
+    <string name="stats_streak">Reeks</string>
+    <string name="stats_days">%1$d dagen</string>
+    <string name="stats_heatmap_title">Laatste 12 weken</string>
+    <string name="stats_top_shows">Topshows</string>
+
+    <!-- Downloads -->
+    <string name="download_save">Downloaden</string>
+    <string name="download_in_progress">Downloaden…</string>
+    <string name="download_remove">Download wissen</string>
+    <string name="msg_downloaded">Gedownload: %1$s</string>
+    <string name="msg_download_deleted">Download verwijderd</string>
+    <string name="msg_downloads_cleared">Alle downloads gewist</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Naam van nieuwe afspeellijst</string>
+    <string name="playlist_create">Aanmaken</string>
+    <string name="msg_playlist_created">Afspeellijst aangemaakt</string>
+    <string name="msg_playlist_deleted">Afspeellijst verwijderd</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Uiterlijk</string>
+    <string name="settings_theme">Thema</string>
+    <string name="settings_theme_system">Systeem</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_storage">Opslag</string>
+    <string name="settings_downloads_usage">Offline downloads</string>
+    <string name="settings_clear_downloads">Alles wissen</string>
+    <string name="settings_backup">Back-up</string>
+    <string name="settings_opml">OPML-abonnementen</string>
+    <string name="settings_opml_desc">%1$d shows</string>
+    <string name="settings_import">Importeren</string>
+    <string name="settings_export">Exporteren</string>
+    <string name="settings_about">Over</string>
+    <string name="msg_opml_exported">OPML geëxporteerd</string>
+    <string name="msg_opml_imported">%1$d nieuwe feeds geïmporteerd</string>
+    <string name="msg_opml_import_failed">OPML importeren mislukt</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Uit</string>
+    <string name="sleep_end_of_ep">Einde</string>
+    <string name="sleep_remaining">Slaap over %1$s</string>
+    <string name="player_quick_bookmark">Hier bladwijzer maken</string>
+    <string name="player_now_playing">Nu aan het afspelen</string>
+    <string name="player_sleep_timer">Slaaptimer</string>
+    <string name="player_bookmark_short">Bladwijzer</string>
+    <string name="player_skip_next">Volgende aflevering</string>
+    <string name="player_skip_previous">Aflevering herstarten</string>
+    <string name="player_auto_play">Automatisch afspelen</string>
+    <string name="player_tab_queue">Wachtrij</string>
+    <string name="player_tab_notes">Notities</string>
+    <string name="player_tab_bookmarks">Bladwijzers</string>
+    <string name="player_notes_empty">Geen shownotities.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Favorieten</string>
+    <string name="favorite_add">Favoriet</string>
+    <string name="favorite_remove">Uit favorieten</string>
+    <string name="action_more">Meer acties</string>
+    <string name="action_play_next">Hierna afspelen</string>
+    <string name="action_view_details">Details</string>
+    <string name="status_favorites">Favorieten</string>
+    <string name="favorites_empty_podcasts">Nog geen favoriete shows.</string>
+    <string name="playlist_empty_episodes">Nog geen afleveringen in deze afspeellijst.</string>
+    <string name="playlist_add_episode">Aan afspeellijst toevoegen</string>
+    <string name="playlist_pick_title">Aan afspeellijst toevoegen</string>
+    <string name="msg_added_to_playlist">Toegevoegd aan afspeellijst</string>
+    <string name="msg_removed_from_playlist">Verwijderd uit afspeellijst</string>
+    <string name="common_close">Sluiten</string>
+    <string name="hosts_search_placeholder">Presentatoren zoeken</string>
+    <string name="hosts_show_count">%1$d shows</string>
+    <string name="settings_mion_server">Mion-serversynchronisatie</string>
+    <string name="settings_mion_url">Server-URL</string>
+    <string name="settings_mion_api_key">API-sleutel</string>
+    <string name="settings_mion_test">Verbinding testen</string>
+    <string name="settings_mion_testing">Testen…</string>
+    <string name="settings_mion_connected">Verbonden (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Shows synchroniseren</string>
+    <string name="settings_mion_syncing">Synchroniseren…</string>
+    <string name="settings_mion_synced">%1$d nieuwe shows gesynchroniseerd (%2$d totaal)</string>
+    <string name="settings_mion_scan_qr">QR-code scannen</string>
+    <string name="msg_qr_invalid">Kan geen geldige Mion-server-QR-code lezen</string>
+    <string name="msg_qr_failed">QR-scanner is niet beschikbaar</string>
+    <string name="settings_tab_general">Algemeen</string>
+    <string name="settings_tab_playback">Afspelen</string>
+    <string name="settings_tab_data">Gegevens</string>
+    <string name="settings_tab_sync">Synchronisatie</string>
+    <string name="settings_accent">Accentkleur</string>
+    <string name="accent_neutral">Neutraal</string>
+    <string name="accent_rose">Roze</string>
+    <string name="accent_orange">Oranje</string>
+    <string name="accent_green">Groen</string>
+    <string name="accent_blue">Blauw</string>
+    <string name="accent_purple">Paars</string>
+    <string name="settings_playback">Afspelen</string>
+    <string name="settings_default_speed">Standaardsnelheid</string>
+    <string name="settings_skip_back">Terugspoelen</string>
+    <string name="settings_skip_forward">Vooruitspoelen</string>
+    <string name="settings_auto_complete">Restant automatisch voltooien</string>
+    <string name="settings_skip_intro">Intro overslaan</string>
+    <string name="settings_skip_outro">Outro overslaan</string>
+    <string name="settings_db_size">Database</string>
+    <string name="settings_sqlite_backup">SQLite-back-up</string>
+    <string name="settings_github">GitHub-repository</string>
+    <string name="msg_sqlite_exported">Databaseback-up geëxporteerd</string>
+    <string name="msg_sqlite_export_failed">Database exporteren mislukt</string>
+    <string name="settings_language">Taal</string>
+    <string name="lang_system">Systeemstandaard</string>
+    <string name="settings_swipe_right">Veeg naar rechts</string>
+    <string name="settings_swipe_left">Veeg naar links</string>
+    <string name="swipe_none">Uitgeschakeld</string>
+</resources>

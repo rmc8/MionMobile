@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rmc8.mionmobile.ui.AccentColor
 
 /**
  * Mion Web (SvelteKit + Tailwind v4 + shadcn-svelte) の neutral テーマを Compose に移植したトークン。
@@ -165,10 +166,21 @@ private val MionTypography = Typography(
 @Composable
 fun MionMobileTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentColor: AccentColor = AccentColor.NEUTRAL,
     content: @Composable () -> Unit,
 ) {
+    val baseScheme = if (darkTheme) MionDarkColors else MionLightColors
+    val accent = if (darkTheme) accentColor.darkPrimary else accentColor.lightPrimary
+    val colorScheme = if (accent != null) {
+        baseScheme.copy(
+            primary = accent,
+            onPrimary = if (darkTheme) Color(0xFF0A0A0A) else Color(0xFFFFFFFF),
+        )
+    } else {
+        baseScheme
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) MionDarkColors else MionLightColors,
+        colorScheme = colorScheme,
         shapes = MionShapes,
         typography = MionTypography,
         content = content,

@@ -1,0 +1,304 @@
+<resources>
+    <string name="app_name">Mion</string>
+
+    <!-- Navigation -->
+    <string name="nav_new">Нове</string>
+    <string name="nav_podcasts">Шоу</string>
+    <string name="nav_discover">Огляд</string>
+    <string name="nav_queue">Черга</string>
+    <string name="nav_stats">Статистика</string>
+    <string name="nav_history">Історія</string>
+    <string name="nav_hosts">Ведучі</string>
+    <string name="nav_bookmarks">Закладки</string>
+    <string name="nav_playlists">Плейлисти</string>
+    <string name="nav_settings">Налаштування</string>
+    <string name="nav_open_player">Відкрити плеєр</string>
+    <string name="nav_open_player_playing">Відкрити плеєр (відтворюється)</string>
+    <string name="nav_profile_menu">Профіль / Меню</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_play">Слухати</string>
+    <string name="common_pause">Пауза</string>
+    <string name="common_subscribe">Підписатися</string>
+    <string name="common_subscribing">Додавання…</string>
+    <string name="common_unsubscribe">Відписатися</string>
+    <string name="common_processing">Виконується…</string>
+    <string name="common_prev">Назад</string>
+    <string name="common_next">Далі</string>
+    <string name="common_search">Пошук</string>
+    <string name="common_searching">Пошук…</string>
+    <string name="common_see_all">Усі</string>
+    <string name="common_local_library">Локальна бібліотека</string>
+    <string name="common_episode_count">Випусків: %1$d</string>
+    <string name="common_podcasts_label">Шоу</string>
+    <string name="common_episodes_label">Випуски</string>
+    <string name="common_no_episodes">Немає доступних випусків.</string>
+
+    <!-- Messages -->
+    <string name="msg_subscribed">Підписано: %1$s</string>
+    <string name="msg_unsubscribed">Відписано: %1$s</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_feed_url">Введіть URL RSS-стрічки, що починається з http:// або https://.</string>
+    <string name="error_empty_search_query">Введіть пошуковий запит.</string>
+    <string name="error_cleartext_http">Незашифровані HTTP-з\'єднання заблоковані системою Android. Спробуйте HTTPS-адресу, якщо вона доступна.</string>
+    <string name="error_network">Не вдалося підключитися до мережі. Перевірте з\'єднання та спробуйте ще раз.</string>
+    <string name="error_timeout">Час очікування з\'єднання вичерпано. Спробуйте пізніше.</string>
+    <string name="error_tls">Не вдалося перевірити сертифікат безпеки сервера.</string>
+    <string name="error_http">Сервер повернув помилку (HTTP %1$d).</string>
+    <string name="error_parse">Не вдалося розібрати дані стрічки або відповіді.</string>
+    <string name="error_add_failed">Не вдалося додати подкаст.</string>
+    <string name="error_search_failed">Помилка пошуку.</string>
+    <string name="error_charts_failed">Не вдалося завантажити чарти.</string>
+    <string name="error_preview_failed">Не вдалося завантажити попередній перегляд подкасту.</string>
+    <string name="error_unknown">Сталася непередбачена помилка.</string>
+
+    <!-- New episodes -->
+    <string name="recent_subtitle">Нові випуски</string>
+    <string name="recent_empty">Нових випусків поки немає</string>
+    <string name="recent_find_podcasts">Знайти шоу</string>
+    <string name="recent_end_of_list">Ви переглянули всі випуски</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_subtitle">Підписки</string>
+    <string name="subscriptions_view_list">Список</string>
+    <string name="subscriptions_view_grid">Сітка</string>
+    <string name="subscriptions_empty">Підписок поки немає</string>
+
+    <!-- Discover -->
+    <string name="discover_tab_search">Пошук</string>
+    <string name="discover_tab_charts">Чарти</string>
+    <string name="discover_tab_rss">RSS URL</string>
+    <string name="discover_search_placeholder">Пошук шоу або тем…</string>
+    <string name="discover_search_hint">Шукайте подкасти за регіоном і мовою в Apple Podcasts.</string>
+    <string name="discover_search_empty">Відповідних шоу не знайдено.</string>
+    <string name="discover_charts_subtitle">Найкращі шоу за країною та жанром</string>
+    <string name="discover_charts_empty">Не вдалося завантажити чарти для цього регіону.</string>
+    <string name="discover_all_genres">Усі жанри</string>
+    <string name="discover_no_rss">Немає RSS</string>
+    <string name="discover_rss_label">RSS URL</string>
+    <string name="discover_rss_hint">Введіть URL RSS-стрічки подкасту, щоб підписатися.</string>
+    <string name="discover_open_show">Відкрити шоу</string>
+    <string name="discover_preview_recent">Останні випуски</string>
+
+    <!-- Genres -->
+    <string name="genre_1301">Мистецтво</string>
+    <string name="genre_1321">Бізнес</string>
+    <string name="genre_1303">Комедія</string>
+    <string name="genre_1304">Освіта</string>
+    <string name="genre_1483">Художня література</string>
+    <string name="genre_1511">Держава</string>
+    <string name="genre_1512">Здоров\'я та фітнес</string>
+    <string name="genre_1487">Історія</string>
+    <string name="genre_1305">Діти та сім\'я</string>
+    <string name="genre_1302">Дозвілля</string>
+    <string name="genre_1310">Музика</string>
+    <string name="genre_1489">Новини</string>
+    <string name="genre_1314">Релігія та духовність</string>
+    <string name="genre_1533">Наука</string>
+    <string name="genre_1324">Суспільство та культура</string>
+    <string name="genre_1545">Спорт</string>
+    <string name="genre_1318">Технології</string>
+    <string name="genre_1488">Тру-крайм</string>
+    <string name="genre_1309">ТБ і кіно</string>
+
+    <!-- Countries -->
+    <string name="country_jp">Японія (JP)</string>
+    <string name="country_us">США (US)</string>
+    <string name="country_gb">Велика Британія (GB)</string>
+    <string name="country_kr">Південна Корея (KR)</string>
+    <string name="country_tw">Тайвань (TW)</string>
+    <string name="country_de">Німеччина (DE)</string>
+    <string name="country_fr">Франція (FR)</string>
+    <string name="country_es">Іспанія (ES)</string>
+    <string name="country_it">Італія (IT)</string>
+    <string name="country_br">Бразилія (BR)</string>
+    <string name="country_cn">Китай (CN)</string>
+
+    <!-- Player -->
+    <string name="player_empty_title">Нічого не відтворюється</string>
+    <string name="player_empty_description">Виберіть випуск у розділі «Нове» або «Шоу», щоб керувати відтворенням тут.</string>
+    <string name="player_open_new">Перейти до нового</string>
+    <string name="player_skip_back_15">Назад на 15 секунд</string>
+    <string name="player_skip_forward_30">Вперед на 30 секунд</string>
+
+    <!-- Empty pages -->
+    <string name="empty_history_title">Історія прослуховування порожня</string>
+    <string name="empty_history_desc">Тут з\'являться випуски, які ви слухаєте.</string>
+    <string name="empty_hosts_title">Ведучих поки немає</string>
+    <string name="empty_hosts_desc">Тут з\'являться відстежувані ведучі та їхні останні випуски.</string>
+    <string name="empty_bookmarks_title">Закладок поки немає</string>
+    <string name="empty_bookmarks_desc">Тут з\'являться збережені закладки.</string>
+    <string name="empty_playlists_title">Плейлистів поки немає</string>
+    <string name="empty_playlists_desc">Тут з\'являться ваші плейлисти.</string>
+    <string name="empty_queue_title">Черга порожня</string>
+    <string name="empty_queue_desc">Додавайте випуски в чергу для безперервного прослуховування.</string>
+    <string name="empty_stats_title">Статистики поки немає</string>
+    <string name="empty_stats_desc">Слухайте далі, щоб побачити теплову карту та рейтинг шоу.</string>
+    <string name="empty_settings_title">Профіль / Налаштування</string>
+    <string name="empty_settings_desc">Тут з\'являться налаштування теми та синхронізації Mion.</string>
+
+    <!-- Queue -->
+    <string name="queue_subtitle">Далі для безперервного відтворення</string>
+    <string name="queue_remaining">Залишилося</string>
+    <string name="queue_shuffle">Перемішати</string>
+    <string name="queue_auto_play">Автовідтворення</string>
+    <string name="queue_clear">Очистити</string>
+    <string name="queue_move_up">Вище</string>
+    <string name="queue_move_down">Нижче</string>
+    <string name="queue_remove">Видалити</string>
+    <string name="queue_add">Додати в чергу</string>
+    <string name="msg_queue_added">Додано в чергу</string>
+    <string name="msg_queue_play_next">Відтвориться наступним</string>
+    <string name="msg_queue_removed">Видалено з черги</string>
+    <string name="msg_queue_cleared">Чергу очищено</string>
+    <string name="msg_refreshed">Оновлено: %1$s</string>
+    <string name="msg_bookmark_added">Закладку додано</string>
+    <string name="msg_bookmark_deleted">Закладку видалено</string>
+
+    <!-- Podcast detail -->
+    <string name="common_refresh">Оновити</string>
+    <string name="common_refreshing">Оновлення…</string>
+    <string name="common_cancel">Скасувати</string>
+    <string name="common_delete">Видалити</string>
+    <string name="podcast_show_more">Показати більше</string>
+    <string name="podcast_show_less">Згорнути</string>
+    <string name="podcast_search_episodes">Пошук випусків…</string>
+    <string name="podcast_no_matching_episodes">Відповідних випусків не знайдено.</string>
+    <string name="podcast_unsubscribe_title">Відписатися від цього шоу?</string>
+    <string name="podcast_unsubscribe_desc">Завантажені випуски, прогрес і закладки для цього шоу буде видалено з пристрою.</string>
+    <string name="status_all">Усі</string>
+    <string name="status_unplayed">Непрослухані</string>
+    <string name="status_in_progress">У процесі</string>
+    <string name="status_completed">Завершені</string>
+    <string name="sort_newest">Спочатку нові</string>
+    <string name="sort_oldest">Спочатку старі</string>
+    <string name="sort_longest">Найдовші</string>
+    <string name="sort_shortest">Найкоротші</string>
+    <string name="sort_title">За назвою</string>
+
+    <!-- Episode detail & bookmarks -->
+    <string name="episode_remaining">Залишилося %1$s</string>
+    <string name="episode_mark_completed">Позначити прослуханим</string>
+    <string name="episode_mark_unplayed">Позначити непрослуханим</string>
+    <string name="episode_show_notes">Нотатки до випуску</string>
+    <string name="episode_no_notes">Нотаток до випуску немає.</string>
+    <string name="bookmark_note_placeholder">Нотатка (необов\'язково)</string>
+    <string name="bookmark_add">Додати</string>
+
+    <!-- Stats -->
+    <string name="stats_total_time">Усього прослухано</string>
+    <string name="stats_completed">Завершено</string>
+    <string name="stats_streak">Серія</string>
+    <string name="stats_days">%1$d дн.</string>
+    <string name="stats_heatmap_title">Останні 12 тижнів</string>
+    <string name="stats_top_shows">Топ шоу</string>
+
+    <!-- Downloads -->
+    <string name="download_save">Завантажити</string>
+    <string name="download_in_progress">Завантаження…</string>
+    <string name="download_remove">Видалити файл</string>
+    <string name="msg_downloaded">Завантажено: %1$s</string>
+    <string name="msg_download_deleted">Завантаження видалено</string>
+    <string name="msg_downloads_cleared">Усі завантаження видалено</string>
+
+    <!-- Playlists -->
+    <string name="playlist_name_placeholder">Назва нового плейлиста</string>
+    <string name="playlist_create">Створити</string>
+    <string name="msg_playlist_created">Плейлист створено</string>
+    <string name="msg_playlist_deleted">Плейлист видалено</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Оформлення</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Системна</string>
+    <string name="settings_theme_light">Світла</string>
+    <string name="settings_theme_dark">Темна</string>
+    <string name="settings_storage">Сховище</string>
+    <string name="settings_downloads_usage">Офлайн-завантаження</string>
+    <string name="settings_clear_downloads">Очистити все</string>
+    <string name="settings_backup">Резервна копія</string>
+    <string name="settings_opml">Підписки OPML</string>
+    <string name="settings_opml_desc">Шоу: %1$d</string>
+    <string name="settings_import">Імпорт</string>
+    <string name="settings_export">Експорт</string>
+    <string name="settings_about">Про додаток</string>
+    <string name="msg_opml_exported">OPML експортовано</string>
+    <string name="msg_opml_imported">Імпортовано нових стрічок: %1$d</string>
+    <string name="msg_opml_import_failed">Не вдалося імпортувати OPML</string>
+
+    <!-- Sleep timer & quick bookmark -->
+    <string name="sleep_off">Вимк.</string>
+    <string name="sleep_end_of_ep">Кінець</string>
+    <string name="sleep_remaining">Сон через %1$s</string>
+    <string name="player_quick_bookmark">Закладка тут</string>
+    <string name="player_now_playing">Зараз грає</string>
+    <string name="player_sleep_timer">Таймер сну</string>
+    <string name="player_bookmark_short">Закладка</string>
+    <string name="player_skip_next">Наступний випуск</string>
+    <string name="player_skip_previous">Почати випуск спочатку</string>
+    <string name="player_auto_play">Автовідтворення</string>
+    <string name="player_tab_queue">Черга</string>
+    <string name="player_tab_notes">Нотатки</string>
+    <string name="player_tab_bookmarks">Закладки</string>
+    <string name="player_notes_empty">Немає нотаток до випуску.</string>
+
+    <!-- Favorites & more actions -->
+    <string name="favorites_filter">Улюблене</string>
+    <string name="favorite_add">В улюблене</string>
+    <string name="favorite_remove">Прибрати з улюбленого</string>
+    <string name="action_more">Ще</string>
+    <string name="action_play_next">Відтворити наступним</string>
+    <string name="action_view_details">Деталі</string>
+    <string name="status_favorites">Улюблене</string>
+    <string name="favorites_empty_podcasts">Улюблених шоу поки немає.</string>
+    <string name="playlist_empty_episodes">У цьому плейлисті поки немає випусків.</string>
+    <string name="playlist_add_episode">Додати в плейлист</string>
+    <string name="playlist_pick_title">Додати в плейлист</string>
+    <string name="msg_added_to_playlist">Додано в плейлист</string>
+    <string name="msg_removed_from_playlist">Видалено з плейлиста</string>
+    <string name="common_close">Закрити</string>
+    <string name="hosts_search_placeholder">Пошук ведучих</string>
+    <string name="hosts_show_count">Шоу: %1$d</string>
+    <string name="settings_mion_server">Синхронізація із сервером Mion</string>
+    <string name="settings_mion_url">URL сервера</string>
+    <string name="settings_mion_api_key">API-ключ</string>
+    <string name="settings_mion_test">Перевірити з\'єднання</string>
+    <string name="settings_mion_testing">Перевірка…</string>
+    <string name="settings_mion_connected">Підключено (Mion %1$s)</string>
+    <string name="settings_mion_sync_subs">Синхронізувати шоу</string>
+    <string name="settings_mion_syncing">Синхронізація…</string>
+    <string name="settings_mion_synced">Синхронізовано нових шоу: %1$d (усього %2$d)</string>
+    <string name="settings_mion_scan_qr">Сканувати QR-код</string>
+    <string name="msg_qr_invalid">Не вдалося розпізнати дійсний QR-код сервера Mion</string>
+    <string name="msg_qr_failed">Сканер QR-кодів недоступний</string>
+    <string name="settings_tab_general">Загальні</string>
+    <string name="settings_tab_playback">Відтворення</string>
+    <string name="settings_tab_data">Дані</string>
+    <string name="settings_tab_sync">Синхронізація</string>
+    <string name="settings_accent">Колір акценту</string>
+    <string name="accent_neutral">Нейтральний</string>
+    <string name="accent_rose">Рожевий</string>
+    <string name="accent_orange">Помаранчевий</string>
+    <string name="accent_green">Зелений</string>
+    <string name="accent_blue">Синій</string>
+    <string name="accent_purple">Фіолетовий</string>
+    <string name="settings_playback">Відтворення</string>
+    <string name="settings_default_speed">Швидкість за замовчуванням</string>
+    <string name="settings_skip_back">Перемотка назад</string>
+    <string name="settings_skip_forward">Перемотка вперед</string>
+    <string name="settings_auto_complete">Автозавершення залишку</string>
+    <string name="settings_skip_intro">Пропуск вступу</string>
+    <string name="settings_skip_outro">Пропуск кінцівки</string>
+    <string name="settings_db_size">База даних</string>
+    <string name="settings_sqlite_backup">Резервна копія SQLite</string>
+    <string name="settings_github">Репозиторій GitHub</string>
+    <string name="msg_sqlite_exported">Резервну копію бази даних експортовано</string>
+    <string name="msg_sqlite_export_failed">Не вдалося експортувати базу даних</string>
+    <string name="settings_language">Мова</string>
+    <string name="lang_system">Системна</string>
+    <string name="settings_swipe_right">Свайп праворуч</string>
+    <string name="settings_swipe_left">Свайп ліворуч</string>
+    <string name="swipe_none">Вимкнено</string>
+</resources>
