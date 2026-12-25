@@ -183,8 +183,9 @@ fun PlayerSheet(
                     ) {
                         AndroidView(
                             factory = { context ->
-                                MediaRouteButton(context).also { button ->
-                                    CastButtonFactory.setUpMediaRouteButton(context, button)
+                                val themed = android.view.ContextThemeWrapper(context, R.style.Theme_MionMobile)
+                                MediaRouteButton(themed).also { button ->
+                                    CastButtonFactory.setUpMediaRouteButton(themed, button)
                                 }
                             },
                         )
