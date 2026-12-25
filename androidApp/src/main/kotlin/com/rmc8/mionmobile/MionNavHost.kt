@@ -1,6 +1,5 @@
 package com.rmc8.mionmobile
 
-import android.os.Build
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,39 +7,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.rmc8.mionmobile.shared.Podcast
-import com.rmc8.mionmobile.ui.AppLanguage
 import com.rmc8.mionmobile.ui.BookmarksScreen
 import com.rmc8.mionmobile.ui.DiscoverScreen
-import com.rmc8.mionmobile.ui.EpisodeDetailScreen
 import com.rmc8.mionmobile.ui.HistoryScreen
 import com.rmc8.mionmobile.ui.HostsScreen
 import com.rmc8.mionmobile.ui.NewEpisodesScreen
 import com.rmc8.mionmobile.ui.PlaylistDetailScreen
 import com.rmc8.mionmobile.ui.PlaylistPickerDialog
 import com.rmc8.mionmobile.ui.PlaylistsScreen
-import com.rmc8.mionmobile.ui.PodcastDetailScreen
 import com.rmc8.mionmobile.ui.QueueScreen
-import com.rmc8.mionmobile.ui.SemanticSearchScreen
-import com.rmc8.mionmobile.ui.SettingsScreen
 import com.rmc8.mionmobile.ui.StatsScreen
 import com.rmc8.mionmobile.ui.SubscriptionsScreen
-import com.rmc8.mionmobile.ui.TranscriptScreen
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun MionNavHost(
@@ -252,254 +238,52 @@ internal fun MionNavHost(
                 )
             }
             entry<SettingsRoute> {
-                val context = LocalContext.current
-                val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-                val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
-                val autoPlay by viewModel.autoPlay.collectAsStateWithLifecycle()
-                val downloads by viewModel.downloads.collectAsStateWithLifecycle()
-                val stats by viewModel.stats.collectAsStateWithLifecycle()
-                val mionServerUrl by viewModel.mionServerUrl.collectAsStateWithLifecycle()
-                val mionApiKey by viewModel.mionApiKey.collectAsStateWithLifecycle()
-                val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
-                val mionSyncing by viewModel.mionSyncing.collectAsStateWithLifecycle()
-                val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
-                val gpodderServerUrl by viewModel.gpodderServerUrl.collectAsStateWithLifecycle()
-                val gpodderUsername by viewModel.gpodderUsername.collectAsStateWithLifecycle()
-                val gpodderSecret by viewModel.gpodderSecret.collectAsStateWithLifecycle()
-                val gpodderDeviceId by viewModel.gpodderDeviceId.collectAsStateWithLifecycle()
-                val gpodderSyncing by viewModel.gpodderSyncing.collectAsStateWithLifecycle()
-                val gpodderStatus by viewModel.gpodderStatus.collectAsStateWithLifecycle()
-                val biometricLockEnabled by viewModel.biometricLockEnabled.collectAsStateWithLifecycle()
-                val backgroundSyncEnabled by viewModel.backgroundSyncEnabled.collectAsStateWithLifecycle()
-                val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
-                val connectionSettings by viewModel.connectionSettings.collectAsStateWithLifecycle()
-                val autoDownloadEnabled by viewModel.autoDownloadEnabled.collectAsStateWithLifecycle()
-                val autoDownloadWifiOnly by viewModel.autoDownloadWifiOnly.collectAsStateWithLifecycle()
-                val autoDeletePlayed by viewModel.autoDeletePlayed.collectAsStateWithLifecycle()
-                val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
-                val downloadLimitCount by viewModel.downloadLimitCount.collectAsStateWithLifecycle()
-                val downloadLimitMb by viewModel.downloadLimitMb.collectAsStateWithLifecycle()
-                val newEpisodeNotify by viewModel.newEpisodeNotify.collectAsStateWithLifecycle()
-                val dbBytes by produceState(0L) {
-                    value = viewModel.databaseSizeBytes()
-                }
-                val currentLanguage = remember(context) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val lm = context.getSystemService(android.app.LocaleManager::class.java)
-                        AppLanguage.fromTag(lm?.applicationLocales?.toLanguageTags()?.substringBefore(','))
-                    } else {
-                        AppLanguage.SYSTEM
-                    }
-                }
-                SettingsScreen(
-                    themeMode = themeMode,
-                    accentColor = accentColor,
-                    currentLanguage = currentLanguage,
+                SettingsNavEntry(
+                    viewModel = viewModel,
+                    podcasts = podcasts,
                     playbackSettings = playbackSettings,
-                    autoPlay = autoPlay,
-                    downloadCount = downloads.size,
-                    downloadBytes = downloads.values.sumOf { it.sizeBytes },
-                    dbBytes = dbBytes,
-                    podcastCount = podcasts.size,
-                    episodeCount = stats.episodeCount,
-                    mionServerUrl = mionServerUrl,
-                    mionApiKey = mionApiKey,
-                    mionTesting = mionTesting,
-                    mionSyncing = mionSyncing,
-                    mionConnectionStatus = mionConnectionStatus,
-                    gpodderServerUrl = gpodderServerUrl,
-                    gpodderUsername = gpodderUsername,
-                    gpodderSecret = gpodderSecret,
-                    gpodderDeviceId = gpodderDeviceId,
-                    gpodderSyncing = gpodderSyncing,
-                    gpodderStatus = gpodderStatus,
-                    biometricLockEnabled = biometricLockEnabled,
-                    backgroundSyncEnabled = backgroundSyncEnabled,
-                    wifiOnlySync = wifiOnlySync,
-                    connectionSettings = connectionSettings,
-                    autoDownloadEnabled = autoDownloadEnabled,
-                    autoDownloadWifiOnly = autoDownloadWifiOnly,
-                    autoDeletePlayed = autoDeletePlayed,
-                    autoBackupEnabled = autoBackupEnabled,
-                    downloadLimitCount = downloadLimitCount,
-                    downloadLimitMb = downloadLimitMb,
-                    newEpisodeNotify = newEpisodeNotify,
+                    player = player,
+                    launchers = launchers,
                     contentPadding = contentPadding,
-                    onSelectTheme = viewModel::setThemeMode,
-                    onSelectAccent = viewModel::setAccentColor,
-                    onSelectLanguage = { lang ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val lm = context.getSystemService(android.app.LocaleManager::class.java)
-                            lm?.applicationLocales = if (lang == AppLanguage.SYSTEM) {
-                                android.os.LocaleList.getEmptyLocaleList()
-                            } else {
-                                android.os.LocaleList.forLanguageTags(lang.tag)
-                            }
-                        }
-                    },
-                    onUpdatePlaybackSettings = { next ->
-                        viewModel.updatePlaybackSettings(next)
-                        player.setSpeed(next.defaultSpeed)
-                    },
-                    onToggleAutoPlay = viewModel::toggleAutoPlay,
-                    onClearDownloads = viewModel::clearAllDownloads,
-                    onExportOpml = launchers.exportOpml,
-                    onImportOpml = launchers.importOpml,
-                    onExportSqliteBackup = launchers.exportSqlite,
-                    onTestMionConnection = viewModel::saveAndTestMionServer,
-                    onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
-                    onDownloadMionBackup = launchers.exportMionBackup,
-                    onSyncGpodder = viewModel::syncGpodder,
-                    onToggleBiometricLock = viewModel::setBiometricLockEnabled,
-                    onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-                    onToggleWifiOnly = viewModel::setWifiOnlySync,
-                    onUpdateConnectionSettings = viewModel::updateConnectionSettings,
-                    onToggleAutoDownload = viewModel::setAutoDownloadEnabled,
-                    onToggleAutoDownloadWifi = viewModel::setAutoDownloadWifiOnly,
-                    onRestoreSqliteBackup = launchers.restoreSqlite,
-                    onToggleAutoDeletePlayed = viewModel::setAutoDeletePlayed,
-                    onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-                    onSelectDownloadLimitCount = viewModel::setDownloadLimitCount,
-                    onSelectDownloadLimitMb = viewModel::setDownloadLimitMb,
-                    onImportLocalAudio = launchers.importLocalAudio,
-                    onToggleNewEpisodeNotify = viewModel::setNewEpisodeNotify,
-                    onScanMionQr = {
-                        val options = GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                            .enableAutoZoom()
-                            .build()
-                        GmsBarcodeScanning.getClient(context, options)
-                            .startScan()
-                            .addOnSuccessListener { barcode ->
-                                val raw = barcode.rawValue
-                                if (raw != null) {
-                                    viewModel.applyMionQrPayload(raw)
-                                }
-                            }
-                            .addOnFailureListener {
-                                viewModel.notifyQrScanFailed()
-                            }
-                    },
                 )
             }
             entry<PodcastRoute> { route ->
-                val episodeViews by viewModel.episodeViews.collectAsStateWithLifecycle()
-                val downloads by viewModel.downloads.collectAsStateWithLifecycle()
-                val refreshingPodcastId by viewModel.refreshingPodcastId.collectAsStateWithLifecycle()
-                val podcastSettings by viewModel.podcastSettings.collectAsStateWithLifecycle()
-                val podcastTags by viewModel.podcastTags.collectAsStateWithLifecycle()
-                val podcastFolder by viewModel.podcastFolder.collectAsStateWithLifecycle()
-                val folders by viewModel.folders.collectAsStateWithLifecycle()
-                LaunchedEffect(route.podcastId) {
-                    viewModel.loadEpisodeViews(route.podcastId)
-                    viewModel.loadPodcastSettings(route.podcastId)
-                    viewModel.loadPodcastMeta(route.podcastId)
-                }
-                val targetPodcast = podcasts.firstOrNull { it.id == route.podcastId }
-                PodcastDetailScreen(
-                    podcast = targetPodcast,
-                    episodes = episodeViews,
-                    downloadedIds = downloads.keys,
-                    refreshing = refreshingPodcastId == route.podcastId,
-                    selectedEpisodeId = selectedEpisode?.id,
-                    swipeRightAction = playbackSettings.swipeRightAction,
-                    swipeLeftAction = playbackSettings.swipeLeftAction,
+                PodcastNavEntry(
+                    route = route,
+                    viewModel = viewModel,
+                    backStack = backStack,
+                    podcasts = podcasts,
+                    selectedEpisode = selectedEpisode,
+                    playbackSettings = playbackSettings,
                     contentPadding = contentPadding,
-                    onRefresh = { targetPodcast?.let(viewModel::refreshPodcast) },
-                    onTogglePodcastFavorite = { targetPodcast?.let(viewModel::togglePodcastFavorite) },
-                    onUnsubscribe = {
-                        targetPodcast?.let {
-                            viewModel.unsubscribePodcast(it.id, it.title, it.feedUrl)
-                            backStack.removeLastOrNull()
-                        }
-                    },
-                    onPlayEpisode = { ep -> viewModel.playEpisodeAt(ep) },
-                    onEnqueue = { id -> viewModel.enqueueEpisode(id) },
-                    onPlayNext = { id -> viewModel.enqueueEpisode(id, playNext = true) },
-                    onToggleCompleted = viewModel::toggleEpisodeCompleted,
-                    onToggleFavorite = { view ->
-                        viewModel.toggleEpisodeFavorite(view.episode.id, view.episode.podcastId, view.isFavorited)
-                    },
-                    onToggleDownload = viewModel::toggleDownload,
                     onAddToPlaylist = { epId ->
                         viewModel.refreshPlaylists()
                         playlistPickerEpisodeId = epId
                     },
-                    onOpenEpisode = { epId -> backStack.add(EpisodeRoute(epId)) },
-                    podcastSettings = podcastSettings,
-                    onSavePodcastSettings = viewModel::savePodcastSettings,
-                    podcastTags = podcastTags,
-                    podcastFolder = podcastFolder,
-                    folders = folders,
-                    onSavePodcastMeta = { tags, folderName ->
-                        viewModel.savePodcastMeta(route.podcastId, tags, folderName)
-                    },
                 )
             }
             entry<EpisodeRoute> { route ->
-                val currentEpisodeView by viewModel.currentEpisodeView.collectAsStateWithLifecycle()
-                val episodeBookmarks by viewModel.episodeBookmarks.collectAsStateWithLifecycle()
-                val downloads by viewModel.downloads.collectAsStateWithLifecycle()
-                val downloadingIds by viewModel.downloadingIds.collectAsStateWithLifecycle()
-                val pausedDownloadIds by viewModel.pausedDownloadIds.collectAsStateWithLifecycle()
-                LaunchedEffect(route.episodeId) { viewModel.loadEpisodeDetail(route.episodeId) }
-                EpisodeDetailScreen(
-                    view = currentEpisodeView,
-                    bookmarks = episodeBookmarks,
-                    isDownloaded = route.episodeId in downloads,
-                    isDownloading = route.episodeId in downloadingIds,
-                    isCurrentPlayingEpisode = selectedEpisode?.id == route.episodeId,
-                    isDownloadPaused = route.episodeId in pausedDownloadIds,
-                    currentPositionMs = player.positionMs,
+                EpisodeNavEntry(
+                    route = route,
+                    viewModel = viewModel,
+                    backStack = backStack,
+                    selectedEpisode = selectedEpisode,
+                    player = player,
                     contentPadding = contentPadding,
-                    onPlay = { ep, seekMs -> viewModel.playEpisodeAt(ep, seekMs) },
-                    onEnqueue = { id -> viewModel.enqueueEpisode(id) },
-                    onToggleCompleted = viewModel::toggleEpisodeCompleted,
-                    onToggleFavorite = { view ->
-                        viewModel.toggleEpisodeFavorite(view.episode.id, view.episode.podcastId, view.isFavorited)
-                    },
-                    onToggleDownload = viewModel::toggleDownload,
-                    onOpenPodcast = { podId -> backStack.add(PodcastRoute(podId)) },
-                    onAddBookmark = { posSec, note -> viewModel.addBookmark(route.episodeId, posSec, note) },
-                    onDeleteBookmark = { bmId -> viewModel.deleteBookmark(route.episodeId, bmId) },
-                    onOpenTranscript = { backStack.add(TranscriptRoute(route.episodeId)) },
                 )
             }
             entry<TranscriptRoute> { route ->
-                val transcriptLoading by viewModel.transcriptLoading.collectAsStateWithLifecycle()
-                val transcript by viewModel.transcript.collectAsStateWithLifecycle()
-                val transcriptError by viewModel.transcriptError.collectAsStateWithLifecycle()
-                LaunchedEffect(route.episodeId) { viewModel.loadTranscript(route.episodeId) }
-                TranscriptScreen(
-                    loading = transcriptLoading,
-                    transcript = transcript,
-                    error = transcriptError,
+                TranscriptNavEntry(
+                    route = route,
+                    viewModel = viewModel,
                     contentPadding = contentPadding,
                 )
             }
             entry<SemanticSearchRoute> {
-                val scope = rememberCoroutineScope()
-                val semanticResults by viewModel.semanticResults.collectAsStateWithLifecycle()
-                val semanticAnswer by viewModel.semanticAnswer.collectAsStateWithLifecycle()
-                val semanticLoading by viewModel.semanticLoading.collectAsStateWithLifecycle()
-                val semanticError by viewModel.semanticError.collectAsStateWithLifecycle()
-                SemanticSearchScreen(
-                    results = semanticResults,
-                    answer = semanticAnswer,
-                    loading = semanticLoading,
-                    error = semanticError,
+                SemanticSearchNavEntry(
+                    viewModel = viewModel,
+                    backStack = backStack,
                     contentPadding = contentPadding,
-                    onSearch = viewModel::runSemanticSearch,
-                    onAsk = viewModel::askLibrary,
-                    onOpenEpisode = { remoteId ->
-                        scope.launch {
-                            val localId = viewModel.resolveLocalEpisodeId(remoteId)
-                            if (localId != null) {
-                                viewModel.loadEpisodeDetail(localId)
-                                backStack.add(EpisodeRoute(localId))
-                            }
-                        }
-                    },
                 )
             }
         },

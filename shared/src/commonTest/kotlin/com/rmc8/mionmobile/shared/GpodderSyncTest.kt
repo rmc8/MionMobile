@@ -1,0 +1,358 @@
+package com.rmc8.mionmobile.shared
+
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class GpodderSyncTest {
+    private class FakeGpodderClient(
+        var subscriptionDelta: Result<GpodderSubscriptionDelta> = Result.success(GpodderSubscriptionDelta()),
+        var remoteActions: Result<List<GpodderEpisodeAction>> = Result.success(emptyList()),
+    ) : GpodderClient {
+        var lastSubsSinceSeconds: Long? = null
+        var lastActionsSinceSeconds: Long? = null
+        val uploadedAdds = mutableListOf<String>()
+        val uploadedRemoves = mutableListOf<String>()
+        val uploadedActions = mutableListOf<GpodderEpisodeAction>()
+
+        override suspend fun fetchSubscriptionChanges(
+            config: GpodderServerConfig,
+            sinceSeconds: Long,
+        ): Result<GpodderSubscriptionDelta> {
+            lastSubsSinceSeconds = sinceSeconds
+            return subscriptionDelta
+        }
+
+        override suspend fun uploadSubscriptionChanges(
+            config: GpodderServerConfig,
+            add: List<String>,
+            remove: List<String>,
+        ): Result<Long?> {
+            uploadedAdds += add
+            uploadedRemoves += remove
+            return Result.success(1_700_000_100L)
+        }
+
+        override suspend fun fetchEpisodeActions(
+            config: GpodderServerConfig,
+            sinceSeconds: Long,
+        ): Result<List<GpodderEpisodeAction>> {
+            lastActionsSinceSeconds = sinceSeconds
+            return remoteActions
+        }
+
+        override suspend fun uploadEpisodeActions(
+            config: GpodderServerConfig,
+            actions: List<GpodderEpisodeAction>,
+        ): Result<Long?> {
+            uploadedActions += actions
+            return Result.success(1_700_000_200L)
+        }
+    }
+
+    private class MinimalGpodderStore : LibraryStore {
+        val podcasts = mutableListOf<Podcast>()
+        val episodes = mutableListOf<Episode>()
+        val progress = mutableMapOf<Long, PlaybackProgress>()
+        val completedIds = mutableSetOf<Long>()
+        private var nextPodcastId = 1L
+        private var nextEpisodeId = 1L
+
+        override suspend fun listPodcasts(): List<Podcast> = podcasts.toList()
+
+        override suspend fun upsertPodcast(feedUrl: String, feed: ParsedFeed): Podcast {
+            val existing = podcasts.firstOrNull { it.feedUrl == feedUrl }
+            val podcast = Podcast(
+                id = existing?.id ?: nextPodcastId++,
+                title = feed.title.ifBlank { feedUrl },
+                author = feed.author,
+                feedUrl = feedUrl,
+                imageUrl = feed.imageUrl,
+                description = feed.description,
+            )
+            podcasts.removeAll { it.id == podcast.id }
+            podcasts += podcast
+            for (ep in feed.episodes) {
+                if (episodes.none { it.podcastId == podcast.id && it.guid == ep.guid }) {
+                    episodes += Episode(
+                        id = nextEpisodeId++,
+                        podcastId = podcast.id,
+                        guid = ep.guid,
+                        title = ep.title,
+                        audioUrl = ep.audioUrl,
+                        durationSeconds = ep.durationSeconds,
+                        publishedAt = ep.publishedAt,
+                        description = ep.description,
+                    )
+                }
+            }
+            return podcast
+        }
+
+        override suspend fun deletePodcast(podcastId: Long) {
+            val removedIds = episodes.filter { it.podcastId == podcastId }.map { it.id }.toSet()
+            removedIds.forEach { progress.remove(it) }
+            episodes.removeAll { it.podcastId == podcastId }
+            podcasts.removeAll { it.id == podcastId }
+        }
+
+        override suspend fun listEpisodes(podcastId: Long): List<Episode> =
+            episodes.filter { it.podcastId == podcastId }
+
+        override suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> = emptyList()
+        override suspend fun countEpisodes(): Int = episodes.size
+        override suspend fun getProgress(episodeId: Long): PlaybackProgress? = progress[episodeId]
+
+        override suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long) {
+            this.progress[progress.episodeId] = progress
+        }
+
+        override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> =
+            progress.values.filter { it.updatedAt >= sinceMs }.mapNotNull { p ->
+                val ep = episodes.firstOrNull { it.id == p.episodeId } ?: return@mapNotNull null
+                val podcast = podcasts.firstOrNull { it.id == ep.podcastId } ?: return@mapNotNull null
+                EpisodeSyncState(
+                    episodeId = ep.id,
+                    podcastFeedUrl = podcast.feedUrl,
+                    episodeGuid = ep.guid,
+                    episodeAudioUrl = ep.audioUrl,
+                    episodeDurationSeconds = ep.durationSeconds,
+                    positionMs = p.positionMs,
+                    durationMs = p.durationMs,
+                    updatedAt = p.updatedAt,
+                    completed = ep.id in completedIds,
+                )
+            }
+
+        override suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? {
+            val podcast = podcasts.firstOrNull { it.feedUrl == podcastFeedUrl } ?: return null
+            return episodes.firstOrNull { it.podcastId == podcast.id && it.audioUrl == episodeAudioUrl }?.id
+        }
+
+        override suspend fun applyRemoteProgress(
+            episodeId: Long,
+            positionMs: Long,
+            durationMs: Long,
+            completed: Boolean,
+            observedAtMs: Long,
+        ): Boolean {
+            val existing = progress[episodeId]
+            if (existing != null && observedAtMs <= existing.updatedAt) return false
+            progress[episodeId] = PlaybackProgress(episodeId, positionMs, durationMs, observedAtMs)
+            if (completed) completedIds += episodeId else completedIds -= episodeId
+            return true
+        }
+
+        override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) {}
+        override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) {}
+        override suspend fun getEpisodeRemoteId(episodeId: Long): Long? = null
+        override suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long? = null
+        override suspend fun listBookmarkSyncStates(): List<BookmarkSyncState> = emptyList()
+        override suspend fun listQueue(): List<QueueItemView> = emptyList()
+        override suspend fun enqueue(episodeId: Long, playNext: Boolean, addedAt: Long) {}
+        override suspend fun removeFromQueue(episodeId: Long) {}
+        override suspend fun reorderQueue(episodeIds: List<Long>) {}
+        override suspend fun clearQueue() {}
+        override suspend fun listEpisodeViews(podcastId: Long): List<EpisodeView> = emptyList()
+        override suspend fun getEpisodeView(episodeId: Long): EpisodeView? = null
+        override suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long, updatedAt: Long) {}
+        override suspend fun listHistory(limit: Int): List<EpisodeView> = emptyList()
+        override suspend fun listBookmarks(episodeId: Long): List<Bookmark> = emptyList()
+        override suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark =
+            error("unused")
+        override suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) {}
+        override suspend fun deleteBookmark(bookmarkId: Long) {}
+        override suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long) {}
+        override suspend fun listPendingListeningEvents(limit: Int): List<PendingListeningEvent> = emptyList()
+        override suspend fun markListeningEventsSynced(ids: List<Long>) {}
+        override suspend fun insertRemoteListeningEvent(
+            remoteId: Long,
+            episodeId: Long,
+            listenedSeconds: Long,
+            occurredAt: Long,
+        ): Boolean = false
+        override suspend fun getListeningStats(days: Int, nowMs: Long): ListeningStatsSummary =
+            ListeningStatsSummary(0L, 0, 0, emptyList(), emptyList())
+        override suspend fun listDownloads(): List<DownloadRecord> = emptyList()
+        override suspend fun getDownload(episodeId: Long): DownloadRecord? = null
+        override suspend fun saveDownload(record: DownloadRecord) {}
+        override suspend fun deleteDownload(episodeId: Long) {}
+        override suspend fun listAllBookmarks(): List<BookmarkView> = emptyList()
+        override suspend fun listPlaylists(): List<Playlist> = emptyList()
+        override suspend fun createPlaylist(name: String, createdAt: Long): Playlist = error("unused")
+        override suspend fun deletePlaylist(playlistId: Long) {}
+        override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) {}
+        override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {}
+        override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = emptyList()
+        override suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) {}
+        override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {}
+        override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? = null
+        override suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings) {}
+        override suspend fun restoreDatabase(bytes: ByteArray): Boolean = false
+        override suspend fun getYearReview(year: Int, startMs: Long, endMs: Long): YearReviewSummary =
+            YearReviewSummary(year, 0L, 0, 0, 0, emptyList())
+        override suspend fun ensureLocalPodcast(feedUrl: String, title: String): Podcast = error("unused")
+        override suspend fun upsertLocalEpisode(
+            podcastId: Long,
+            guid: String,
+            title: String,
+            audioUrl: String,
+            durationSeconds: Long,
+            publishedAt: Long,
+        ): Episode = error("unused")
+        override suspend fun listPodcastTags(podcastId: Long): List<String> = emptyList()
+        override suspend fun setPodcastTags(podcastId: Long, tags: List<String>) {}
+        override suspend fun findOrCreateFolder(name: String): PodcastFolder = error("unused")
+        override suspend fun listFolders(): List<PodcastFolder> = emptyList()
+        override suspend fun getPodcastFolder(podcastId: Long): PodcastFolder? = null
+        override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) {}
+    }
+
+    private fun validConfig() = GpodderServerConfig(
+        baseUrl = "https://gpodder.example/api/2/",
+        username = "alice",
+        secret = "token",
+        deviceId = "",
+    )
+
+    private fun feedFor(url: String, title: String, episodeUrl: String, durationSeconds: Long = 600L) = ParsedFeed(
+        title = title,
+        author = "Host",
+        imageUrl = null,
+        description = "Desc",
+        episodes = listOf(
+            ParsedEpisode(
+                guid = "guid-$episodeUrl",
+                title = "Episode",
+                audioUrl = episodeUrl,
+                durationSeconds = durationSeconds,
+                publishedAt = 1_700_000_000_000L,
+                description = null,
+            ),
+        ),
+    )
+
+    @Test
+    fun config_normalizesUrlDeviceIdAndValidatesFields() {
+        val cfg = validConfig()
+        assertEquals("https://gpodder.example", cfg.normalizedBaseUrl)
+        assertEquals("alice", cfg.normalizedUsername)
+        assertEquals("mionmobile", cfg.normalizedDeviceId)
+        assertTrue(cfg.isValid)
+
+        assertFalse(cfg.copy(baseUrl = "ftp://gpodder.example").isValid)
+        assertFalse(cfg.copy(username = "   ").isValid)
+        assertFalse(cfg.copy(secret = "").isValid)
+    }
+
+    @Test
+    fun timestamps_roundTripAndParseOffsets() {
+        val epochMs = 1_700_000_000_000L // 2023-11-14T22:13:20Z
+        val formatted = GpodderTimestamps.formatRfc3339(epochMs)
+        assertEquals("2023-11-14T22:13:20Z", formatted)
+        assertEquals(epochMs, GpodderTimestamps.parseRfc3339(formatted))
+
+        assertEquals(epochMs, GpodderTimestamps.parseRfc3339("2023-11-15T07:13:20+09:00"))
+        assertEquals(epochMs, GpodderTimestamps.parseRfc3339("2023-11-14T17:13:20.123-0500"))
+        assertEquals(1_672_531_200_000L, GpodderTimestamps.yearStartMs(2023))
+        assertNull(GpodderTimestamps.parseRfc3339(""))
+        assertNull(GpodderTimestamps.parseRfc3339("not-a-timestamp"))
+    }
+
+    @Test
+    fun sync_failsOnInvalidConfig() = runTest {
+        val store = MinimalGpodderStore()
+        val repository = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feedFor(url, "Show", "https://cdn/ep.mp3")
+        })
+        val service = GpodderSyncService(repository, FakeGpodderClient())
+
+        val result = service.sync(validConfig().copy(secret = ""), lastSyncAtMs = 0L, knownSubscriptions = emptySet())
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun sync_pullsAndPushesSubscriptionsAndActions() = runTest {
+        val feeds = mapOf(
+            "https://feed.example/local.xml" to feedFor("https://feed.example/local.xml", "Local", "https://cdn/local-1.mp3"),
+            "https://feed.example/remote-add.xml" to feedFor("https://feed.example/remote-add.xml", "Remote", "https://cdn/remote-1.mp3", durationSeconds = 300L),
+            "https://feed.example/remove.xml" to feedFor("https://feed.example/remove.xml", "Remove", "https://cdn/remove-1.mp3"),
+        )
+        val store = MinimalGpodderStore()
+        val repository = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feeds.getValue(url)
+        })
+        repository.addPodcast("https://feed.example/local.xml").getOrThrow()
+        repository.addPodcast("https://feed.example/remove.xml").getOrThrow()
+        val localEp = store.episodes.first { it.audioUrl == "https://cdn/local-1.mp3" }
+        store.progress[localEp.id] = PlaybackProgress(
+            episodeId = localEp.id,
+            positionMs = 120_000L,
+            durationMs = 600_000L,
+            updatedAt = 1_700_000_050_000L,
+        )
+
+        val client = FakeGpodderClient(
+            subscriptionDelta = Result.success(
+                GpodderSubscriptionDelta(
+                    add = listOf("https://feed.example/remote-add.xml"),
+                    remove = listOf("https://feed.example/remove.xml"),
+                ),
+            ),
+            remoteActions = Result.success(
+                listOf(
+                    GpodderEpisodeAction(
+                        podcastUrl = "https://feed.example/remote-add.xml",
+                        episodeUrl = "https://cdn/remote-1.mp3",
+                        action = "play",
+                        positionSeconds = 290L,
+                        totalSeconds = 300L,
+                        timestampSeconds = 1_700_000_060L,
+                    ),
+                    GpodderEpisodeAction(
+                        podcastUrl = "https://feed.example/unknown.xml",
+                        episodeUrl = "https://cdn/unknown.mp3",
+                        action = "play",
+                        positionSeconds = 10L,
+                        totalSeconds = 100L,
+                        timestampSeconds = 1_700_000_060L,
+                    ),
+                ),
+            ),
+        )
+        val service = GpodderSyncService(repository, client)
+
+        val report = service.sync(
+            config = validConfig(),
+            lastSyncAtMs = 1_700_000_000_000L,
+            knownSubscriptions = setOf("https://feed.example/remove.xml", "https://feed.example/stale.xml"),
+        ).getOrThrow()
+
+        assertEquals(1_700_000_000L, client.lastSubsSinceSeconds)
+        assertEquals(1_700_000_000L, client.lastActionsSinceSeconds)
+        assertEquals(1, report.addedSubscriptions)
+        assertEquals(1, report.removedSubscriptions)
+        assertEquals(2, report.uploadedSubscriptions)
+        assertEquals(1, report.uploadedActions)
+        assertEquals(1, report.appliedActions)
+        assertEquals(
+            setOf("https://feed.example/local.xml", "https://feed.example/remote-add.xml"),
+            report.knownSubscriptions,
+        )
+        assertEquals(listOf("https://feed.example/local.xml"), client.uploadedAdds)
+        assertEquals(listOf("https://feed.example/stale.xml"), client.uploadedRemoves)
+        assertEquals(1, client.uploadedActions.size)
+        assertEquals(120L, client.uploadedActions.first().positionSeconds)
+        assertEquals(600L, client.uploadedActions.first().totalSeconds)
+
+        val remoteEp = store.episodes.first { it.audioUrl == "https://cdn/remote-1.mp3" }
+        val remoteProgress = store.progress[remoteEp.id]
+        assertNotNull(remoteProgress)
+        assertEquals(290_000L, remoteProgress.positionMs)
+        assertTrue(remoteEp.id in store.completedIds)
+    }
+}
