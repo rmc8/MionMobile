@@ -47,6 +47,16 @@ internal class MionSyncManager(
     private val _connectionStatus = MutableStateFlow<String?>(null)
     val connectionStatus: StateFlow<String?> = _connectionStatus.asStateFlow()
 
+    private val _pendingOutboxCount = MutableStateFlow(0)
+    val pendingOutboxCount: StateFlow<Int> = _pendingOutboxCount.asStateFlow()
+
+    private val _pendingOutboxError = MutableStateFlow<String?>(null)
+    val pendingOutboxError: StateFlow<String?> = _pendingOutboxError.asStateFlow()
+
+    init {
+        scope.launch { refreshOutboxStatus() }
+    }
+
     fun saveAndTestServer(baseUrl: String, apiKey: String) {
         val trimmedUrl = baseUrl.trim()
         val trimmedKey = apiKey.trim()
@@ -87,6 +97,7 @@ internal class MionSyncManager(
             }.onFailure { err ->
                 _connectionStatus.value = formatErrorMessage(context, err)
             }
+            refreshOutboxStatus()
             onLibraryChanged()
             _syncing.value = false
         }
@@ -126,6 +137,12 @@ internal class MionSyncManager(
 
     fun notifyQrScanFailed() {
         _connectionStatus.value = context.getString(R.string.msg_qr_failed)
+    }
+
+    private suspend fun refreshOutboxStatus() {
+        val operations = runCatching { repository.outboxOperations(100) }.getOrElse { emptyList() }
+        _pendingOutboxCount.value = operations.size
+        _pendingOutboxError.value = operations.firstOrNull { !it.lastError.isNullOrBlank() }?.lastError
     }
 
     private fun currentConfig(): MionServerConfig = MionServerConfig(

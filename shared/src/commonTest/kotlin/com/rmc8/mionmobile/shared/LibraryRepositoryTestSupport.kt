@@ -156,10 +156,14 @@ internal class FakeStore : LibraryStore {
 
     val podcastRemoteIds = mutableMapOf<String, Long>()
     val episodeRemoteIds = mutableMapOf<Long, Long>()
+    val outbox = mutableListOf<MionOutboxOperation>()
+    private var nextOutboxId = 1L
 
     override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) {
         podcastRemoteIds[feedUrl] = remoteId
     }
+
+    override suspend fun getPodcastRemoteId(feedUrl: String): Long? = podcastRemoteIds[feedUrl]
 
     override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) {
         val podcast = podcasts.firstOrNull { it.feedUrl == podcastFeedUrl } ?: return
@@ -246,6 +250,9 @@ internal class FakeStore : LibraryStore {
         bookmarks.add(bm)
         return bm
     }
+
+    override suspend fun getBookmark(bookmarkId: Long): Bookmark? =
+        bookmarks.firstOrNull { it.id == bookmarkId }
 
     override suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) {
         val index = bookmarks.indexOfFirst { it.id == bookmarkId }
@@ -431,6 +438,27 @@ internal class FakeStore : LibraryStore {
     override suspend fun listFolders(): List<PodcastFolder> = emptyList()
     override suspend fun getPodcastFolder(podcastId: Long): PodcastFolder? = null
     override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) {}
+
+    override suspend fun enqueueOutbox(operation: MionOutboxOperation) {
+        outbox += operation.copy(id = nextOutboxId++)
+    }
+
+    override suspend fun listOutbox(limit: Int): List<MionOutboxOperation> =
+        outbox.sortedBy { it.id }.take(limit)
+
+    override suspend fun deleteOutbox(id: Long) {
+        outbox.removeAll { it.id == id }
+    }
+
+    override suspend fun markOutboxFailed(id: Long, error: String) {
+        val index = outbox.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            outbox[index] = outbox[index].copy(
+                attempts = outbox[index].attempts + 1,
+                lastError = error,
+            )
+        }
+    }
 
     override suspend fun upsertLocalEpisode(
         podcastId: Long,

@@ -9,8 +9,9 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
@@ -21,7 +22,8 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.rmc8.mionmobile.shared.createPlatformStore
-import com.rmc8.mionmobile.shared.currentTimeMillis
+import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.shared.mionMediaRequestHeaders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,8 +121,11 @@ class PlaybackService : MediaSessionService() {
                                 val positionSeconds = session.player.currentPosition.coerceAtLeast(0L) / 1000L
                                 CoroutineScope(Dispatchers.IO).launch {
                                     runCatching {
-                                        val store = createPlatformStore(File(filesDir, "mionmobile.db").absolutePath)
-                                        store.addBookmark(episodeId, positionSeconds, null, currentTimeMillis())
+                                        val repository = com.rmc8.mionmobile.shared.LibraryRepository(
+                                            createPlatformStore(File(filesDir, "mionmobile.db").absolutePath),
+                                            createRssFetcher(),
+                                        )
+                                        repository.addBookmark(episodeId, positionSeconds, null)
                                     }
                                 }
                             }
@@ -185,21 +190,26 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
-private class MionHttpDataSourceFactory(private val context: Context) : HttpDataSource.Factory {
-    override fun createDataSource(): HttpDataSource {
+private class MionHttpDataSourceFactory(private val context: Context) : DataSource.Factory {
+    override fun createDataSource(): DataSource {
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
         val connection = ConnectionSettings.load(prefs).toNetworkOptions()
-        val headers = connection.customHeaders.toMutableMap()
+        val mionBaseUrl = prefs.getString("mion-server-url", "").orEmpty().trim()
         val apiKey = prefs.getString("mion-api-key", "").orEmpty().trim()
-        if (apiKey.isNotEmpty()) {
-            headers["X-API-Key"] = apiKey
-        }
-        return DefaultHttpDataSource.Factory()
+        val baseFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(connection.userAgent)
-            .setDefaultRequestProperties(headers)
+            .setDefaultRequestProperties(connection.customHeaders)
             .setAllowCrossProtocolRedirects(true)
-            .createDataSource()
+        val resolver = ResolvingDataSource.Resolver { dataSpec ->
+            val headers = mionMediaRequestHeaders(dataSpec.uri.toString(), mionBaseUrl, apiKey)
+            if (headers.isEmpty()) {
+                dataSpec
+            } else {
+                dataSpec.buildUpon()
+                    .setHttpRequestHeaders(dataSpec.httpRequestHeaders + headers)
+                    .build()
+            }
+        }
+        return ResolvingDataSource.Factory(baseFactory, resolver).createDataSource()
     }
-
-    override fun setDefaultRequestProperties(defaultRequestProperties: Map<String, String>): HttpDataSource.Factory = this
 }

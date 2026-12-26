@@ -2,6 +2,7 @@ package com.rmc8.mionmobile
 
 import android.content.Context
 import com.rmc8.mionmobile.shared.AndroidGpodderClient
+import com.rmc8.mionmobile.shared.GpodderDevice
 import com.rmc8.mionmobile.shared.GpodderServerConfig
 import com.rmc8.mionmobile.shared.GpodderSyncService
 import com.rmc8.mionmobile.shared.LibraryRepository
@@ -19,7 +20,8 @@ internal class GpodderSyncManager(
     private val repository: LibraryRepository,
     private val onLibraryChanged: () -> Unit,
 ) {
-    private val service = GpodderSyncService(repository, AndroidGpodderClient())
+    private val client = AndroidGpodderClient()
+    private val service = GpodderSyncService(repository, client)
     private val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
 
     private val _serverUrl = MutableStateFlow(prefs.getString(KEY_SERVER_URL, "") ?: "")
@@ -39,6 +41,15 @@ internal class GpodderSyncManager(
 
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
+
+    private val _devices = MutableStateFlow<List<GpodderDevice>>(emptyList())
+    val devices: StateFlow<List<GpodderDevice>> = _devices.asStateFlow()
+
+    private val _devicesLoading = MutableStateFlow(false)
+    val devicesLoading: StateFlow<Boolean> = _devicesLoading.asStateFlow()
+
+    private val _devicesStatus = MutableStateFlow<String?>(null)
+    val devicesStatus: StateFlow<String?> = _devicesStatus.asStateFlow()
 
     fun sync(baseUrl: String, username: String, secret: String, deviceId: String) {
         val trimmedUrl = baseUrl.trim()
@@ -82,6 +93,64 @@ internal class GpodderSyncManager(
                 _status.value = formatErrorMessage(context, err)
             }
             _syncing.value = false
+        }
+    }
+
+    fun loadDevices(baseUrl: String, username: String, secret: String) {
+        val config = GpodderServerConfig(
+            baseUrl = baseUrl.trim(),
+            username = username.trim(),
+            secret = secret.trim(),
+            deviceId = _deviceId.value,
+            network = ConnectionSettings.load(prefs).toNetworkOptions(),
+        )
+        if (!config.isValid) {
+            _devicesStatus.value = context.getString(R.string.settings_gpodder_invalid)
+            return
+        }
+        if (_devicesLoading.value) return
+        _devicesLoading.value = true
+        _devicesStatus.value = null
+        scope.launch {
+            client.fetchDevices(config).onSuccess { devices ->
+                _devices.value = devices
+                _devicesStatus.value = context.getString(R.string.settings_gpodder_devices_loaded, devices.size)
+            }.onFailure { err ->
+                _devicesStatus.value = formatErrorMessage(context, err)
+            }
+            _devicesLoading.value = false
+        }
+    }
+
+    fun saveDevice(baseUrl: String, username: String, secret: String, deviceId: String, caption: String) {
+        val trimmedUrl = baseUrl.trim()
+        val trimmedUser = username.trim()
+        val trimmedSecret = secret.trim()
+        val trimmedDevice = deviceId.trim().ifEmpty { DEFAULT_DEVICE_ID }
+        saveCredentials(trimmedUrl, trimmedUser, trimmedSecret, trimmedDevice)
+        val config = GpodderServerConfig(
+            baseUrl = trimmedUrl,
+            username = trimmedUser,
+            secret = trimmedSecret,
+            deviceId = trimmedDevice,
+            network = ConnectionSettings.load(prefs).toNetworkOptions(),
+        )
+        if (!config.isValid) {
+            _devicesStatus.value = context.getString(R.string.settings_gpodder_invalid)
+            return
+        }
+        if (_devicesLoading.value) return
+        _devicesLoading.value = true
+        _devicesStatus.value = null
+        scope.launch {
+            client.saveDevice(config, caption.trim().ifEmpty { trimmedDevice }).onSuccess { saved ->
+                val existing = _devices.value.filterNot { it.id == saved.id }
+                _devices.value = existing + saved
+                _devicesStatus.value = context.getString(R.string.settings_gpodder_device_saved)
+            }.onFailure { err ->
+                _devicesStatus.value = formatErrorMessage(context, err)
+            }
+            _devicesLoading.value = false
         }
     }
 

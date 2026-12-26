@@ -66,6 +66,50 @@ class AndroidGpodderClient : GpodderClient {
         runCatching { JSONObject(body).optLong("timestamp", 0L).takeIf { it > 0L } }.getOrNull()
     }
 
+    override suspend fun fetchDevices(config: GpodderServerConfig): Result<List<GpodderDevice>> =
+        runRequest(config, "GET", devicesPath(config), null) { body ->
+            val array = JSONArray(body)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    parseDevice(item)?.let { add(it) }
+                }
+            }
+        }
+
+    override suspend fun saveDevice(
+        config: GpodderServerConfig,
+        caption: String,
+        type: String,
+    ): Result<GpodderDevice> {
+        val user = encodePathSegment(config.normalizedUsername)
+        val device = encodePathSegment(config.normalizedDeviceId)
+        val body = JSONObject()
+            .put("caption", caption.trim().ifBlank { config.normalizedDeviceId })
+            .put("type", type.ifBlank { "mobile" })
+            .toString()
+        return runRequest(config, "POST", "/api/2/devices/$user/$device", body) { response ->
+            parseDevice(JSONObject(response))
+                ?: throw IllegalArgumentException("Missing device id")
+        }
+    }
+
+    private fun devicesPath(config: GpodderServerConfig): String {
+        val user = encodePathSegment(config.normalizedUsername)
+        return "/api/2/devices/$user"
+    }
+
+    private fun parseDevice(item: JSONObject): GpodderDevice? {
+        val id = item.optString("id").trim()
+        if (id.isEmpty()) return null
+        return GpodderDevice(
+            id = id,
+            caption = item.optString("caption").trim().ifBlank { id },
+            type = item.optString("type").trim().ifBlank { "mobile" },
+            subscriptions = item.optInt("subscriptions", 0).coerceAtLeast(0),
+        )
+    }
+
     private fun subscriptionsPath(config: GpodderServerConfig, sinceSeconds: Long?): String {
         val user = encodePathSegment(config.normalizedUsername)
         val device = encodePathSegment(config.normalizedDeviceId)

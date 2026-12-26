@@ -78,6 +78,7 @@ internal suspend fun syncMionBookmarks(
             positionSeconds = remote.positionSeconds,
             note = remote.note,
             createdAt = createdAtMs,
+            recordOutbox = false,
         )
         appliedRemote++
         nextBaseline.add(key)
@@ -87,7 +88,7 @@ internal suspend fun syncMionBookmarks(
         if (key in diff.localAdded) continue
         val local = localByKey[key]
         if (local != null && local.id > 0L) {
-            repository.deleteBookmark(local.id)
+            repository.deleteBookmark(local.id, recordOutbox = false)
             deletedLocal++
         }
         nextBaseline.remove(key)
@@ -274,7 +275,7 @@ internal suspend fun syncMionQueue(
     val desiredLocalIds = targetRemoteIds.mapNotNull { repository.findEpisodeIdByRemoteId(it) }
     val fullLocalOrder = desiredLocalIds + unmappedLocalIds
     if (localQueue.map { it.episode.id } != fullLocalOrder) {
-        repository.reorderQueue(fullLocalOrder)
+        repository.reorderQueue(fullLocalOrder, recordOutbox = false)
     }
 
     if (localChanged) {

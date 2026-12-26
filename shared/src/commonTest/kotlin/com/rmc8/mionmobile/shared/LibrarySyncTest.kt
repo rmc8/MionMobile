@@ -56,6 +56,22 @@ class LibrarySyncTest {
             uploadedActions = actions
             return Result.success(1L)
         }
+
+        var devices = emptyList<GpodderDevice>()
+        var savedDevice: GpodderDevice? = null
+
+        override suspend fun fetchDevices(config: GpodderServerConfig): Result<List<GpodderDevice>> =
+            Result.success(devices)
+
+        override suspend fun saveDevice(
+            config: GpodderServerConfig,
+            caption: String,
+            type: String,
+        ): Result<GpodderDevice> {
+            val saved = GpodderDevice(config.normalizedDeviceId, caption, type, 0)
+            savedDevice = saved
+            return Result.success(saved)
+        }
     }
 
     @Test
@@ -151,6 +167,9 @@ class LibrarySyncTest {
         val addedQueueIds = mutableListOf<Long>()
         val removedQueueIds = mutableListOf<Long>()
         val reorderedQueueIds = mutableListOf<List<Long>>()
+        val outboxCallLog = mutableListOf<String>()
+        var failOnCall: String? = null
+        var clearedQueue = false
 
         override suspend fun testConnection(config: MionServerConfig) = Result.success(MionServerInfo("0.1.0"))
 
@@ -169,6 +188,8 @@ class LibrarySyncTest {
             config: MionServerConfig,
             updates: List<MionProgressUpdate>,
         ): Result<Unit> {
+            outboxCallLog += "uploadProgress:${updates.joinToString(",") { "${it.episodeId}:${it.finished}:${it.positionSeconds}" }}"
+            if (failOnCall == "uploadProgress") return Result.failure(IllegalStateException("uploadProgress failed"))
             uploadedProgress = updates
             return Result.success(Unit)
         }
@@ -209,6 +230,8 @@ class LibrarySyncTest {
             config: MionServerConfig,
             bookmarks: List<MionBookmarkImport>,
         ): Result<Unit> {
+            outboxCallLog += "importBookmarks:${bookmarks.joinToString(",") { "${it.episodeGuid}@${it.positionSeconds}" }}"
+            if (failOnCall == "importBookmarks") return Result.failure(IllegalStateException("importBookmarks failed"))
             importedBookmarks = bookmarks
             for (item in bookmarks) {
                 val ep = remoteEpisodes.firstOrNull { it.guid == item.episodeGuid } ?: continue
@@ -234,6 +257,7 @@ class LibrarySyncTest {
             episodeId: Long,
             bookmarkId: Long,
         ): Result<Unit> {
+            outboxCallLog += "deleteBookmark:$episodeId:$bookmarkId"
             deletedBookmarks += episodeId to bookmarkId
             remoteBookmarks.removeAll { it.episodeId == episodeId && it.id == bookmarkId }
             return Result.success(Unit)
@@ -246,21 +270,31 @@ class LibrarySyncTest {
             Result.success(remoteQueueIds.toList())
 
         override suspend fun addQueueItem(config: MionServerConfig, episodeId: Long, playNext: Boolean): Result<Unit> {
+            outboxCallLog += "addQueueItem:$episodeId:$playNext"
             addedQueueIds += episodeId
             if (episodeId !in remoteQueueIds) remoteQueueIds.add(episodeId)
             return Result.success(Unit)
         }
 
         override suspend fun removeQueueItem(config: MionServerConfig, episodeId: Long): Result<Unit> {
+            outboxCallLog += "removeQueueItem:$episodeId"
             removedQueueIds += episodeId
             remoteQueueIds.remove(episodeId)
             return Result.success(Unit)
         }
 
         override suspend fun reorderQueue(config: MionServerConfig, episodeIds: List<Long>): Result<Unit> {
+            outboxCallLog += "reorderQueue:${episodeIds.joinToString(",")}"
             reorderedQueueIds += episodeIds
             remoteQueueIds.clear()
             remoteQueueIds.addAll(episodeIds)
+            return Result.success(Unit)
+        }
+
+        override suspend fun clearQueue(config: MionServerConfig): Result<Unit> {
+            outboxCallLog += "clearQueue"
+            clearedQueue = true
+            remoteQueueIds.clear()
             return Result.success(Unit)
         }
 
@@ -323,6 +357,8 @@ class LibrarySyncTest {
         }
 
         override suspend fun unsubscribePodcast(config: MionServerConfig, podcastRemoteId: Long): Result<Unit> {
+            outboxCallLog += "unsubscribePodcast:$podcastRemoteId"
+            if (failOnCall == "unsubscribePodcast") return Result.failure(IllegalStateException("unsubscribePodcast failed"))
             unsubscribedPodcastIds += podcastRemoteId
             remotePodcasts = remotePodcasts.map {
                 if (it.id == podcastRemoteId) it.copy(subscribed = false) else it
@@ -611,6 +647,7 @@ class LibrarySyncTest {
         assertEquals(1, second.removedLocalSubscriptions)
         assertEquals(1, second.addedSubscriptions)
         assertEquals(listOf(500L), client.unsubscribedPodcastIds)
+        assertEquals(1, second.replayedOutboxOperations)
         assertEquals(setOf("https://example.com/remote2.xml"), second.subscriptionBaseline)
         assertEquals(listOf("https://example.com/remote2.xml"), repo.podcasts.value.map { it.feedUrl })
     }
@@ -665,11 +702,207 @@ class LibrarySyncTest {
             knownBookmarkKeys = first.bookmarkBaseline,
         ).getOrThrow()
         assertEquals(1, second.deletedRemoteBookmarks)
+        assertEquals(2, second.replayedOutboxOperations)
         assertEquals(1, second.deletedLocalBookmarks)
         assertEquals(1, second.appliedRemoteBookmarks)
         assertEquals(1, second.importedBookmarks)
         assertEquals(setOf("101:90", "101:120", "101:150"), second.bookmarkBaseline)
         assertEquals(listOf(90L, 120L, 150L), repo.bookmarks(ep.id).map { it.positionSeconds })
         assertEquals(setOf(90L, 120L, 150L), client.remoteBookmarks.map { it.positionSeconds }.toSet())
+    }
+
+    @Test
+    fun repositoryRecordsOrderedOutboxOperationsWithRemoteTargets() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 5_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        repo.setPodcastRemoteId("https://example.com/feed.xml", 500L)
+        repo.setEpisodeRemoteId("https://example.com/feed.xml", "ep-1", 101L)
+
+        repo.enqueue(episode.id, playNext = true)
+        repo.removeFromQueue(episode.id)
+        repo.reorderQueue(listOf(episode.id))
+        repo.clearQueue()
+        repo.setEpisodeCompleted(episode.id, completed = true, durationMs = 60_000L)
+        val bookmark = repo.addBookmark(episode.id, 30L, "note")
+        repo.deleteBookmark(bookmark.id)
+        repo.removePodcast(podcast.id)
+
+        val operations = repo.outboxOperations()
+        assertEquals(
+            listOf(
+                MionOutboxType.QUEUE_ADD,
+                MionOutboxType.QUEUE_REMOVE,
+                MionOutboxType.QUEUE_REORDER,
+                MionOutboxType.QUEUE_CLEAR,
+                MionOutboxType.EPISODE_COMPLETED,
+                MionOutboxType.BOOKMARK_ADD,
+                MionOutboxType.BOOKMARK_DELETE,
+                MionOutboxType.UNSUBSCRIBE_PODCAST,
+            ),
+            operations.map { it.type },
+        )
+        assertEquals(101L, operations[0].remoteEpisodeId)
+        assertTrue(operations[0].playNext)
+        assertEquals(101L, operations[1].remoteEpisodeId)
+        assertEquals(listOf(101L), operations[2].remoteEpisodeIds)
+        assertEquals(101L, operations[4].remoteEpisodeId)
+        assertEquals(true, operations[4].completed)
+        assertEquals(60L, operations[4].durationSeconds)
+        assertEquals("ep-1", operations[5].episodeGuid)
+        assertEquals(30L, operations[5].positionSeconds)
+        assertEquals("note", operations[5].note)
+        assertEquals(101L, operations[6].remoteEpisodeId)
+        assertEquals(30L, operations[6].positionSeconds)
+        assertEquals(500L, operations[7].remotePodcastId)
+        assertEquals("https://example.com/feed.xml", operations[7].feedUrl)
+    }
+
+    @Test
+    fun outboxReplaysOperationsInOrderAndClearsQueue() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        })
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.UNSUBSCRIBE_PODCAST,
+                createdAt = 1_000L,
+                remotePodcastId = 500L,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.EPISODE_COMPLETED,
+                createdAt = 2_000L,
+                remoteEpisodeId = 101L,
+                completed = true,
+                durationSeconds = 60L,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.BOOKMARK_ADD,
+                createdAt = 3_000L,
+                remoteEpisodeId = 101L,
+                episodeGuid = "ep-1",
+                positionSeconds = 30L,
+                note = "note",
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.BOOKMARK_DELETE,
+                createdAt = 4_000L,
+                remoteEpisodeId = 101L,
+                positionSeconds = 60L,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.QUEUE_ADD,
+                createdAt = 5_000L,
+                remoteEpisodeId = 101L,
+                playNext = true,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.QUEUE_REMOVE,
+                createdAt = 6_000L,
+                remoteEpisodeId = 101L,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.QUEUE_REORDER,
+                createdAt = 7_000L,
+                remoteEpisodeIds = listOf(101L, 102L),
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.QUEUE_CLEAR,
+                createdAt = 8_000L,
+            ),
+        )
+        val client = FakeMionClient().apply {
+            remoteBookmarks += MionRemoteBookmark(7L, 101L, "ep-1", 60L, null, 1_000L, 1_000L)
+        }
+
+        val result = replayMionOutbox(repo, client, MionServerConfig("https://mion.example.com", "key"))
+
+        assertEquals(8, result.replayed)
+        assertEquals(0, result.remaining)
+        assertEquals(1, result.unsubscribedPodcasts)
+        assertEquals(1, result.addedBookmarks)
+        assertEquals(1, result.deletedBookmarks)
+        assertEquals(4, result.queueOperations)
+        assertEquals(
+            listOf(
+                "unsubscribePodcast:500",
+                "uploadProgress:101:true:60",
+                "importBookmarks:ep-1@30",
+                "deleteBookmark:101:7",
+                "addQueueItem:101:true",
+                "removeQueueItem:101",
+                "reorderQueue:101,102",
+                "clearQueue",
+            ),
+            client.outboxCallLog,
+        )
+        assertTrue(repo.outboxOperations().isEmpty())
+    }
+
+    @Test
+    fun outboxReplayStopsAtFirstFailureAndRetriesInOrder() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        })
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.UNSUBSCRIBE_PODCAST,
+                createdAt = 1_000L,
+                remotePodcastId = 500L,
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.BOOKMARK_ADD,
+                createdAt = 2_000L,
+                remoteEpisodeId = 101L,
+                episodeGuid = "ep-1",
+                positionSeconds = 30L,
+            ),
+        )
+        val client = FakeMionClient().apply { failOnCall = "unsubscribePodcast" }
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val error = runCatching { replayMionOutbox(repo, client, config) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(listOf("unsubscribePodcast:500"), client.outboxCallLog)
+        val pending = repo.outboxOperations()
+        assertEquals(2, pending.size)
+        assertEquals(1, pending[0].attempts)
+        assertTrue(pending[0].lastError.orEmpty().contains("unsubscribePodcast failed"))
+        assertEquals(0, pending[1].attempts)
+
+        client.failOnCall = null
+        val retry = replayMionOutbox(repo, client, config)
+        assertEquals(2, retry.replayed)
+        assertEquals(0, retry.remaining)
+        assertEquals(
+            listOf(
+                "unsubscribePodcast:500",
+                "unsubscribePodcast:500",
+                "importBookmarks:ep-1@30",
+            ),
+            client.outboxCallLog,
+        )
+        assertTrue(repo.outboxOperations().isEmpty())
     }
 }

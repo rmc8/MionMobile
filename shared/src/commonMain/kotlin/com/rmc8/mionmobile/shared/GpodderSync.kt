@@ -42,11 +42,20 @@ data class GpodderEpisodeAction(
     val timestampSeconds: Long? = null,
 )
 
+data class GpodderDevice(
+    val id: String,
+    val caption: String,
+    val type: String,
+    val subscriptions: Int,
+)
+
 interface GpodderClient {
     suspend fun fetchSubscriptionChanges(config: GpodderServerConfig, sinceSeconds: Long): Result<GpodderSubscriptionDelta>
     suspend fun uploadSubscriptionChanges(config: GpodderServerConfig, add: List<String>, remove: List<String>): Result<Long?>
     suspend fun fetchEpisodeActions(config: GpodderServerConfig, sinceSeconds: Long): Result<List<GpodderEpisodeAction>>
     suspend fun uploadEpisodeActions(config: GpodderServerConfig, actions: List<GpodderEpisodeAction>): Result<Long?>
+    suspend fun fetchDevices(config: GpodderServerConfig): Result<List<GpodderDevice>>
+    suspend fun saveDevice(config: GpodderServerConfig, caption: String, type: String = "mobile"): Result<GpodderDevice>
 }
 
 data class GpodderSyncReport(
@@ -79,7 +88,7 @@ class GpodderSyncService(
         var removed = 0
         for (url in remoteRemoves) {
             val local = repository.podcasts.value.firstOrNull { it.feedUrl == url } ?: continue
-            repository.removePodcast(local.id)
+            repository.removePodcast(local.id, recordOutbox = false)
             removed++
         }
         for (url in remoteAdds) {

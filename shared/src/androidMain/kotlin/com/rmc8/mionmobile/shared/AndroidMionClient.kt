@@ -192,6 +192,9 @@ class AndroidMionClient : MionClient {
             JSONObject().put("episode_ids", jsonLongArray(episodeIds)).toString(),
         ) { }
 
+    override suspend fun clearQueue(config: MionServerConfig): Result<Unit> =
+        requestJson(config, "DELETE", "/api/v1/queue", null) { }
+
     override suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>> =
         getJson(config, "/api/v1/playlists") { body ->
             val array = JSONArray(body)

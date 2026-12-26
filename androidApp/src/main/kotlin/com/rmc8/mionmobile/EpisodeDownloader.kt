@@ -1,29 +1,37 @@
 package com.rmc8.mionmobile
 
+import com.rmc8.mionmobile.shared.NetworkOptions
+import com.rmc8.mionmobile.shared.openMediaHttpConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
-import java.net.URL
 
 object EpisodeDownloader {
     suspend fun download(
         downloadsDir: File,
         episodeId: Long,
         audioUrl: String,
+        networkOptions: NetworkOptions = NetworkOptions(),
+        mionBaseUrl: String = "",
+        mionApiKey: String = "",
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ): Pair<String, Long> = withContext(Dispatchers.IO) {
         if (!downloadsDir.exists()) downloadsDir.mkdirs()
         val tempFile = File(downloadsDir, "ep_${episodeId}.part")
         val finalFile = File(downloadsDir, "ep_${episodeId}.audio")
         val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
-        val connection = (URL(audioUrl).openConnection() as HttpURLConnection).apply {
+        val connection = openMediaHttpConnection(
+            url = audioUrl,
+            options = networkOptions,
+            mionBaseUrl = mionBaseUrl,
+            mionApiKey = mionApiKey,
+            method = "GET",
+        ).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MionMobile/0.1.0")
             if (existingBytes > 0L) {
                 setRequestProperty("Range", "bytes=$existingBytes-")
             }

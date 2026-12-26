@@ -77,6 +77,25 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
         Bookmark(id, episodeId, positionSeconds, note, createdAt)
     }
 
+    suspend fun getBookmark(bookmarkId: Long): Bookmark? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT id, episode_id, position_seconds, note, created_at FROM bookmarks WHERE id = ?",
+            arrayOf(bookmarkId.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                Bookmark(
+                    id = cursor.getLong(0),
+                    episodeId = cursor.getLong(1),
+                    positionSeconds = cursor.getLong(2),
+                    note = cursor.getStringOrNull(3),
+                    createdAt = cursor.getLong(4),
+                )
+            } else {
+                null
+            }
+        }
+    }
+
     suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) = withContext(Dispatchers.IO) {
         val values = ContentValues().apply {
             if (note == null) putNull("note") else put("note", note)

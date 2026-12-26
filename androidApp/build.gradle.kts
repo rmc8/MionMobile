@@ -8,7 +8,7 @@ android {
     namespace = "com.rmc8.mionmobile"
     compileSdk = 37
 
-    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.1.4"
+    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.1.5"
     val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
     defaultConfig {

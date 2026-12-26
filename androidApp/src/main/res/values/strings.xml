@@ -326,6 +326,12 @@
     <string name="settings_gpodder_background_sync">Background sync</string>
     <string name="settings_gpodder_wifi_only">Wi-Fi only</string>
     <string name="settings_gpodder_sync_failed">Background sync failed</string>
+    <string name="settings_gpodder_device_caption">Device name</string>
+    <string name="settings_gpodder_devices_load">Devices</string>
+    <string name="settings_gpodder_device_register">Register</string>
+    <string name="settings_gpodder_devices_loaded">%1$d device(s)</string>
+    <string name="settings_gpodder_device_saved">Device saved</string>
+    <string name="settings_mion_pending_operations">Pending offline operations: %1$d</string>
     <string name="settings_connection_title">Connection options</string>
     <string name="settings_allow_self_signed">Allow self-signed certificates</string>
     <string name="settings_user_agent">User-Agent</string>

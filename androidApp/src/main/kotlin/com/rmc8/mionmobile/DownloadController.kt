@@ -5,6 +5,7 @@ import com.rmc8.mionmobile.ui.formatErrorMessage
 import com.rmc8.mionmobile.shared.DownloadRecord
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.LibraryRepository
+import com.rmc8.mionmobile.shared.buildMionMediaUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -93,10 +94,23 @@ internal class DownloadController(
         val job = scope.launch {
             var lastPercent = -1
             try {
+                val prefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+                val mionBaseUrl = prefs.getString("mion-server-url", "").orEmpty().trim()
+                val mionApiKey = prefs.getString("mion-api-key", "").orEmpty().trim()
+                val remoteId = repository.episodeRemoteId(episode.id)
+                val mionUrl = if (mionBaseUrl.isNotEmpty() && mionApiKey.isNotEmpty() && remoteId != null) {
+                    buildMionMediaUrl(mionBaseUrl, remoteId)
+                } else {
+                    null
+                }
+                val networkOptions = ConnectionSettings.load(prefs).toNetworkOptions()
                 val (path, size) = EpisodeDownloader.download(
                     downloadsDir = downloadsDir,
                     episodeId = episode.id,
-                    audioUrl = episode.audioUrl,
+                    audioUrl = mionUrl ?: episode.audioUrl,
+                    networkOptions = networkOptions,
+                    mionBaseUrl = mionBaseUrl,
+                    mionApiKey = mionApiKey,
                     onProgress = { downloaded, total ->
                         if (total > 0L) {
                             val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)

@@ -36,12 +36,17 @@ internal fun SettingsNavEntry(
     val mionTesting by viewModel.mionTesting.collectAsStateWithLifecycle()
     val mionSyncing by viewModel.mionSyncing.collectAsStateWithLifecycle()
     val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
+    val mionPendingOutboxCount by viewModel.mionPendingOutboxCount.collectAsStateWithLifecycle()
+    val mionPendingOutboxError by viewModel.mionPendingOutboxError.collectAsStateWithLifecycle()
     val gpodderServerUrl by viewModel.gpodderServerUrl.collectAsStateWithLifecycle()
     val gpodderUsername by viewModel.gpodderUsername.collectAsStateWithLifecycle()
     val gpodderSecret by viewModel.gpodderSecret.collectAsStateWithLifecycle()
     val gpodderDeviceId by viewModel.gpodderDeviceId.collectAsStateWithLifecycle()
     val gpodderSyncing by viewModel.gpodderSyncing.collectAsStateWithLifecycle()
     val gpodderStatus by viewModel.gpodderStatus.collectAsStateWithLifecycle()
+    val gpodderDevices by viewModel.gpodderDevices.collectAsStateWithLifecycle()
+    val gpodderDevicesLoading by viewModel.gpodderDevicesLoading.collectAsStateWithLifecycle()
+    val gpodderDevicesStatus by viewModel.gpodderDevicesStatus.collectAsStateWithLifecycle()
     val biometricLockEnabled by viewModel.biometricLockEnabled.collectAsStateWithLifecycle()
     val backgroundSyncEnabled by viewModel.backgroundSyncEnabled.collectAsStateWithLifecycle()
     val wifiOnlySync by viewModel.wifiOnlySync.collectAsStateWithLifecycle()
@@ -98,12 +103,17 @@ internal fun SettingsNavEntry(
             mionTesting = mionTesting,
             mionSyncing = mionSyncing,
             mionConnectionStatus = mionConnectionStatus,
+            mionPendingOutboxCount = mionPendingOutboxCount,
+            mionPendingOutboxError = mionPendingOutboxError,
             gpodderServerUrl = gpodderServerUrl,
             gpodderUsername = gpodderUsername,
             gpodderSecret = gpodderSecret,
             gpodderDeviceId = gpodderDeviceId,
             gpodderSyncing = gpodderSyncing,
             gpodderStatus = gpodderStatus,
+            gpodderDevices = gpodderDevices,
+            gpodderDevicesLoading = gpodderDevicesLoading,
+            gpodderDevicesStatus = gpodderDevicesStatus,
             backgroundSyncEnabled = backgroundSyncEnabled,
             wifiOnlySync = wifiOnlySync,
             connectionSettings = connectionSettings,
@@ -154,6 +164,8 @@ internal fun SettingsNavEntry(
             onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
             onDownloadMionBackup = launchers.exportMionBackup,
             onSyncGpodder = viewModel::syncGpodder,
+            onLoadGpodderDevices = viewModel::loadGpodderDevices,
+            onSaveGpodderDevice = viewModel::saveGpodderDevice,
             onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
             onToggleWifiOnly = viewModel::setWifiOnlySync,
             onUpdateConnectionSettings = viewModel::updateConnectionSettings,

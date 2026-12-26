@@ -155,6 +155,27 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
         )
         """.trimIndent(),
     )
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS sync_outbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            remote_podcast_id INTEGER,
+            feed_url TEXT,
+            remote_episode_id INTEGER,
+            episode_guid TEXT,
+            completed INTEGER,
+            duration_seconds INTEGER,
+            position_seconds INTEGER,
+            note TEXT,
+            play_next INTEGER NOT NULL DEFAULT 0,
+            remote_episode_ids TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT
+        )
+        """.trimIndent(),
+    )
 }
 
 private fun ensureColumnExists(

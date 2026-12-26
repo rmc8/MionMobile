@@ -175,6 +175,15 @@ internal class AndroidPodcastDao(private val database: AndroidLibraryDatabase) {
         Unit
     }
 
+    suspend fun getPodcastRemoteId(feedUrl: String): Long? = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            "SELECT remote_id FROM podcasts WHERE feed_url = ?",
+            arrayOf(feedUrl.trim()),
+        ).use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+        }
+    }
+
     suspend fun ensureLocalPodcast(feedUrl: String, title: String): Podcast = withContext(Dispatchers.IO) {
         db.rawQuery(
             "SELECT id, title, author, feed_url, image_url, description, is_favorited FROM podcasts WHERE feed_url = ?",

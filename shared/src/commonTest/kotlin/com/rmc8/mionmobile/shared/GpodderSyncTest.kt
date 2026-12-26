@@ -52,6 +52,16 @@ class GpodderSyncTest {
             uploadedActions += actions
             return Result.success(1_700_000_200L)
         }
+
+        override suspend fun fetchDevices(config: GpodderServerConfig): Result<List<GpodderDevice>> =
+            Result.success(emptyList())
+
+        override suspend fun saveDevice(
+            config: GpodderServerConfig,
+            caption: String,
+            type: String,
+        ): Result<GpodderDevice> =
+            Result.success(GpodderDevice(config.normalizedDeviceId, caption, type, 0))
     }
 
     private class MinimalGpodderStore : LibraryStore {
@@ -154,6 +164,7 @@ class GpodderSyncTest {
         }
 
         override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) {}
+        override suspend fun getPodcastRemoteId(feedUrl: String): Long? = null
         override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) {}
         override suspend fun getEpisodeRemoteId(episodeId: Long): Long? = null
         override suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long? = null
@@ -170,6 +181,7 @@ class GpodderSyncTest {
         override suspend fun listBookmarks(episodeId: Long): List<Bookmark> = emptyList()
         override suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark =
             error("unused")
+        override suspend fun getBookmark(bookmarkId: Long): Bookmark? = null
         override suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) {}
         override suspend fun deleteBookmark(bookmarkId: Long) {}
         override suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long) {}
@@ -216,6 +228,10 @@ class GpodderSyncTest {
         override suspend fun listFolders(): List<PodcastFolder> = emptyList()
         override suspend fun getPodcastFolder(podcastId: Long): PodcastFolder? = null
         override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) {}
+        override suspend fun enqueueOutbox(operation: MionOutboxOperation) {}
+        override suspend fun listOutbox(limit: Int): List<MionOutboxOperation> = emptyList()
+        override suspend fun deleteOutbox(id: Long) {}
+        override suspend fun markOutboxFailed(id: Long, error: String) {}
     }
 
     private fun validConfig() = GpodderServerConfig(

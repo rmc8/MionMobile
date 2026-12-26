@@ -25,6 +25,7 @@ interface LibraryStore {
         observedAtMs: Long,
     ): Boolean
     suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long)
+    suspend fun getPodcastRemoteId(feedUrl: String): Long?
     suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long)
     suspend fun getEpisodeRemoteId(episodeId: Long): Long?
     suspend fun findEpisodeIdByRemoteId(remoteId: Long): Long?
@@ -40,6 +41,7 @@ interface LibraryStore {
     suspend fun listHistory(limit: Int): List<EpisodeView>
     suspend fun listBookmarks(episodeId: Long): List<Bookmark>
     suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?, createdAt: Long): Bookmark
+    suspend fun getBookmark(bookmarkId: Long): Bookmark?
     suspend fun updateBookmarkNote(bookmarkId: Long, note: String?)
     suspend fun deleteBookmark(bookmarkId: Long)
     suspend fun recordListening(episodeId: Long, podcastId: Long, listenedSeconds: Long, occurredAt: Long)
@@ -84,6 +86,10 @@ interface LibraryStore {
     suspend fun listFolders(): List<PodcastFolder>
     suspend fun getPodcastFolder(podcastId: Long): PodcastFolder?
     suspend fun setPodcastFolder(podcastId: Long, folderId: Long?)
+    suspend fun enqueueOutbox(operation: MionOutboxOperation)
+    suspend fun listOutbox(limit: Int): List<MionOutboxOperation>
+    suspend fun deleteOutbox(id: Long)
+    suspend fun markOutboxFailed(id: Long, error: String)
 }
 
 interface RssFetcher {

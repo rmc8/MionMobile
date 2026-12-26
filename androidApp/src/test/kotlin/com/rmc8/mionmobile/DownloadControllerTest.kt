@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +28,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -41,6 +43,8 @@ class DownloadControllerTest {
     private val messages = mutableListOf<String>()
     private val serverStatus = AtomicReference(200)
     private val serverBody = AtomicReference("podcast-audio".toByteArray())
+    private val requestPaths = CopyOnWriteArrayList<String>()
+    private val requestHeaders = CopyOnWriteArrayList<Map<String, String>>()
 
     private val unusedFetcher = object : RssFetcher {
         override suspend fun fetch(url: String): ParsedFeed = error("not used")
@@ -59,6 +63,10 @@ class DownloadControllerTest {
         controller = DownloadController(app, repository, scope, settings) { messages += it }
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
+            requestPaths += exchange.requestURI.path
+            requestHeaders += exchange.requestHeaders.entries.associate {
+                it.key.lowercase() to it.value.joinToString(",")
+            }
             val status = serverStatus.get()
             val bytes = serverBody.get()
             exchange.sendResponseHeaders(status, if (status == 200) bytes.size.toLong() else -1)
@@ -140,6 +148,28 @@ class DownloadControllerTest {
         val downloadsDir = File(app.filesDir, "downloads")
         assertFalse(File(downloadsDir, "ep_3.part").exists())
         assertFalse(File(downloadsDir, "ep_3.audio").exists())
+    }
+
+    @Test
+    fun downloadsMionEpisodeThroughAuthenticatedMediaEndpoint() {
+        val baseUrl = "http://127.0.0.1:${server.address.port}"
+        app.getSharedPreferences("mion_prefs", 0).edit()
+            .putString("mion-server-url", baseUrl)
+            .putString("mion-api-key", "mion-secret")
+            .commit()
+        val imported = runBlocking {
+            repository.importLocalAudio("Local", "Track", "file:///tmp/local-audio.mp3", 60, 1L)
+        }
+        runBlocking {
+            repository.setEpisodeRemoteId("local://audio", imported.guid, 55L)
+        }
+
+        controller.toggleDownload(imported)
+        waitUntil { imported.id in controller.downloads.value && imported.id !in controller.downloadingIds.value }
+
+        assertEquals("/media/episodes/55", requestPaths.last())
+        assertEquals("mion-secret", requestHeaders.last()["x-api-key"])
+        assertTrue(File(controller.downloads.value.getValue(imported.id).localPath).exists())
     }
 
     @Test

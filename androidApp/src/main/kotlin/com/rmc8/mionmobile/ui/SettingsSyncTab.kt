@@ -44,12 +44,17 @@ internal fun SettingsSyncTab(
     val mionTesting = state.mionTesting
     val mionSyncing = state.mionSyncing
     val mionConnectionStatus = state.mionConnectionStatus
+    val mionPendingOutboxCount = state.mionPendingOutboxCount
+    val mionPendingOutboxError = state.mionPendingOutboxError
     val gpodderServerUrl = state.gpodderServerUrl
     val gpodderUsername = state.gpodderUsername
     val gpodderSecret = state.gpodderSecret
     val gpodderDeviceId = state.gpodderDeviceId
     val gpodderSyncing = state.gpodderSyncing
     val gpodderStatus = state.gpodderStatus
+    val gpodderDevices = state.gpodderDevices
+    val gpodderDevicesLoading = state.gpodderDevicesLoading
+    val gpodderDevicesStatus = state.gpodderDevicesStatus
     val backgroundSyncEnabled = state.backgroundSyncEnabled
     val wifiOnlySync = state.wifiOnlySync
     val connectionSettings = state.connectionSettings
@@ -58,6 +63,8 @@ internal fun SettingsSyncTab(
     val onScanMionQr = actions.onScanMionQr
     val onDownloadMionBackup = actions.onDownloadMionBackup
     val onSyncGpodder = actions.onSyncGpodder
+    val onLoadGpodderDevices = actions.onLoadGpodderDevices
+    val onSaveGpodderDevice = actions.onSaveGpodderDevice
     val onToggleBackgroundSync = actions.onToggleBackgroundSync
     val onToggleWifiOnly = actions.onToggleWifiOnly
     val onUpdateConnectionSettings = actions.onUpdateConnectionSettings
@@ -75,6 +82,7 @@ internal fun SettingsSyncTab(
     var gpodderUserInput by remember(gpodderUsername) { mutableStateOf(gpodderUsername) }
     var gpodderSecretInput by remember(gpodderSecret) { mutableStateOf(gpodderSecret) }
     var gpodderDeviceInput by remember(gpodderDeviceId) { mutableStateOf(gpodderDeviceId) }
+    var gpodderCaptionInput by remember(gpodderDeviceId) { mutableStateOf(gpodderDeviceId) }
     val context = LocalContext.current
     val discovery = remember(context) { MionMdnsDiscovery(context) }
     var discoveredServers by remember { mutableStateOf<List<MionMdnsDiscovery.Server>>(emptyList()) }
@@ -243,6 +251,20 @@ internal fun SettingsSyncTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (mionPendingOutboxCount > 0) {
+            Text(
+                text = stringResource(R.string.settings_mion_pending_operations, mionPendingOutboxCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            mionPendingOutboxError?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         OutlinedButton(
             onClick = onDownloadMionBackup,
             enabled = !mionTesting && !mionSyncing && serverUrlInput.isNotBlank(),
@@ -310,27 +332,93 @@ internal fun SettingsSyncTab(
             colors = mionOutlineTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = {
-                onSyncGpodder(gpodderUrlInput, gpodderUserInput, gpodderSecretInput, gpodderDeviceInput)
-            },
-            enabled = !gpodderSyncing && gpodderUrlInput.isNotBlank() && gpodderUserInput.isNotBlank() && gpodderSecretInput.isNotBlank(),
+        OutlinedTextField(
+            value = gpodderCaptionInput,
+            onValueChange = { gpodderCaptionInput = it },
+            label = { Text(stringResource(R.string.settings_gpodder_device_caption)) },
+            singleLine = true,
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.height(36.dp),
+            colors = mionOutlineTextFieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(
-                    if (gpodderSyncing) R.string.settings_gpodder_syncing else R.string.settings_gpodder_sync,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-            )
+            Button(
+                onClick = {
+                    onSyncGpodder(gpodderUrlInput, gpodderUserInput, gpodderSecretInput, gpodderDeviceInput)
+                },
+                enabled = !gpodderSyncing && gpodderUrlInput.isNotBlank() && gpodderUserInput.isNotBlank() && gpodderSecretInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (gpodderSyncing) R.string.settings_gpodder_syncing else R.string.settings_gpodder_sync,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    onLoadGpodderDevices(gpodderUrlInput, gpodderUserInput, gpodderSecretInput)
+                },
+                enabled = !gpodderDevicesLoading && gpodderUrlInput.isNotBlank() && gpodderUserInput.isNotBlank() && gpodderSecretInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_gpodder_devices_load),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    onSaveGpodderDevice(
+                        gpodderUrlInput,
+                        gpodderUserInput,
+                        gpodderSecretInput,
+                        gpodderDeviceInput,
+                        gpodderCaptionInput,
+                    )
+                },
+                enabled = !gpodderDevicesLoading && gpodderUrlInput.isNotBlank() && gpodderUserInput.isNotBlank() && gpodderSecretInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_gpodder_device_register),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
         gpodderStatus?.let { status ->
             Text(
                 text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        gpodderDevicesStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        gpodderDevices.forEach { device ->
+            Text(
+                text = "${device.caption} (${device.id}) · ${device.type} · ${device.subscriptions}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

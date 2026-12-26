@@ -41,6 +41,7 @@ class MionLibrarySyncService(
         deviceId: String = "mionmobile",
     ): Result<MionLibrarySyncReport> = runCatching {
         require(config.isValid) { "Invalid Mion configuration" }
+        val outboxResult = replayMionOutbox(repository, client, config)
         val subscriptionResult = syncSubscriptions(config, knownSubscriptions)
         val remoteIdByFeed = subscriptionResult.remoteIdByFeed
         var mappedPodcasts = 0
@@ -141,7 +142,7 @@ class MionLibrarySyncService(
             mappedPodcasts = mappedPodcasts,
             mappedEpisodes = mappedEpisodes,
             uploadedProgress = updates.size,
-            importedBookmarks = bookmarkResult.imported,
+            importedBookmarks = bookmarkResult.imported + outboxResult.addedBookmarks,
             syncedQueueItems = queueResult.syncedItems,
             syncedPlaylists = syncedPlaylists,
             appliedRemoteProgress = appliedRemoteProgress,
@@ -152,13 +153,15 @@ class MionLibrarySyncService(
             addedSubscriptions = subscriptionResult.addedLocal,
             uploadedSubscriptions = subscriptionResult.uploaded,
             removedLocalSubscriptions = subscriptionResult.removedLocal,
-            removedRemoteSubscriptions = subscriptionResult.removedRemote,
+            removedRemoteSubscriptions = subscriptionResult.removedRemote + outboxResult.unsubscribedPodcasts,
             activeRemoteSubscriptions = subscriptionResult.activeRemoteCount,
             subscriptionBaseline = subscriptionResult.baseline,
             appliedRemoteBookmarks = bookmarkResult.appliedRemote,
             deletedLocalBookmarks = bookmarkResult.deletedLocal,
-            deletedRemoteBookmarks = bookmarkResult.deletedRemote,
+            deletedRemoteBookmarks = bookmarkResult.deletedRemote + outboxResult.deletedBookmarks,
             bookmarkBaseline = bookmarkResult.baseline,
+            replayedOutboxOperations = outboxResult.replayed,
+            pendingOutboxOperations = outboxResult.remaining,
         )
     }
 
@@ -219,7 +222,7 @@ class MionLibrarySyncService(
             if (url in diff.localAdded) continue
             val local = localByUrl[url]
             if (local != null) {
-                repository.removePodcast(local.id)
+                repository.removePodcast(local.id, recordOutbox = false)
                 removedLocal++
             }
             nextBaseline.remove(url)

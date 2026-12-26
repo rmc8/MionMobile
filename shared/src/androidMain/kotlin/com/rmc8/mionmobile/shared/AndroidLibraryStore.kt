@@ -7,6 +7,7 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     private val queue = AndroidQueueDao(database)
     private val stats = AndroidStatsDao(database)
     private val media = AndroidMediaDao(database)
+    private val outbox = AndroidOutboxDao(database)
 
     override suspend fun listPodcasts(): List<Podcast> = podcasts.listPodcasts()
 
@@ -49,6 +50,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun setPodcastRemoteId(feedUrl: String, remoteId: Long) =
         podcasts.setPodcastRemoteId(feedUrl, remoteId)
+
+    override suspend fun getPodcastRemoteId(feedUrl: String): Long? =
+        podcasts.getPodcastRemoteId(feedUrl)
 
     override suspend fun setEpisodeRemoteId(podcastFeedUrl: String, episodeGuid: String, remoteId: Long) =
         episodes.setEpisodeRemoteId(podcastFeedUrl, episodeGuid, remoteId)
@@ -93,6 +97,8 @@ class AndroidLibraryStore(path: String) : LibraryStore {
         note: String?,
         createdAt: Long,
     ): Bookmark = media.addBookmark(episodeId, positionSeconds, note, createdAt)
+
+    override suspend fun getBookmark(bookmarkId: Long): Bookmark? = media.getBookmark(bookmarkId)
 
     override suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) =
         media.updateBookmarkNote(bookmarkId, note)
@@ -197,4 +203,12 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun setPodcastFolder(podcastId: Long, folderId: Long?) =
         podcasts.setPodcastFolder(podcastId, folderId)
+
+    override suspend fun enqueueOutbox(operation: MionOutboxOperation) = outbox.enqueue(operation)
+
+    override suspend fun listOutbox(limit: Int): List<MionOutboxOperation> = outbox.list(limit)
+
+    override suspend fun deleteOutbox(id: Long) = outbox.delete(id)
+
+    override suspend fun markOutboxFailed(id: Long, error: String) = outbox.markFailed(id, error)
 }

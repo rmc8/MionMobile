@@ -176,6 +176,7 @@ interface MionClient {
     suspend fun addQueueItem(config: MionServerConfig, episodeId: Long, playNext: Boolean): Result<Unit>
     suspend fun removeQueueItem(config: MionServerConfig, episodeId: Long): Result<Unit>
     suspend fun reorderQueue(config: MionServerConfig, episodeIds: List<Long>): Result<Unit>
+    suspend fun clearQueue(config: MionServerConfig): Result<Unit>
     suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>>
     suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long>
     suspend fun fetchPlaylistEpisodeIds(config: MionServerConfig, playlistId: Long): Result<List<Long>>
@@ -212,4 +213,6 @@ data class MionLibrarySyncReport(
     val deletedLocalBookmarks: Int = 0,
     val deletedRemoteBookmarks: Int = 0,
     val bookmarkBaseline: Set<String> = emptySet(),
+    val replayedOutboxOperations: Int = 0,
+    val pendingOutboxOperations: Int = 0,
 )

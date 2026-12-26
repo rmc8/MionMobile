@@ -93,6 +93,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mionTesting: StateFlow<Boolean> = mionSync.testing
     val mionSyncing: StateFlow<Boolean> = mionSync.syncing
     val mionConnectionStatus: StateFlow<String?> = mionSync.connectionStatus
+    val mionPendingOutboxCount: StateFlow<Int> = mionSync.pendingOutboxCount
+    val mionPendingOutboxError: StateFlow<String?> = mionSync.pendingOutboxError
 
     private val gpodderSync = GpodderSyncManager(
         context = application,
@@ -110,6 +112,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val gpodderDeviceId: StateFlow<String> = gpodderSync.deviceId
     val gpodderSyncing: StateFlow<Boolean> = gpodderSync.syncing
     val gpodderStatus: StateFlow<String?> = gpodderSync.status
+    val gpodderDevices: StateFlow<List<com.rmc8.mionmobile.shared.GpodderDevice>> = gpodderSync.devices
+    val gpodderDevicesLoading: StateFlow<Boolean> = gpodderSync.devicesLoading
+    val gpodderDevicesStatus: StateFlow<String?> = gpodderSync.devicesStatus
 
     private val directoryController = DirectoryController(
         repository = RepositoryDirectorySource(repository),
@@ -469,7 +474,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val apiKey = mionApiKey.value.trim()
         if (baseUrl.isEmpty() || apiKey.isEmpty()) return null
         val remoteId = repository.episodeRemoteId(episodeId) ?: return null
-        return "$baseUrl/media/episodes/$remoteId"
+        return com.rmc8.mionmobile.shared.buildMionMediaUrl(baseUrl, remoteId)
     }
 
     fun loadTranscript(episodeId: Long) = insights.loadTranscript(episodeId)
@@ -484,6 +489,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncGpodder(baseUrl: String, username: String, secret: String, deviceId: String) {
         gpodderSync.sync(baseUrl, username, secret, deviceId)
+    }
+
+    fun loadGpodderDevices(baseUrl: String, username: String, secret: String) {
+        gpodderSync.loadDevices(baseUrl, username, secret)
+    }
+
+    fun saveGpodderDevice(baseUrl: String, username: String, secret: String, deviceId: String, caption: String) {
+        gpodderSync.saveDevice(baseUrl, username, secret, deviceId, caption)
     }
 
     fun exportOpmlText(): String = localData.exportOpmlText()

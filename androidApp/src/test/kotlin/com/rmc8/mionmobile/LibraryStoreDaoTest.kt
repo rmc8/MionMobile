@@ -3,6 +3,8 @@ package com.rmc8.mionmobile
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import com.rmc8.mionmobile.shared.AndroidLibraryStore
+import com.rmc8.mionmobile.shared.MionOutboxOperation
+import com.rmc8.mionmobile.shared.MionOutboxType
 import com.rmc8.mionmobile.shared.ParsedEpisode
 import com.rmc8.mionmobile.shared.ParsedFeed
 import kotlinx.coroutines.runBlocking
@@ -107,6 +109,47 @@ class LibraryStoreDaoTest {
         assertTrue(store.listRecentEpisodes(10, 0, query = "%").none { it.episode.guid == "a1" })
         val literalUnderscore = store.listRecentEpisodes(10, 0, query = "done_!")
         assertEquals(listOf("a2"), literalUnderscore.map { it.episode.guid })
+    }
+
+    @Test
+    fun outboxPersistsAcrossReopenAndTracksFailures() = runBlocking {
+        val path = newPath()
+        val store = AndroidLibraryStore(path)
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.QUEUE_REORDER,
+                createdAt = 123L,
+                remoteEpisodeIds = listOf(10L, 20L),
+                playNext = true,
+                note = "n",
+            ),
+        )
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.UNSUBSCRIBE_PODCAST,
+                createdAt = 124L,
+                remotePodcastId = 500L,
+                feedUrl = "https://example.com/feed.xml",
+            ),
+        )
+        val initial = store.listOutbox(10)
+        assertEquals(2, initial.size)
+        assertEquals(listOf(10L, 20L), initial[0].remoteEpisodeIds)
+        assertTrue(initial[0].playNext)
+        assertEquals("n", initial[0].note)
+        assertEquals(500L, initial[1].remotePodcastId)
+
+        store.markOutboxFailed(initial[0].id, "network error")
+
+        val reopened = AndroidLibraryStore(path)
+        val pending = reopened.listOutbox(10)
+        assertEquals(2, pending.size)
+        assertEquals(1, pending[0].attempts)
+        assertEquals("network error", pending[0].lastError)
+        assertEquals(0, pending[1].attempts)
+
+        reopened.deleteOutbox(pending[0].id)
+        assertEquals(1, AndroidLibraryStore(path).listOutbox(10).size)
     }
 
     @Test

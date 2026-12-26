@@ -1,5 +1,6 @@
 package com.rmc8.mionmobile
 
+import com.rmc8.mionmobile.shared.GpodderDevice
 import com.rmc8.mionmobile.ui.AccentColor
 import com.rmc8.mionmobile.ui.AppLanguage
 import com.rmc8.mionmobile.ui.PlaybackSettings
@@ -44,12 +45,17 @@ internal data class SettingsSyncState(
     val mionTesting: Boolean,
     val mionSyncing: Boolean,
     val mionConnectionStatus: String?,
+    val mionPendingOutboxCount: Int,
+    val mionPendingOutboxError: String?,
     val gpodderServerUrl: String,
     val gpodderUsername: String,
     val gpodderSecret: String,
     val gpodderDeviceId: String,
     val gpodderSyncing: Boolean,
     val gpodderStatus: String?,
+    val gpodderDevices: List<GpodderDevice>,
+    val gpodderDevicesLoading: Boolean,
+    val gpodderDevicesStatus: String?,
     val backgroundSyncEnabled: Boolean,
     val wifiOnlySync: Boolean,
     val connectionSettings: ConnectionSettings,
@@ -65,6 +71,8 @@ internal data class SettingsSyncActions(
     val onScanMionQr: () -> Unit,
     val onDownloadMionBackup: () -> Unit,
     val onSyncGpodder: (String, String, String, String) -> Unit,
+    val onLoadGpodderDevices: (String, String, String) -> Unit,
+    val onSaveGpodderDevice: (String, String, String, String, String) -> Unit,
     val onToggleBackgroundSync: (Boolean) -> Unit,
     val onToggleWifiOnly: (Boolean) -> Unit,
     val onUpdateConnectionSettings: (ConnectionSettings) -> Unit,

@@ -38,6 +38,7 @@ class SyncManagersTest {
     private lateinit var baseUrl: String
     private val routes = mutableMapOf<String, Pair<Int, ByteArray>>()
     private val requests = CopyOnWriteArrayList<String>()
+    private val observedRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
 
     @Before
     fun setUp() {
@@ -54,8 +55,13 @@ class SyncManagersTest {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             val path = exchange.requestURI.path
-            requests += path + exchange.requestURI.rawQuery?.let { "?$it" }.orEmpty()
-            exchange.requestBody.readBytes()
+            val query = exchange.requestURI.rawQuery?.let { "?$it" }.orEmpty()
+            requests += path + query
+            observedRequests += Triple(
+                exchange.requestMethod,
+                path + query,
+                exchange.requestBody.bufferedReader().use { it.readText() },
+            )
             val (status, bytes) = routes[path] ?: (404 to ByteArray(0))
             exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
             if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
@@ -175,6 +181,35 @@ class SyncManagersTest {
         assertEquals("user", prefs.getString("gpodder-username", null))
         assertEquals("secret", prefs.getString("gpodder-secret", null))
         assertEquals("mionmobile", prefs.getString("gpodder-device-id", null))
+    }
+
+    @Test
+    fun gpodderDevicesLoadAndSaveThroughServerApi() {
+        route(
+            "/api/2/devices/user",
+            body = """[{"id":"phone","caption":"Pixel","type":"mobile","subscriptions":4}]""",
+        )
+        route(
+            "/api/2/devices/user/phone",
+            body = """{"id":"phone","caption":"My Pixel","type":"mobile","subscriptions":4}""",
+        )
+        val manager = gpodderManager()
+
+        manager.loadDevices(baseUrl, " user ", " secret ")
+        waitUntil { !manager.devicesLoading.value && manager.devicesStatus.value != null }
+        assertEquals(1, manager.devices.value.size)
+        assertEquals("phone", manager.devices.value.single().id)
+        assertEquals("Pixel", manager.devices.value.single().caption)
+        assertEquals(4, manager.devices.value.single().subscriptions)
+        assertEquals(app.getString(R.string.settings_gpodder_devices_loaded, 1), manager.devicesStatus.value)
+        assertTrue(observedRequests.any { it.first == "GET" && it.second == "/api/2/devices/user" })
+
+        manager.saveDevice(baseUrl, "user", "secret", " phone ", "  My Pixel  ")
+        waitUntil { !manager.devicesLoading.value && manager.devices.value.single().caption == "My Pixel" }
+        assertEquals(app.getString(R.string.settings_gpodder_device_saved), manager.devicesStatus.value)
+        val saved = observedRequests.last { it.first == "POST" && it.second == "/api/2/devices/user/phone" }
+        assertTrue(saved.third.contains("\"caption\":\"My Pixel\""))
+        assertTrue(saved.third.contains("\"type\":\"mobile\""))
     }
 
     @Test

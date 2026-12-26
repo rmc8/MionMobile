@@ -47,7 +47,21 @@ class LibraryRepository(
 
     suspend fun episodes(podcastId: Long): List<Episode> = store.listEpisodes(podcastId)
 
-    suspend fun removePodcast(podcastId: Long) {
+    suspend fun removePodcast(podcastId: Long, recordOutbox: Boolean = true) {
+        if (recordOutbox) {
+            val podcast = _podcasts.value.firstOrNull { it.id == podcastId }
+            val remoteId = podcast?.feedUrl?.let { store.getPodcastRemoteId(it) }
+            if (podcast != null && remoteId != null) {
+                store.enqueueOutbox(
+                    MionOutboxOperation(
+                        type = MionOutboxType.UNSUBSCRIBE_PODCAST,
+                        createdAt = now(),
+                        remotePodcastId = remoteId,
+                        feedUrl = podcast.feedUrl,
+                    ),
+                )
+            }
+        }
         store.deletePodcast(podcastId)
         _podcasts.value = store.listPodcasts()
     }
@@ -138,18 +152,60 @@ class LibraryRepository(
     suspend fun queue(): List<QueueItemView> = store.listQueue()
 
     suspend fun enqueue(episodeId: Long, playNext: Boolean = false) {
-        store.enqueue(episodeId = episodeId, playNext = playNext, addedAt = now())
+        val createdAt = now()
+        val remoteId = store.getEpisodeRemoteId(episodeId)
+        if (remoteId != null) {
+            store.enqueueOutbox(
+                MionOutboxOperation(
+                    type = MionOutboxType.QUEUE_ADD,
+                    createdAt = createdAt,
+                    remoteEpisodeId = remoteId,
+                    playNext = playNext,
+                ),
+            )
+        }
+        store.enqueue(episodeId = episodeId, playNext = playNext, addedAt = createdAt)
     }
 
     suspend fun removeFromQueue(episodeId: Long) {
+        val remoteId = store.getEpisodeRemoteId(episodeId)
+        if (remoteId != null) {
+            store.enqueueOutbox(
+                MionOutboxOperation(
+                    type = MionOutboxType.QUEUE_REMOVE,
+                    createdAt = now(),
+                    remoteEpisodeId = remoteId,
+                ),
+            )
+        }
         store.removeFromQueue(episodeId)
     }
 
-    suspend fun reorderQueue(episodeIds: List<Long>) {
+    suspend fun reorderQueue(episodeIds: List<Long>, recordOutbox: Boolean = true) {
+        if (recordOutbox && episodeIds.isNotEmpty()) {
+            val remoteIds = episodeIds.mapNotNull { store.getEpisodeRemoteId(it) }.distinct()
+            if (remoteIds.isNotEmpty()) {
+                store.enqueueOutbox(
+                    MionOutboxOperation(
+                        type = MionOutboxType.QUEUE_REORDER,
+                        createdAt = now(),
+                        remoteEpisodeIds = remoteIds,
+                    ),
+                )
+            }
+        }
         store.reorderQueue(episodeIds)
     }
 
-    suspend fun clearQueue() {
+    suspend fun clearQueue(recordOutbox: Boolean = true) {
+        if (recordOutbox) {
+            store.enqueueOutbox(
+                MionOutboxOperation(
+                    type = MionOutboxType.QUEUE_CLEAR,
+                    createdAt = now(),
+                ),
+            )
+        }
         store.clearQueue()
     }
 
@@ -158,11 +214,24 @@ class LibraryRepository(
     suspend fun episodeView(episodeId: Long): EpisodeView? = store.getEpisodeView(episodeId)
 
     suspend fun setEpisodeCompleted(episodeId: Long, completed: Boolean, durationMs: Long) {
+        val updatedAt = now()
+        val remoteId = store.getEpisodeRemoteId(episodeId)
+        if (remoteId != null) {
+            store.enqueueOutbox(
+                MionOutboxOperation(
+                    type = MionOutboxType.EPISODE_COMPLETED,
+                    createdAt = updatedAt,
+                    remoteEpisodeId = remoteId,
+                    completed = completed,
+                    durationSeconds = durationMs.coerceAtLeast(0L) / 1000L,
+                ),
+            )
+        }
         store.setEpisodeCompleted(
             episodeId = episodeId,
             completed = completed,
             durationMs = durationMs.coerceAtLeast(0L),
-            updatedAt = now(),
+            updatedAt = updatedAt,
         )
     }
 
@@ -170,31 +239,74 @@ class LibraryRepository(
 
     suspend fun bookmarks(episodeId: Long): List<Bookmark> = store.listBookmarks(episodeId)
 
-    suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?): Bookmark =
-        store.addBookmark(
+    suspend fun addBookmark(episodeId: Long, positionSeconds: Long, note: String?): Bookmark {
+        val createdAt = now()
+        val bookmark = store.addBookmark(
             episodeId = episodeId,
             positionSeconds = positionSeconds.coerceAtLeast(0L),
             note = note?.trim()?.takeIf { it.isNotEmpty() },
-            createdAt = now(),
+            createdAt = createdAt,
         )
+        recordBookmarkAddOutbox(episodeId, bookmark, createdAt)
+        return bookmark
+    }
 
     suspend fun addBookmarkAt(
         episodeId: Long,
         positionSeconds: Long,
         note: String?,
         createdAt: Long,
-    ): Bookmark = store.addBookmark(
-        episodeId = episodeId,
-        positionSeconds = positionSeconds.coerceAtLeast(0L),
-        note = note?.trim()?.takeIf { it.isNotEmpty() },
-        createdAt = createdAt.coerceAtLeast(1L),
-    )
+        recordOutbox: Boolean = true,
+    ): Bookmark {
+        val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val createdAtMs = createdAt.coerceAtLeast(1L)
+        val bookmark = store.addBookmark(
+            episodeId = episodeId,
+            positionSeconds = positionSeconds.coerceAtLeast(0L),
+            note = normalizedNote,
+            createdAt = createdAtMs,
+        )
+        if (recordOutbox) recordBookmarkAddOutbox(episodeId, bookmark, createdAtMs)
+        return bookmark
+    }
+
+    private suspend fun recordBookmarkAddOutbox(episodeId: Long, bookmark: Bookmark, createdAt: Long) {
+        val remoteId = store.getEpisodeRemoteId(episodeId) ?: return
+        val episode = store.getEpisodeView(episodeId)?.episode ?: return
+        store.enqueueOutbox(
+            MionOutboxOperation(
+                type = MionOutboxType.BOOKMARK_ADD,
+                createdAt = createdAt,
+                remoteEpisodeId = remoteId,
+                episodeGuid = episode.guid,
+                positionSeconds = bookmark.positionSeconds,
+                note = bookmark.note,
+            ),
+        )
+    }
 
     suspend fun updateBookmarkNote(bookmarkId: Long, note: String?) {
         store.updateBookmarkNote(bookmarkId, note?.trim()?.takeIf { it.isNotEmpty() })
     }
 
-    suspend fun deleteBookmark(bookmarkId: Long) {
+    suspend fun deleteBookmark(bookmarkId: Long, recordOutbox: Boolean = true) {
+        if (recordOutbox) {
+            val bookmark = store.getBookmark(bookmarkId)
+            val remoteId = bookmark?.let { store.getEpisodeRemoteId(it.episodeId) }
+            if (bookmark != null && remoteId != null) {
+                val episode = store.getEpisodeView(bookmark.episodeId)?.episode
+                store.enqueueOutbox(
+                    MionOutboxOperation(
+                        type = MionOutboxType.BOOKMARK_DELETE,
+                        createdAt = now(),
+                        remoteEpisodeId = remoteId,
+                        episodeGuid = episode?.guid,
+                        positionSeconds = bookmark.positionSeconds,
+                        note = bookmark.note,
+                    ),
+                )
+            }
+        }
         store.deleteBookmark(bookmarkId)
     }
 
@@ -345,4 +457,17 @@ class LibraryRepository(
             publishedAt = publishedAt,
         )
     }
+
+    suspend fun outboxOperations(limit: Int = 100): List<MionOutboxOperation> =
+        store.listOutbox(limit.coerceAtLeast(1))
+
+    suspend fun deleteOutboxOperation(id: Long) {
+        store.deleteOutbox(id)
+    }
+
+    suspend fun markOutboxOperationFailed(id: Long, error: String) {
+        store.markOutboxFailed(id, error)
+    }
+
+    suspend fun podcastRemoteId(feedUrl: String): Long? = store.getPodcastRemoteId(feedUrl)
 }
