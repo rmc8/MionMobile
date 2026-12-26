@@ -1,7 +1,7 @@
 # Project-specific R8 / ProGuard rules for MionMobile.
-# Note: Release builds currently keep `isMinifyEnabled = false`.
+# Release builds enable R8 minification (see androidApp/build.gradle.kts).
 # Verify Cast, BiometricPrompt, WorkManager, and Navigation 3 routes
-# on a release build before enabling R8 minification in production.
+# on a release build whenever these rules change.
 
 # Preserve source file names and line numbers for readable crash reports.
 -keepattributes SourceFile,LineNumberTable
@@ -24,6 +24,12 @@
 -if @kotlinx.serialization.Serializable class com.rmc8.mionmobile.**
 -keepclassmembers class <1> {
     static <1>$Companion Companion;
+}
+
+# Room database implementations are instantiated reflectively (e.g. WorkManager's WorkDatabase_Impl).
+# Room 2.6.1's consumer rule only keeps the class and strips its no-arg constructor.
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
 }
 
 # WorkManager workers instantiated reflectively by WorkerFactory.
