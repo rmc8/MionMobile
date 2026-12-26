@@ -14,8 +14,6 @@ import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.ListeningStatsSummary
 import com.rmc8.mionmobile.shared.MionAskAnswer
-import com.rmc8.mionmobile.shared.MionErrorCode
-import com.rmc8.mionmobile.shared.MionException
 import com.rmc8.mionmobile.shared.MionSearchResult
 import com.rmc8.mionmobile.shared.MionStatsOverview
 import com.rmc8.mionmobile.shared.MionTranscript
@@ -44,7 +42,7 @@ import java.io.File
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LibraryRepository(
         store = createPlatformStore(File(application.filesDir, "mionmobile.db").absolutePath),
-        fetcher = createRssFetcher(),
+        fetcher = createRssFetcher(defaultUserAgent()),
         onOutboxChanged = { MionBackgroundSync.scheduleImmediateRetry(application) },
     )
     private val settingsStore = MionSettingsStore(application)
@@ -123,7 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val directoryController = DirectoryController(
         repository = RepositoryDirectorySource(repository),
-        directory = createPodcastDirectory(),
+        directory = createPodcastDirectory(defaultUserAgent()),
         scope = viewModelScope,
         mionServerUrl = { mionSync.serverUrl.value },
         mionApiKey = { mionSync.apiKey.value },
@@ -488,7 +486,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { err ->
                 _message.value = formatErrorMessage(
                     getApplication(),
-                    err ?: MionException(MionErrorCode.UNKNOWN),
+                    err,
                     R.string.msg_mion_backup_restore_failed,
                 )
             }

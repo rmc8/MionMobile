@@ -80,6 +80,9 @@ internal fun DiscoverSearchTab(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
                     placeholder = { Text(stringResource(R.string.discover_search_placeholder)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .mionFieldLabel(R.string.discover_search_placeholder),
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -93,7 +96,6 @@ internal fun DiscoverSearchTab(
                     colors = mionTextFieldColors(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch(1) }),
-                    modifier = Modifier.weight(1f),
                 )
                 Button(
                     onClick = { submitSearch(1) },
@@ -367,7 +369,9 @@ internal fun DiscoverRssTab(
                 colors = mionTextFieldColors(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .mionFieldLabel(R.string.discover_rss_label),
             )
             Button(
                 onClick = onSubmit,

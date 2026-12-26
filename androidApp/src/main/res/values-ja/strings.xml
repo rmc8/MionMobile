@@ -145,6 +145,9 @@
     <string name="queue_shuffle">シャッフル</string>
     <string name="queue_auto_play">連続再生</string>
     <string name="queue_clear">クリア</string>
+    <string name="queue_clear_title">キューをクリアしますか？</string>
+    <string name="queue_clear_message">キュー内のエピソードをすべて削除しますか？</string>
+    <string name="queue_clear_confirm">キューをクリア</string>
     <string name="queue_move_up">上へ</string>
     <string name="queue_move_down">下へ</string>
     <string name="queue_remove">外す</string>
@@ -185,6 +188,7 @@
     <string name="episode_show_notes">ショーノート</string>
     <string name="episode_no_notes">ショーノートはありません。</string>
     <string name="bookmark_note_placeholder">メモ（任意）</string>
+    <string name="bookmark_position_label">ブックマーク位置</string>
     <string name="bookmark_add">追加</string>
 
     <!-- Stats -->
@@ -249,6 +253,9 @@
     <string name="favorite_add">お気に入り</string>
     <string name="favorite_remove">お気に入り解除</string>
     <string name="action_more">その他の操作</string>
+    <string name="action_more_for">%1$s のその他の操作</string>
+    <string name="accessibility_label_with_context">%1$s: %2$s</string>
+    <string name="player_seek_bar">再生位置</string>
     <string name="action_play_next">次に再生</string>
     <string name="action_view_details">詳細を開く</string>
     <string name="status_favorites">お気に入り</string>
@@ -273,6 +280,9 @@
     <string name="settings_mion_scan_qr">QR コードで接続</string>
     <string name="msg_qr_invalid">有効な Mion サーバーの QR コードではありませんでした</string>
     <string name="msg_qr_failed">QR スキャナーを起動できませんでした</string>
+    <string name="msg_qr_pairing_expired">この QR コードは期限切れか使用済みです。新しい QR コードを生成してください。</string>
+    <string name="msg_qr_pairing_failed">QR ペアリングコードの交換に失敗しました</string>
+    <string name="settings_mion_backup_admin_required">バックアップと復元には管理者用フル API キーが必要です。</string>
     <string name="settings_tab_general">一般</string>
     <string name="settings_tab_playback">再生</string>
     <string name="settings_tab_data">データ</string>

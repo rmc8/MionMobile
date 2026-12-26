@@ -36,6 +36,7 @@ internal fun SettingsMionBackgroundSection(
                 if (enabled) onSaveCredentials()
                 actions.onToggleMionBackgroundSync(enabled)
             },
+            modifier = Modifier.mionLabel(R.string.settings_mion_background_sync),
         )
     }
     SettingsDivider()
@@ -58,6 +59,7 @@ internal fun SettingsMionBackgroundSection(
         Switch(
             checked = state.mionBackgroundSyncWifiOnly,
             onCheckedChange = actions.onToggleMionBackgroundSyncWifiOnly,
+            modifier = Modifier.mionLabel(R.string.settings_mion_wifi_only),
         )
     }
 }
@@ -72,6 +74,7 @@ internal fun SettingsGpodderBackgroundSection(
         Switch(
             checked = state.backgroundSyncEnabled,
             onCheckedChange = actions.onToggleBackgroundSync,
+            modifier = Modifier.mionLabel(R.string.settings_gpodder_background_sync),
         )
     }
     SettingsDivider()
@@ -79,6 +82,7 @@ internal fun SettingsGpodderBackgroundSection(
         Switch(
             checked = state.wifiOnlySync,
             onCheckedChange = actions.onToggleWifiOnly,
+            modifier = Modifier.mionLabel(R.string.settings_gpodder_wifi_only),
         )
     }
 }
@@ -99,6 +103,7 @@ internal fun SettingsConnectionSection(
             Switch(
                 checked = connectionSettings.allowSelfSignedCerts,
                 onCheckedChange = { onUpdateConnectionSettings(connectionSettings.copy(allowSelfSignedCerts = it)) },
+                modifier = Modifier.mionLabel(R.string.settings_allow_self_signed),
             )
         }
         OutlinedTextField(
@@ -108,7 +113,9 @@ internal fun SettingsConnectionSection(
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
             colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mionFieldLabel(R.string.settings_user_agent),
         )
         OutlinedTextField(
             value = connectionSettings.customHeaders,
@@ -116,7 +123,9 @@ internal fun SettingsConnectionSection(
             label = { Text(stringResource(R.string.settings_custom_headers)) },
             shape = RoundedCornerShape(10.dp),
             colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mionFieldLabel(R.string.settings_custom_headers),
         )
         OutlinedTextField(
             value = connectionSettings.proxyUrl,
@@ -125,7 +134,9 @@ internal fun SettingsConnectionSection(
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
             colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mionFieldLabel(R.string.settings_proxy_url),
         )
     }
 }

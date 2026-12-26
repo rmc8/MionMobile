@@ -106,7 +106,7 @@ private suspend fun executeOutboxOperation(
                     MionProgressUpdate(
                         episodeId = remoteId,
                         positionSeconds = if (completed) durationSeconds else 0L,
-                        atSeconds = (operation.createdAt / 1000L).coerceAtLeast(0L),
+                        atMs = operation.createdAt.coerceAtLeast(0L),
                         listenedSeconds = 0L,
                         durationSeconds = durationSeconds,
                         finished = completed,

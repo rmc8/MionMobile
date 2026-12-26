@@ -62,7 +62,9 @@ fun SemanticSearchScreen(
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
             colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mionFieldLabel(R.string.semantic_search_placeholder),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(

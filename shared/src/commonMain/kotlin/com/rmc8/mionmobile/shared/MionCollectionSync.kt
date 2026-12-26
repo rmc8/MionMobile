@@ -302,29 +302,89 @@ internal suspend fun syncMionQueue(
     )
 }
 
+internal data class PlaylistSyncResult(
+    val synced: Int,
+    val remoteIds: Set<Long>,
+    val deletedLocal: Int = 0,
+    val deletedRemote: Int = 0,
+)
+
 internal suspend fun syncMionPlaylists(
     repository: LibraryRepository,
     client: MionClient,
     config: MionServerConfig,
-): Int {
+    knownPlaylistRemoteIds: Set<Long> = emptySet(),
+): PlaylistSyncResult {
     val remotePlaylists = client.fetchPlaylists(config).getOrThrow()
-    val remoteByName = remotePlaylists.associate { it.name.trim() to it.id }.toMutableMap()
-    val localNames = repository.playlists().map { it.name }.toSet()
-    for (remote in remotePlaylists) {
-        if (remote.name in localNames) continue
-        val created = repository.createPlaylist(remote.name)
-        val remoteItemIds = client.fetchPlaylistEpisodeIds(config, remote.id).getOrThrow()
-        for (remoteId in remoteItemIds) {
-            val localId = repository.findEpisodeIdByRemoteId(remoteId) ?: continue
-            repository.addToPlaylist(created.id, localId)
-        }
-    }
+    val activeRemoteIds = remotePlaylists.map { it.id }.toMutableSet()
+    val baseline = knownPlaylistRemoteIds.toMutableSet()
+    val nextBaseline = mutableSetOf<Long>()
+    val localInitial = repository.playlists()
+    val localByRemoteId = localInitial.filter { it.remoteId != null }.associateBy { it.remoteId!! }
+    val localByName = localInitial.groupBy { it.name.trim() }
+    val matchedLocalIds = mutableSetOf<Long>()
     var synced = 0
-    for (playlist in repository.playlists()) {
-        val remoteId = remoteByName[playlist.name]
-            ?: client.createPlaylist(config, playlist.name).getOrThrow().also { remoteByName[playlist.name] = it }
+    var deletedLocal = 0
+    var deletedRemote = 0
+
+    for (remote in remotePlaylists) {
+        val local = localByRemoteId[remote.id]
+            ?: localByName[remote.name.trim()]?.firstOrNull { candidate ->
+                candidate.id !in matchedLocalIds &&
+                    (candidate.remoteId == null || candidate.remoteId == remote.id)
+            }
+        if (local != null) {
+            matchedLocalIds += local.id
+            if (local.remoteId != remote.id) {
+                repository.setPlaylistRemoteId(local.id, remote.id)
+            }
+            nextBaseline.add(remote.id)
+            continue
+        }
+        if (remote.id in baseline) {
+            client.deletePlaylist(config, remote.id).getOrThrow()
+            activeRemoteIds.remove(remote.id)
+            deletedRemote++
+            continue
+        }
+        val created = repository.createPlaylist(remote.name)
+        repository.setPlaylistRemoteId(created.id, remote.id)
+        val remoteItemIds = client.fetchPlaylistEpisodeIds(config, remote.id).getOrThrow()
+        for (remoteItemId in remoteItemIds) {
+            val localEpisodeId = repository.findEpisodeIdByRemoteId(remoteItemId) ?: continue
+            repository.addToPlaylist(created.id, localEpisodeId)
+        }
+        matchedLocalIds += created.id
+        nextBaseline.add(remote.id)
+    }
+
+    for (remoteId in baseline) {
+        if (remoteId in activeRemoteIds) continue
+        val local = localByRemoteId[remoteId] ?: localInitial.firstOrNull { it.remoteId == remoteId }
+        if (local != null && local.id !in matchedLocalIds) {
+            repository.deletePlaylist(local.id)
+            deletedLocal++
+            matchedLocalIds += local.id
+        }
+        nextBaseline.remove(remoteId)
+    }
+
+    val localAfterRemote = repository.playlists()
+    for (local in localAfterRemote) {
+        val existingRemoteId = local.remoteId
+        val remoteId = if (existingRemoteId != null && existingRemoteId in activeRemoteIds) {
+            existingRemoteId
+        } else {
+            // Stale or missing remote IDs (for example after switching servers) are recreated,
+            // never used to delete a local playlist.
+            existingRemoteId?.let { nextBaseline.remove(it) }
+            val created = client.createPlaylist(config, local.name).getOrThrow()
+            repository.setPlaylistRemoteId(local.id, created)
+            activeRemoteIds.add(created)
+            created
+        }
         val remoteItemIds = client.fetchPlaylistEpisodeIds(config, remoteId).getOrThrow()
-        val localRemoteIds = repository.playlistEpisodes(playlist.id)
+        val localRemoteIds = repository.playlistEpisodes(local.id)
             .mapNotNull { repository.episodeRemoteId(it.episode.id) }
             .distinct()
         for (remoteItemId in remoteItemIds) {
@@ -340,7 +400,14 @@ internal suspend fun syncMionPlaylists(
         if (remoteItemIds.filter { it in localRemoteIds } != localRemoteIds) {
             client.reorderPlaylist(config, remoteId, localRemoteIds).getOrThrow()
         }
+        nextBaseline.add(remoteId)
         synced++
     }
-    return synced
+
+    return PlaylistSyncResult(
+        synced = synced,
+        remoteIds = nextBaseline,
+        deletedLocal = deletedLocal,
+        deletedRemote = deletedRemote,
+    )
 }

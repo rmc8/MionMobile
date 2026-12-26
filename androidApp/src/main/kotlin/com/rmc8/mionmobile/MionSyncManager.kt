@@ -1,6 +1,7 @@
 package com.rmc8.mionmobile
 
 import android.content.Context
+import android.net.Uri
 import com.rmc8.mionmobile.shared.AndroidMionClient
 import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.MionAddedPodcast
@@ -9,37 +10,22 @@ import com.rmc8.mionmobile.shared.MionCapabilities
 import com.rmc8.mionmobile.shared.MionErrorCode
 import com.rmc8.mionmobile.shared.MionException
 import com.rmc8.mionmobile.shared.MionLibrarySyncService
-import com.rmc8.mionmobile.shared.MionMediaCapabilities
 import com.rmc8.mionmobile.shared.MionPairingCodec
 import com.rmc8.mionmobile.shared.MionSearchResult
 import com.rmc8.mionmobile.shared.MionServerConfig
 import com.rmc8.mionmobile.shared.MionStatsOverview
-import com.rmc8.mionmobile.shared.MionSyncEvent
 import com.rmc8.mionmobile.shared.MionTranscript
 import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.shared.mionServerSupportsSyncEvents
 import com.rmc8.mionmobile.ui.formatErrorMessage
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-private const val PREF_LAST_SYNC_EVENT_ID = "mion-last-sync-event-id"
-private const val PREF_CAP_VERSION = "mion-capabilities-version"
-private const val PREF_CAP_SYNC_EVENTS = "mion-capabilities-sync-events"
-private const val PREF_CAP_MEDIA_VALID = "mion-capabilities-media-valid"
-private const val PREF_CAP_PROXY = "mion-capabilities-media-proxy"
-private const val PREF_CAP_TRANSCODE = "mion-capabilities-media-transcode"
-private const val PREF_CAP_TRANSCODE_CACHE = "mion-capabilities-media-transcode-cache"
-private const val PREF_CAP_QUALITIES = "mion-capabilities-media-qualities"
-private const val PREF_CAP_DEFAULT_QUALITY = "mion-capabilities-media-default-quality"
 private const val REMOTE_EVENT_SUPPRESS_MS = 5_000L
-private const val MAX_BACKUP_UPLOAD_BYTES = 512L * 1024L * 1024L
-private const val REMOTE_EVENT_DEBOUNCE_MS = 400L
 
 internal class MionSyncManager(
     private val context: Context,
@@ -51,6 +37,9 @@ internal class MionSyncManager(
     private val client = AndroidMionClient()
     private val librarySync = MionLibrarySyncService(repository, client)
     private val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+    private val capabilitiesStore = MionCapabilitiesStore(prefs)
+    private val backupTransfer = MionBackupTransfer(context, client)
+    private var playlistResetJob: Job? = null
 
     private val _serverUrl = MutableStateFlow(prefs.getString("mion-server-url", "") ?: "")
     val serverUrl: StateFlow<String> = _serverUrl.asStateFlow()
@@ -76,13 +65,26 @@ internal class MionSyncManager(
     private val _restoringBackup = MutableStateFlow(false)
     val restoringBackup: StateFlow<Boolean> = _restoringBackup.asStateFlow()
 
-    private val _capabilities = MutableStateFlow(loadCapabilities())
+    private val _capabilities = MutableStateFlow(capabilitiesStore.load())
     val capabilities: StateFlow<MionCapabilities?> = _capabilities.asStateFlow()
 
-    private var streamJob: Job? = null
-    private var eventSyncJob: Job? = null
-    @Volatile
-    private var suppressRemoteEventsUntilMs: Long = 0L
+    private val eventStream = MionEventStreamManager(
+        prefs = prefs,
+        client = client,
+        scope = scope,
+        currentConfig = { currentConfig() },
+        currentCapabilities = { _capabilities.value },
+        isBusy = { _testing.value || _syncing.value },
+        onSyncRequested = { config -> syncSubscriptions(config.baseUrl, config.apiKey) },
+        onClientError = { error -> _connectionStatus.value = formatErrorMessage(context, error) },
+        onSyncEventsUnsupported = {
+            val updated = (_capabilities.value ?: MionCapabilities(
+                serverVersion = capabilitiesStore.load()?.serverVersion.orEmpty(),
+                syncEventsSupported = false,
+            )).copy(syncEventsSupported = false)
+            saveCapabilities(updated)
+        },
+    )
 
     init {
         scope.launch { refreshOutboxStatus() }
@@ -100,10 +102,12 @@ internal class MionSyncManager(
             val result = client.testConnection(config)
             result.onSuccess { info ->
                 val media = client.fetchMediaCapabilities(config).getOrNull()
+                val auth = client.fetchAuthMe(config).getOrNull()
                 val caps = MionCapabilities(
                     serverVersion = info.version,
                     syncEventsSupported = mionServerSupportsSyncEvents(info.version),
                     media = media,
+                    isAdmin = auth?.role.equals("admin", ignoreCase = true),
                 )
                 saveCapabilities(caps)
                 _connectionStatus.value = context.getString(R.string.settings_mion_connected, info.version)
@@ -122,11 +126,13 @@ internal class MionSyncManager(
         val trimmedUrl = baseUrl.trim()
         val trimmedKey = apiKey.trim()
         saveCredentials(trimmedUrl, trimmedKey)
+        val resetJob = playlistResetJob
         _syncing.value = true
         _connectionStatus.value = null
         val network = ConnectionSettings.load(prefs).toNetworkOptions()
         val config = MionServerConfig(trimmedUrl, trimmedKey, network)
         scope.launch {
+            resetJob?.join()
             val result = MionSyncRunner.sync(prefs, librarySync, config)
             result.onSuccess { report ->
                 _connectionStatus.value = context.getString(
@@ -144,51 +150,35 @@ internal class MionSyncManager(
                     MionBackgroundSync.scheduleImmediateRetry(context)
                 }
             }
-            suppressRemoteEventsUntilMs = System.currentTimeMillis() + REMOTE_EVENT_SUPPRESS_MS
+            eventStream.suppressFor(REMOTE_EVENT_SUPPRESS_MS)
             refreshOutboxStatus()
             onLibraryChanged()
             _syncing.value = false
-            if (prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false) && streamJob?.isActive != true) {
+            if (prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false) && !eventStream.isActive) {
                 startEventStream()
             }
         }
     }
 
     fun downloadBackup(onResult: (Result<ByteArray>) -> Unit) {
-        val config = MionServerConfig(
-            baseUrl = _serverUrl.value.trim(),
-            apiKey = _apiKey.value.trim(),
-            network = ConnectionSettings.load(prefs).toNetworkOptions(),
-        )
+        val config = currentConfig()
         if (!config.isValid) {
             onResult(Result.failure(MionException(MionErrorCode.INVALID_FEED_URL)))
             return
         }
-        scope.launch { onResult(client.downloadBackup(config)) }
+        if (_capabilities.value?.isAdmin != true) {
+            onResult(Result.failure(MionException(MionErrorCode.HTTP_ERROR, httpStatus = 403)))
+            return
+        }
+        scope.launch { onResult(backupTransfer.download(config)) }
     }
 
     fun restoreBackup(backupBytes: ByteArray, onResult: (Result<Unit>) -> Unit) {
-        performRestore(onResult) { config ->
-            client.restoreBackup(config, backupBytes)
-        }
+        performRestore(onResult) { config -> backupTransfer.restore(config, backupBytes) }
     }
 
-    fun restoreBackup(uri: android.net.Uri, onResult: (Result<Unit>) -> Unit) {
-        performRestore(onResult) { config ->
-            kotlinx.coroutines.withContext(Dispatchers.IO) {
-                val contentLength = runCatching {
-                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-                }.getOrDefault(-1L)
-                if (contentLength > MAX_BACKUP_UPLOAD_BYTES) {
-                    Result.failure(MionException(MionErrorCode.PARSE_ERROR))
-                } else {
-                    client.restoreBackup(config, contentLength) {
-                        context.contentResolver.openInputStream(uri)
-                            ?: throw java.io.IOException("Unable to open backup file")
-                    }
-                }
-            }
-        }
+    fun restoreBackup(uri: Uri, onResult: (Result<Unit>) -> Unit) {
+        performRestore(onResult) { config -> backupTransfer.restore(config, uri) }
     }
 
     private fun performRestore(
@@ -196,13 +186,13 @@ internal class MionSyncManager(
         upload: suspend (MionServerConfig) -> Result<Unit>,
     ) {
         if (_restoringBackup.value) return
-        val config = MionServerConfig(
-            baseUrl = _serverUrl.value.trim(),
-            apiKey = _apiKey.value.trim(),
-            network = ConnectionSettings.load(prefs).toNetworkOptions(),
-        )
+        val config = currentConfig()
         if (!config.isValid || config.apiKey.isBlank()) {
             onResult(Result.failure(MionException(MionErrorCode.INVALID_FEED_URL)))
+            return
+        }
+        if (_capabilities.value?.isAdmin != true) {
+            onResult(Result.failure(MionException(MionErrorCode.HTTP_ERROR, httpStatus = 403)))
             return
         }
         _restoringBackup.value = true
@@ -211,7 +201,9 @@ internal class MionSyncManager(
             val result = upload(config)
             _restoringBackup.value = false
             if (result.isSuccess) {
-                suppressRemoteEventsUntilMs = System.currentTimeMillis() + REMOTE_EVENT_SUPPRESS_MS
+                MionSyncStateStore.clear(prefs)
+                repository.clearPlaylistRemoteIds()
+                eventStream.suppressFor(REMOTE_EVENT_SUPPRESS_MS)
                 if (prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) {
                     startEventStream()
                 }
@@ -229,130 +221,59 @@ internal class MionSyncManager(
             .putString("mion-api-key", key)
             .apply()
         if (changed) {
+            MionSyncStateStore.clear(prefs)
+            playlistResetJob?.cancel()
+            playlistResetJob = scope.launch { repository.clearPlaylistRemoteIds() }
             stopEventStream()
-            prefs.edit()
-                .remove(PREF_LAST_SYNC_EVENT_ID)
-                .remove(PREF_CAP_VERSION)
-                .remove(PREF_CAP_SYNC_EVENTS)
-                .remove(PREF_CAP_MEDIA_VALID)
-                .apply()
+            eventStream.resetCursor()
+            capabilitiesStore.clear()
             _capabilities.value = null
         }
     }
 
     internal val isEventStreamActive: Boolean
-        get() = streamJob?.isActive == true
+        get() = eventStream.isActive
 
     fun startEventStream() {
-        if (streamJob?.isActive == true) return
-        if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) return
-        val config = currentConfig()
-        if (!config.isValid || config.apiKey.isBlank()) return
-        val currentCaps = _capabilities.value
-        if (currentCaps != null && !currentCaps.syncEventsSupported) return
-        streamJob = scope.launch(Dispatchers.IO) { runEventStreamLoop() }
+        eventStream.start()
     }
 
     fun stopEventStream() {
-        streamJob?.cancel()
-        streamJob = null
-        eventSyncJob?.cancel()
-        eventSyncJob = null
-    }
-
-    private suspend fun runEventStreamLoop() {
-        var backoffMs = 2_000L
-        while (true) {
-            if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) return
-            val config = currentConfig()
-            if (!config.isValid || config.apiKey.isBlank()) return
-            val lastEventId = prefs.getLong(PREF_LAST_SYNC_EVENT_ID, 0L)
-            val result = client.streamSyncEvents(config, lastEventId) { event ->
-                if (event.id > 0L) {
-                    prefs.edit().putLong(PREF_LAST_SYNC_EVENT_ID, event.id).apply()
-                }
-                backoffMs = 2_000L
-                handleRemoteSyncEvent(event)
-            }
-            val error = result.exceptionOrNull()
-            if (error is kotlinx.coroutines.CancellationException) return
-            if (error is MionException && error.httpStatus in 400..499) {
-                if (error.httpStatus == 404) {
-                    val current = _capabilities.value
-                    val updated = (current ?: MionCapabilities(
-                        serverVersion = prefs.getString(PREF_CAP_VERSION, "") ?: "",
-                        syncEventsSupported = false,
-                    )).copy(syncEventsSupported = false)
-                    saveCapabilities(updated)
-                } else {
-                    _connectionStatus.value = formatErrorMessage(context, error)
-                }
-                return
-            }
-            delay(backoffMs)
-            backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
-        }
-    }
-
-    private fun handleRemoteSyncEvent(event: MionSyncEvent) {
-        if (_testing.value || _syncing.value) return
-        val now = System.currentTimeMillis()
-        if (now < suppressRemoteEventsUntilMs) return
-        eventSyncJob?.cancel()
-        eventSyncJob = scope.launch {
-            delay(REMOTE_EVENT_DEBOUNCE_MS)
-            if (_syncing.value || System.currentTimeMillis() < suppressRemoteEventsUntilMs) return@launch
-            if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) return@launch
-            val config = currentConfig()
-            if (!config.isValid || config.apiKey.isBlank()) return@launch
-            syncSubscriptions(_serverUrl.value, _apiKey.value)
-        }
-    }
-
-    private fun loadCapabilities(): MionCapabilities? {
-        val version = prefs.getString(PREF_CAP_VERSION, null)?.takeIf { it.isNotBlank() } ?: return null
-        val media = if (prefs.getBoolean(PREF_CAP_MEDIA_VALID, false)) {
-            MionMediaCapabilities(
-                proxyEnabled = prefs.getBoolean(PREF_CAP_PROXY, false),
-                transcodeEnabled = prefs.getBoolean(PREF_CAP_TRANSCODE, false),
-                transcodeCacheEnabled = prefs.getBoolean(PREF_CAP_TRANSCODE_CACHE, false),
-                qualities = prefs.getString(PREF_CAP_QUALITIES, "").orEmpty()
-                    .split(',')
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() },
-                defaultQuality = prefs.getString(PREF_CAP_DEFAULT_QUALITY, "original") ?: "original",
-            )
-        } else {
-            null
-        }
-        return MionCapabilities(
-            serverVersion = version,
-            syncEventsSupported = prefs.getBoolean(
-                PREF_CAP_SYNC_EVENTS,
-                mionServerSupportsSyncEvents(version),
-            ),
-            media = media,
-        )
+        eventStream.stop()
     }
 
     private fun saveCapabilities(caps: MionCapabilities) {
         _capabilities.value = caps
-        prefs.edit()
-            .putString(PREF_CAP_VERSION, caps.serverVersion)
-            .putBoolean(PREF_CAP_SYNC_EVENTS, caps.syncEventsSupported)
-            .putBoolean(PREF_CAP_MEDIA_VALID, caps.media != null)
-            .putBoolean(PREF_CAP_PROXY, caps.media?.proxyEnabled == true)
-            .putBoolean(PREF_CAP_TRANSCODE, caps.media?.transcodeEnabled == true)
-            .putBoolean(PREF_CAP_TRANSCODE_CACHE, caps.media?.transcodeCacheEnabled == true)
-            .putString(PREF_CAP_QUALITIES, caps.media?.qualities?.joinToString(",") ?: "")
-            .putString(PREF_CAP_DEFAULT_QUALITY, caps.media?.defaultQuality ?: "original")
-            .apply()
+        capabilitiesStore.save(caps)
     }
 
     fun applyQrPayload(raw: String) {
         val parsed = MionPairingCodec.parse(raw)
         if (parsed == null) {
             _connectionStatus.value = context.getString(R.string.msg_qr_invalid)
+            return
+        }
+        if (parsed.pairingCode.isNotBlank()) {
+            _connectionStatus.value = null
+            scope.launch {
+                val network = ConnectionSettings.load(prefs).toNetworkOptions()
+                val exchangeConfig = MionServerConfig(
+                    baseUrl = parsed.baseUrl,
+                    apiKey = "",
+                    network = network,
+                )
+                val exchanged = client.exchangePairingCode(exchangeConfig, parsed.pairingCode)
+                exchanged.onSuccess { plaintextKey ->
+                    saveAndTestServer(parsed.baseUrl, plaintextKey)
+                }.onFailure { err ->
+                    val expired = err is MionException && err.httpStatus == 401
+                    _connectionStatus.value = if (expired) {
+                        context.getString(R.string.msg_qr_pairing_expired)
+                    } else {
+                        formatErrorMessage(context, err, R.string.msg_qr_pairing_failed)
+                    }
+                }
+            }
             return
         }
         val apiKey = parsed.apiKey.ifBlank { _apiKey.value }

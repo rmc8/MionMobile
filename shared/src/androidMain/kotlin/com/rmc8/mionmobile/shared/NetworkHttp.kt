@@ -26,7 +26,7 @@ internal fun openHttpConnection(
         ) as HttpURLConnection
     connection.requestMethod = method
     connection.instanceFollowRedirects = true
-    connection.setRequestProperty("User-Agent", options.userAgent.trim().ifBlank { "MionMobile/0.1.0" })
+    connection.setRequestProperty("User-Agent", options.userAgent.trim().ifBlank { "MionMobile" })
     for ((key, value) in options.customHeaders) {
         val trimmedKey = key.trim()
         val trimmedValue = value.trim()

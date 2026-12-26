@@ -20,6 +20,10 @@ data class MionServerInfo(
     val laravelVersion: String? = null,
 )
 
+data class MionAuthMe(
+    val role: String,
+)
+
 data class MionRemotePodcast(
     val id: Long,
     val rssUrl: String,
@@ -40,7 +44,7 @@ data class MionRemoteEpisode(
 data class MionProgressUpdate(
     val episodeId: Long,
     val positionSeconds: Long,
-    val atSeconds: Long,
+    val atMs: Long,
     val listenedSeconds: Long,
     val durationSeconds: Long,
     val finished: Boolean,
@@ -155,6 +159,8 @@ data class MionStatsOverview(
 
 interface MionClient {
     suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo>
+    suspend fun fetchAuthMe(config: MionServerConfig): Result<MionAuthMe>
+    suspend fun exchangePairingCode(config: MionServerConfig, code: String): Result<String>
     suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities>
     suspend fun streamSyncEvents(
         config: MionServerConfig,
@@ -188,6 +194,7 @@ interface MionClient {
     suspend fun clearQueue(config: MionServerConfig): Result<Unit>
     suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>>
     suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long>
+    suspend fun deletePlaylist(config: MionServerConfig, playlistId: Long): Result<Unit>
     suspend fun fetchPlaylistEpisodeIds(config: MionServerConfig, playlistId: Long): Result<List<Long>>
     suspend fun addPlaylistItem(config: MionServerConfig, playlistId: Long, episodeId: Long): Result<Unit>
     suspend fun removePlaylistItem(config: MionServerConfig, playlistId: Long, episodeId: Long): Result<Unit>
@@ -207,6 +214,9 @@ data class MionLibrarySyncReport(
     val importedBookmarks: Int,
     val syncedQueueItems: Int = 0,
     val syncedPlaylists: Int = 0,
+    val deletedLocalPlaylists: Int = 0,
+    val deletedRemotePlaylists: Int = 0,
+    val playlistRemoteIds: Set<Long> = emptySet(),
     val appliedRemoteProgress: Int = 0,
     val uploadedListeningEvents: Int = 0,
     val importedListeningEvents: Int = 0,

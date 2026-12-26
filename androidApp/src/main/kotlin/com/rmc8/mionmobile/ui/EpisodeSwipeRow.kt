@@ -13,6 +13,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
+import kotlinx.coroutines.launch
 
 /**
  * Configurable snap-back swipe actions for episode rows.
@@ -61,20 +64,28 @@ internal fun EpisodeSwipeRow(
         }
     }
 
+    val scope = rememberCoroutineScope()
     val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
+        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+    )
+    val dismissHandler = rememberUpdatedState<(SwipeToDismissBoxValue) -> Unit>(
+        newValue = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> trigger(rightAction)
                 SwipeToDismissBoxValue.EndToStart -> trigger(leftAction)
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            false
+            scope.launch { runCatching { dismissState.reset() } }
+            Unit
         },
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
     )
+    val onDismiss = remember {
+        { value: SwipeToDismissBoxValue -> dismissHandler.value(value) }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
+        onDismiss = onDismiss,
         enableDismissFromStartToEnd = rightAction != SwipeAction.NONE,
         enableDismissFromEndToStart = leftAction != SwipeAction.NONE,
         backgroundContent = {

@@ -49,7 +49,9 @@ internal fun PodcastMetaDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = mionOutlineTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .mionFieldLabel(R.string.settings_folder),
                 )
                 OutlinedTextField(
                     value = tagsInput,
@@ -58,7 +60,9 @@ internal fun PodcastMetaDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = mionOutlineTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .mionFieldLabel(R.string.settings_tags),
                 )
             }
         },

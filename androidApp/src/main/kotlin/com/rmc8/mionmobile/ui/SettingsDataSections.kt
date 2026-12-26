@@ -35,6 +35,7 @@ internal fun DataStorageSettingsSection(
         Switch(
             checked = state.autoDownloadEnabled,
             onCheckedChange = actions.onToggleAutoDownload,
+            modifier = Modifier.mionLabel(R.string.settings_auto_download),
         )
     }
     SettingsDivider()
@@ -42,6 +43,7 @@ internal fun DataStorageSettingsSection(
         Switch(
             checked = state.autoDownloadWifiOnly,
             onCheckedChange = actions.onToggleAutoDownloadWifi,
+            modifier = Modifier.mionLabel(R.string.settings_auto_download_wifi),
         )
     }
     SettingsDivider()
@@ -49,6 +51,7 @@ internal fun DataStorageSettingsSection(
         Switch(
             checked = state.autoDeletePlayed,
             onCheckedChange = actions.onToggleAutoDeletePlayed,
+            modifier = Modifier.mionLabel(R.string.settings_auto_delete_played),
         )
     }
     SettingsDivider()
@@ -56,6 +59,7 @@ internal fun DataStorageSettingsSection(
         Switch(
             checked = state.autoBackupEnabled,
             onCheckedChange = actions.onToggleAutoBackup,
+            modifier = Modifier.mionLabel(R.string.settings_auto_backup),
         )
     }
     SettingsDivider()
@@ -63,6 +67,7 @@ internal fun DataStorageSettingsSection(
         Switch(
             checked = state.newEpisodeNotify,
             onCheckedChange = actions.onToggleNewEpisodeNotify,
+            modifier = Modifier.mionLabel(R.string.settings_new_episode_notify),
         )
     }
     SettingsDivider()

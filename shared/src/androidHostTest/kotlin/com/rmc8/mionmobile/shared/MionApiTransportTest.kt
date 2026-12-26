@@ -141,7 +141,7 @@ class MionApiTransportTest {
                     MionProgressUpdate(
                         episodeId = 7L,
                         positionSeconds = 12L,
-                        atSeconds = 34L,
+                        atMs = 1_700_000_000_123L,
                         listenedSeconds = 56L,
                         durationSeconds = 78L,
                         finished = true,
@@ -155,6 +155,7 @@ class MionApiTransportTest {
         val update = body.getJSONArray("updates").getJSONObject(0)
         assertEquals(7L, update.optLong("episode_id"))
         assertEquals(12L, update.optLong("position"))
+        assertEquals(1_700_000_000_123L, update.optLong("at"))
         assertEquals(56L, update.optLong("listened"))
         assertTrue(update.optBoolean("finished"))
         assertEquals("update-7", update.optString("update_id"))
@@ -198,5 +199,46 @@ class MionApiTransportTest {
         val items = body.getJSONArray("bookmarks")
         assertTrue(items.getJSONObject(0).isNull("note"))
         assertEquals("keep", items.getJSONObject(1).getString("note"))
+    }
+
+    @Test
+    fun exchangePairingCodeSendsNoApiKeyAndParsesPlaintextKey() = runBlocking {
+        var seenKey: String? = null
+        var seenBody: String? = null
+        val (server, baseUrl) = startServer { method, path, body, headers ->
+            seenKey = headers["x-api-key"]
+            seenBody = body
+            assertEquals("POST", method)
+            assertEquals("/api/v1/pairing/exchange", path)
+            200 to """{"plaintext_key":"mobile-key","role":"user"}"""
+        }
+        try {
+            val result = AndroidMionClient().exchangePairingCode(
+                config(baseUrl),
+                "mion_pair_abc",
+            )
+            assertEquals("mobile-key", result.getOrThrow())
+            assertTrue(seenKey.isNullOrEmpty())
+            val json = JSONObject(seenBody.orEmpty())
+            assertEquals("mion_pair_abc", json.optString("code"))
+            assertEquals("MionMobile", json.optString("device_name"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun fetchAuthMeParsesAdminRole() = runBlocking {
+        val (server, baseUrl) = startServer { method, path, _, _ ->
+            assertEquals("GET", method)
+            assertEquals("/api/v1/auth/me", path)
+            200 to """{"role":"admin","user":{"id":1}}"""
+        }
+        try {
+            val result = AndroidMionClient().fetchAuthMe(config(baseUrl, "admin-key"))
+            assertEquals(MionAuthMe("admin"), result.getOrThrow())
+        } finally {
+            server.stop(0)
+        }
     }
 }

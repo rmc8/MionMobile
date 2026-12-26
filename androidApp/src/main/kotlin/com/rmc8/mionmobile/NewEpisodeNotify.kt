@@ -56,7 +56,7 @@ class NewEpisodeWorker(
         if (!prefs.getBoolean("mion-new-episode-notify", false)) return Result.success()
         val repository = LibraryRepository(
             store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
-            fetcher = createRssFetcher(),
+            fetcher = createRssFetcher(defaultUserAgent()),
         )
         repository.load()
         val now = currentTimeMillis()
@@ -139,7 +139,7 @@ class NewEpisodeActionReceiver : BroadcastReceiver() {
             try {
                 val repository = LibraryRepository(
                     store = createPlatformStore(File(context.filesDir, "mionmobile.db").absolutePath),
-                    fetcher = createRssFetcher(),
+                    fetcher = createRssFetcher(defaultUserAgent()),
                 )
                 repository.load()
                 when (intent.action) {

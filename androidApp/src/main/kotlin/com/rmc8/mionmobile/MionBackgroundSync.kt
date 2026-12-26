@@ -34,6 +34,7 @@ internal data class MionSyncState(
     val queueRemoteIds: List<Long>,
     val knownSubscriptions: Set<String>,
     val knownBookmarkKeys: Set<String>,
+    val knownPlaylistRemoteIds: Set<Long>,
 )
 
 internal object MionSyncStateStore {
@@ -42,6 +43,7 @@ internal object MionSyncStateStore {
     private const val KEY_QUEUE_REMOTE_IDS = "mion-queue-remote-ids"
     private const val KEY_SUBSCRIPTIONS_BASELINE = "mion-subscriptions-baseline"
     private const val KEY_BOOKMARKS_BASELINE = "mion-bookmarks-baseline"
+    private const val KEY_PLAYLISTS_REMOTE_IDS = "mion-playlists-remote-ids"
     private const val KEY_DEVICE_ID = "mion-device-id"
 
     fun read(prefs: SharedPreferences): MionSyncState = MionSyncState(
@@ -53,6 +55,10 @@ internal object MionSyncStateStore {
             .mapNotNull { it.trim().toLongOrNull() },
         knownSubscriptions = prefs.getStringSet(KEY_SUBSCRIPTIONS_BASELINE, emptySet())?.toSet().orEmpty(),
         knownBookmarkKeys = prefs.getStringSet(KEY_BOOKMARKS_BASELINE, emptySet())?.toSet().orEmpty(),
+        knownPlaylistRemoteIds = prefs.getStringSet(KEY_PLAYLISTS_REMOTE_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet(),
     )
 
     fun write(prefs: SharedPreferences, syncStartedAt: Long, report: MionLibrarySyncReport) {
@@ -62,6 +68,18 @@ internal object MionSyncStateStore {
             .putString(KEY_QUEUE_REMOTE_IDS, report.queueRemoteIds.joinToString(","))
             .putStringSet(KEY_SUBSCRIPTIONS_BASELINE, report.subscriptionBaseline.toHashSet())
             .putStringSet(KEY_BOOKMARKS_BASELINE, report.bookmarkBaseline.toHashSet())
+            .putStringSet(KEY_PLAYLISTS_REMOTE_IDS, report.playlistRemoteIds.map { it.toString() }.toHashSet())
+            .apply()
+    }
+
+    fun clear(prefs: SharedPreferences) {
+        prefs.edit()
+            .remove(KEY_LIBRARY_LAST_SYNC_MS)
+            .remove(KEY_LISTENING_CURSOR)
+            .remove(KEY_QUEUE_REMOTE_IDS)
+            .remove(KEY_SUBSCRIPTIONS_BASELINE)
+            .remove(KEY_BOOKMARKS_BASELINE)
+            .remove(KEY_PLAYLISTS_REMOTE_IDS)
             .apply()
     }
 
@@ -85,6 +103,7 @@ internal object MionSyncRunner {
             queueRemoteIds = state.queueRemoteIds,
             knownSubscriptions = state.knownSubscriptions,
             knownBookmarkKeys = state.knownBookmarkKeys,
+            knownPlaylistRemoteIds = state.knownPlaylistRemoteIds,
             deviceId = MionSyncStateStore.deviceId(prefs),
         )
         result.onSuccess { report ->
@@ -179,7 +198,7 @@ class MionSyncWorker(
 
         val repository = LibraryRepository(
             store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
-            fetcher = createRssFetcher(),
+            fetcher = createRssFetcher(defaultUserAgent()),
         )
         repository.load()
         val librarySync = MionLibrarySyncService(repository, AndroidMionClient())

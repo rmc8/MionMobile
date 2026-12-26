@@ -106,6 +106,25 @@ class WorkerIntegrationTest {
     }
 
     @Test
+    fun gpodderSyncWorkerPersistsServerCursor() = runBlocking {
+        routes["/api/2/subscriptions/user/mionmobile"] = 200 to """{"add":[],"remove":[],"timestamp":321}"""
+        routes["/api/2/episodes/user"] = 200 to """{"actions":[],"timestamp":321}"""
+        routes["/api/2/favorites/user"] = 200 to "[]"
+        context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putString("gpodder-server-url", baseUrl)
+            .putString("gpodder-username", "user")
+            .putString("gpodder-secret", "secret")
+            .putString("gpodder-device-id", "mionmobile")
+            .commit()
+
+        val result = TestListenableWorkerBuilder<GpodderSyncWorker>(context).build().doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        assertEquals(321L, prefs.getLong("gpodder-server-cursor", 0L))
+    }
+
+    @Test
     fun newEpisodeWorkerRefreshesFeedRecordsStatusAndDetectsNewEpisode() = runBlocking {
         val now = System.currentTimeMillis()
         val feedUrl = "$baseUrl/feed.xml"

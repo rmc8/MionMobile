@@ -372,6 +372,11 @@ internal class FakeStore : LibraryStore {
         playlistItems.remove(playlistId)
     }
 
+    override suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) {
+        val index = playlists.indexOfFirst { it.id == playlistId }
+        if (index >= 0) playlists[index] = playlists[index].copy(remoteId = remoteId)
+    }
+
     override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) {
         val list = playlistItems.getOrPut(playlistId) { mutableListOf() }
         if (episodeId !in list) list.add(episodeId)

@@ -25,6 +25,7 @@ import com.rmc8.mionmobile.R
 internal fun EpisodeMoreMenu(
     isFavorited: Boolean,
     completed: Boolean,
+    itemTitle: String? = null,
     isDownloaded: Boolean = false,
     onPlayNext: () -> Unit,
     onEnqueue: () -> Unit,
@@ -35,11 +36,21 @@ internal fun EpisodeMoreMenu(
     onOpenDetail: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val menuLabel = if (itemTitle.isNullOrBlank()) {
+        stringResource(R.string.action_more)
+    } else {
+        stringResource(R.string.action_more_for, itemTitle)
+    }
     Box {
-        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
+        IconButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier
+                .size(48.dp)
+                .mionLabel(menuLabel),
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_horizontal),
-                contentDescription = stringResource(R.string.action_more),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )

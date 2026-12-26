@@ -42,6 +42,11 @@ data class GpodderEpisodeAction(
     val timestampSeconds: Long? = null,
 )
 
+data class GpodderEpisodeActionDelta(
+    val actions: List<GpodderEpisodeAction> = emptyList(),
+    val timestampSeconds: Long? = null,
+)
+
 data class GpodderDevice(
     val id: String,
     val caption: String,
@@ -58,12 +63,13 @@ data class GpodderFavorite(
 interface GpodderClient {
     suspend fun fetchSubscriptionChanges(config: GpodderServerConfig, sinceSeconds: Long): Result<GpodderSubscriptionDelta>
     suspend fun uploadSubscriptionChanges(config: GpodderServerConfig, add: List<String>, remove: List<String>): Result<Long?>
-    suspend fun fetchEpisodeActions(config: GpodderServerConfig, sinceSeconds: Long): Result<List<GpodderEpisodeAction>>
+    suspend fun fetchEpisodeActions(config: GpodderServerConfig, sinceSeconds: Long): Result<GpodderEpisodeActionDelta>
     suspend fun uploadEpisodeActions(config: GpodderServerConfig, actions: List<GpodderEpisodeAction>): Result<Long?>
     suspend fun fetchDevices(config: GpodderServerConfig): Result<List<GpodderDevice>>
     suspend fun saveDevice(config: GpodderServerConfig, caption: String, type: String = "mobile"): Result<GpodderDevice>
     suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>>
     suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit>
+    suspend fun deleteFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit>
 }
 
 data class GpodderSyncReport(
@@ -75,20 +81,79 @@ data class GpodderSyncReport(
     val knownSubscriptions: Set<String>,
     val uploadedFavorites: Int = 0,
     val appliedFavorites: Int = 0,
+    val favoriteBaseline: Set<String> = emptySet(),
+    val deletedLocalFavorites: Int = 0,
+    val deletedRemoteFavorites: Int = 0,
+    val serverCursorSeconds: Long = 0L,
 )
 
 class GpodderSyncService(
     private val repository: LibraryRepository,
     private val client: GpodderClient,
 ) {
+    private data class SubscriptionSyncResult(
+        val added: Int,
+        val removed: Int,
+        val uploaded: Int,
+        val localUrls: Set<String>,
+        val cursorSeconds: Long? = null,
+    )
+
+    private data class ActionSyncResult(
+        val uploaded: Int,
+        val applied: Int,
+        val cursorSeconds: Long? = null,
+    )
+
+    private data class FavoriteSyncResult(
+        val uploaded: Int,
+        val applied: Int,
+        val baseline: Set<String>,
+        val deletedLocal: Int = 0,
+        val deletedRemote: Int = 0,
+    )
+
     suspend fun sync(
         config: GpodderServerConfig,
         lastSyncAtMs: Long,
         knownSubscriptions: Set<String>,
+        serverCursorSeconds: Long = 0L,
+        knownFavorites: Set<String> = emptySet(),
     ): Result<GpodderSyncReport> = runCatching {
         require(config.isValid) { "Invalid gPodder configuration" }
-        val sinceSeconds = if (lastSyncAtMs <= 0L) 0L else lastSyncAtMs / 1000L
+        val initialCursor = serverCursorSeconds.coerceAtLeast(0L)
+        val sinceSeconds = initialCursor
 
+        val subscriptions = syncSubscriptions(config, sinceSeconds, knownSubscriptions)
+        val actions = syncEpisodeActions(config, sinceSeconds, lastSyncAtMs)
+        val favorites = syncFavorites(config, knownFavorites)
+        val latestCursor = maxOf(
+            initialCursor,
+            subscriptions.cursorSeconds ?: 0L,
+            actions.cursorSeconds ?: 0L,
+        )
+
+        GpodderSyncReport(
+            addedSubscriptions = subscriptions.added,
+            removedSubscriptions = subscriptions.removed,
+            uploadedSubscriptions = subscriptions.uploaded,
+            uploadedActions = actions.uploaded,
+            appliedActions = actions.applied,
+            knownSubscriptions = subscriptions.localUrls,
+            uploadedFavorites = favorites.uploaded,
+            appliedFavorites = favorites.applied,
+            favoriteBaseline = favorites.baseline,
+            deletedLocalFavorites = favorites.deletedLocal,
+            deletedRemoteFavorites = favorites.deletedRemote,
+            serverCursorSeconds = latestCursor,
+        )
+    }
+
+    private suspend fun syncSubscriptions(
+        config: GpodderServerConfig,
+        sinceSeconds: Long,
+        knownSubscriptions: Set<String>,
+    ): SubscriptionSyncResult {
         val remoteDelta = client.fetchSubscriptionChanges(config, sinceSeconds).getOrThrow()
         val remoteAdds = remoteDelta.add.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val remoteRemoves = remoteDelta.remove.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -110,10 +175,25 @@ class GpodderSyncService(
         val localUrls = repository.podcasts.value.map { it.feedUrl }.toSet()
         val pushAdd = localUrls - serverState
         val pushRemove = serverState - localUrls
-        if (pushAdd.isNotEmpty() || pushRemove.isNotEmpty()) {
+        val uploadCursor = if (pushAdd.isNotEmpty() || pushRemove.isNotEmpty()) {
             client.uploadSubscriptionChanges(config, pushAdd.toList(), pushRemove.toList()).getOrThrow()
+        } else {
+            null
         }
+        return SubscriptionSyncResult(
+            added = added,
+            removed = removed,
+            uploaded = pushAdd.size + pushRemove.size,
+            localUrls = localUrls,
+            cursorSeconds = maxOf(remoteDelta.timestampSeconds ?: 0L, uploadCursor ?: 0L).takeIf { it > 0L },
+        )
+    }
 
+    private suspend fun syncEpisodeActions(
+        config: GpodderServerConfig,
+        sinceSeconds: Long,
+        lastSyncAtMs: Long,
+    ): ActionSyncResult {
         val localStates = repository.syncStatesSince(lastSyncAtMs)
         val uploadActions = localStates.map { state ->
             val positionMs = state.positionMs.coerceAtLeast(0L)
@@ -127,13 +207,15 @@ class GpodderSyncService(
                 timestampSeconds = state.updatedAt / 1000L,
             )
         }
-        if (uploadActions.isNotEmpty()) {
+        val uploadCursor = if (uploadActions.isNotEmpty()) {
             client.uploadEpisodeActions(config, uploadActions).getOrThrow()
+        } else {
+            null
         }
 
-        val remoteActions = client.fetchEpisodeActions(config, sinceSeconds).getOrThrow()
+        val remoteDelta = client.fetchEpisodeActions(config, sinceSeconds).getOrThrow()
         var applied = 0
-        for (action in remoteActions) {
+        for (action in remoteDelta.actions) {
             val episodeId = repository.findEpisodeByUrls(action.podcastUrl, action.episodeUrl) ?: continue
             val observedMs = action.timestampSeconds?.let { it * 1000L } ?: 0L
             when (action.action.trim().lowercase()) {
@@ -153,56 +235,102 @@ class GpodderSyncService(
                 }
             }
         }
+        return ActionSyncResult(
+            uploaded = uploadActions.size,
+            applied = applied,
+            cursorSeconds = maxOf(remoteDelta.timestampSeconds ?: 0L, uploadCursor ?: 0L).takeIf { it > 0L },
+        )
+    }
 
-        var uploadedFavorites = 0
-        var appliedFavorites = 0
+    private suspend fun syncFavorites(
+        config: GpodderServerConfig,
+        knownFavorites: Set<String>,
+    ): FavoriteSyncResult {
+        var uploaded = 0
+        var applied = 0
+        var deletedLocal = 0
+        var deletedRemote = 0
         val favoritesResult = client.fetchFavorites(config)
-        if (favoritesResult.isSuccess) {
-            val remoteFavorites = favoritesResult.getOrThrow()
-            val remoteFavoriteKeys = remoteFavorites.map { favoriteKey(it.podcastUrl, it.episodeUrl) }.toSet()
-            val localFavoriteEpisodes = repository.favoriteEpisodes()
-            val localFavoriteEpisodeIds = localFavoriteEpisodes.map { it.episode.id }.toSet()
-            for (favorite in remoteFavorites) {
-                val localEpisodeId = repository.findEpisodeByUrls(favorite.podcastUrl, favorite.episodeUrl) ?: continue
-                if (localEpisodeId !in localFavoriteEpisodeIds) {
-                    repository.setEpisodeFavorited(localEpisodeId, true)
-                    appliedFavorites++
-                }
+        if (favoritesResult.isFailure) {
+            val error = favoritesResult.exceptionOrNull()
+            if (!(error is MionException && error.httpStatus == 404)) {
+                favoritesResult.getOrThrow()
             }
-            val podcastFeedById = repository.podcasts.value.associate { it.id to it.feedUrl }
-            for (episode in localFavoriteEpisodes) {
+            return FavoriteSyncResult(uploaded = 0, applied = 0, baseline = knownFavorites)
+        }
+
+        val remoteFavorites = favoritesResult.getOrThrow()
+        val remoteByKey = remoteFavorites.associateBy { favoriteKey(it.podcastUrl, it.episodeUrl) }
+        val podcastFeedById = repository.podcasts.value.associate { it.id to it.feedUrl }
+        val localFavorites = repository.favoriteEpisodes()
+        val localByKey = buildMap<String, Pair<Long, GpodderFavorite>> {
+            for (episode in localFavorites) {
                 val feedUrl = podcastFeedById[episode.episode.podcastId] ?: continue
                 val favorite = GpodderFavorite(
                     podcastUrl = feedUrl.trim(),
                     episodeUrl = episode.episode.audioUrl.trim(),
                 )
-                if (favoriteKey(favorite.podcastUrl, favorite.episodeUrl) in remoteFavoriteKeys) continue
-                val uploadResult = client.uploadFavorite(config, favorite)
-                if (uploadResult.isSuccess) {
-                    uploadedFavorites++
-                } else {
-                    val error = uploadResult.exceptionOrNull()
-                    if (!(error is MionException && error.httpStatus == 404)) {
-                        uploadResult.getOrThrow()
-                    }
-                }
+                put(favoriteKey(favorite.podcastUrl, favorite.episodeUrl), episode.episode.id to favorite)
             }
-        } else {
-            val error = favoritesResult.exceptionOrNull()
-            if (!(error is MionException && error.httpStatus == 404)) {
-                favoritesResult.getOrThrow()
+        }
+        val remoteKeys = remoteByKey.keys
+        val localKeys = localByKey.keys
+        val diff = computeSyncDiff(localKeys, remoteKeys, knownFavorites)
+        val nextBaseline = knownFavorites.toMutableSet()
+        nextBaseline.addAll(localKeys.intersect(remoteKeys))
+
+        for (key in diff.remoteAdded) {
+            val favorite = remoteByKey[key] ?: continue
+            val localEpisodeId = repository.findEpisodeByUrls(favorite.podcastUrl, favorite.episodeUrl) ?: continue
+            repository.setEpisodeFavorited(localEpisodeId, true)
+            if (key !in localKeys) applied++
+            nextBaseline.add(key)
+        }
+
+        for (key in diff.remoteRemoved) {
+            if (key in diff.localAdded) continue
+            val local = localByKey[key]
+            if (local != null) {
+                repository.setEpisodeFavorited(local.first, false)
+                deletedLocal++
+            }
+            nextBaseline.remove(key)
+        }
+
+        for (key in diff.localAdded) {
+            if (key in remoteKeys) {
+                nextBaseline.add(key)
+                continue
+            }
+            val favorite = localByKey[key]?.second ?: continue
+            val uploadResult = client.uploadFavorite(config, favorite)
+            if (uploadResult.isSuccess) {
+                uploaded++
+                nextBaseline.add(key)
+            } else {
+                val error = uploadResult.exceptionOrNull()
+                if (!(error is MionException && error.httpStatus == 404)) {
+                    uploadResult.getOrThrow()
+                }
             }
         }
 
-        GpodderSyncReport(
-            addedSubscriptions = added,
-            removedSubscriptions = removed,
-            uploadedSubscriptions = pushAdd.size + pushRemove.size,
-            uploadedActions = uploadActions.size,
-            appliedActions = applied,
-            knownSubscriptions = localUrls,
-            uploadedFavorites = uploadedFavorites,
-            appliedFavorites = appliedFavorites,
+        for (key in diff.localRemoved) {
+            if (key in diff.remoteAdded) continue
+            val remote = remoteByKey[key]
+            if (remote != null) {
+                client.deleteFavorite(config, remote).getOrThrow()
+                deletedRemote++
+            }
+            nextBaseline.remove(key)
+        }
+
+        return FavoriteSyncResult(
+            uploaded = uploaded,
+            applied = applied,
+            baseline = nextBaseline,
+            deletedLocal = deletedLocal,
+            deletedRemote = deletedRemote,
         )
     }
 

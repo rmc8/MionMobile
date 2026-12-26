@@ -36,10 +36,10 @@ class AndroidGpodderClient : GpodderClient {
     override suspend fun fetchEpisodeActions(
         config: GpodderServerConfig,
         sinceSeconds: Long,
-    ): Result<List<GpodderEpisodeAction>> = runRequest(config, "GET", episodesPath(config, sinceSeconds), null) { body ->
+    ): Result<GpodderEpisodeActionDelta> = runRequest(config, "GET", episodesPath(config, sinceSeconds), null) { body ->
         val obj = JSONObject(body)
         val array = obj.optJSONArray("actions") ?: JSONArray()
-        buildList {
+        val actions = buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val podcast = item.optString("podcast").trim()
@@ -57,6 +57,10 @@ class AndroidGpodderClient : GpodderClient {
                 )
             }
         }
+        GpodderEpisodeActionDelta(
+            actions = actions,
+            timestampSeconds = obj.optLong("timestamp", 0L).takeIf { it > 0L },
+        )
     }
 
     override suspend fun uploadEpisodeActions(
@@ -114,11 +118,23 @@ class AndroidGpodderClient : GpodderClient {
             config,
             "POST",
             favoritesPath(config),
-            JSONObject()
-                .put("podcast", favorite.podcastUrl)
-                .put("episode", favorite.episodeUrl)
-                .toString(),
+            favoriteBody(favorite),
         ) { }
+
+    override suspend fun deleteFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> =
+        runRequest(
+            config,
+            "DELETE",
+            favoritesPath(config),
+            favoriteBody(favorite),
+            allowNotFound = true,
+        ) { }
+
+    private fun favoriteBody(favorite: GpodderFavorite): String =
+        JSONObject()
+            .put("podcast", favorite.podcastUrl)
+            .put("episode", favorite.episodeUrl)
+            .toString()
 
     private fun favoritesPath(config: GpodderServerConfig): String {
         val user = encodePathSegment(config.normalizedUsername)
@@ -186,6 +202,7 @@ class AndroidGpodderClient : GpodderClient {
         method: String,
         path: String,
         requestBody: String?,
+        allowNotFound: Boolean = false,
         parse: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
@@ -215,10 +232,12 @@ class AndroidGpodderClient : GpodderClient {
                     }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) {
+                if (status !in 200..299 && !(allowNotFound && status == 404)) {
                     throw MionException(MionErrorCode.HTTP_ERROR, httpStatus = status)
                 }
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val body = if (status == 204 || status == 404) "" else {
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                }
                 runCatching { parse(body) }.getOrElse {
                     throw MionException(MionErrorCode.PARSE_ERROR, cause = it)
                 }

@@ -376,6 +376,18 @@ class LibraryRepository(
         store.deletePlaylist(playlistId)
     }
 
+    suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) {
+        store.setPlaylistRemoteId(playlistId, remoteId)
+    }
+
+    suspend fun clearPlaylistRemoteIds() {
+        for (playlist in store.listPlaylists()) {
+            if (playlist.remoteId != null) {
+                store.setPlaylistRemoteId(playlist.id, null)
+            }
+        }
+    }
+
     suspend fun addToPlaylist(playlistId: Long, episodeId: Long) {
         store.addToPlaylist(playlistId, episodeId, now())
     }

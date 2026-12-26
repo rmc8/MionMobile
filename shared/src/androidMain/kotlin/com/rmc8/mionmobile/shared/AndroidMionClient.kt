@@ -12,6 +12,29 @@ class AndroidMionClient : MionClient {
             MionServerInfo(version = version, laravelVersion = laravelVersion)
         }
 
+    override suspend fun fetchAuthMe(config: MionServerConfig): Result<MionAuthMe> =
+        getJson(config, "/api/v1/auth/me") { body ->
+            val obj = JSONObject(body)
+            val role = obj.optString("role").ifBlank {
+                obj.optJSONObject("user")?.optString("role").orEmpty()
+            }.trim()
+            MionAuthMe(role = role)
+        }
+
+    override suspend fun exchangePairingCode(config: MionServerConfig, code: String): Result<String> =
+        postJson(
+            config,
+            "/api/v1/pairing/exchange",
+            JSONObject()
+                .put("code", code.trim())
+                .put("device_name", "MionMobile")
+                .toString(),
+        ) { body ->
+            val key = JSONObject(body).optString("plaintext_key").trim()
+            require(key.isNotEmpty()) { "Missing plaintext_key" }
+            key
+        }
+
     override suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities> =
         getJson(config, "/api/v1/media/capabilities") { body ->
             val obj = JSONObject(body)
@@ -252,6 +275,9 @@ class AndroidMionClient : MionClient {
         postJson(config, "/api/v1/playlists", JSONObject().put("name", name).toString()) { body ->
             JSONObject(body).optLong("id", 0L)
         }
+
+    override suspend fun deletePlaylist(config: MionServerConfig, playlistId: Long): Result<Unit> =
+        requestJson(config, "DELETE", "/api/v1/playlists/$playlistId", null) { }
 
     override suspend fun fetchPlaylistEpisodeIds(
         config: MionServerConfig,

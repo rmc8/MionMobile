@@ -68,19 +68,23 @@ class GpodderSyncWorker(
 
         val repository = LibraryRepository(
             store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
-            fetcher = createRssFetcher(),
+            fetcher = createRssFetcher(defaultUserAgent()),
         )
         repository.load()
         val service = GpodderSyncService(repository, AndroidGpodderClient())
         val known = prefs.getString("gpodder-known-subscriptions", "").orEmpty()
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val lastSyncAt = prefs.getLong("gpodder-last-sync-ms", 0L)
+        val serverCursor = prefs.getLong("gpodder-server-cursor", 0L)
+        val knownFavorites = prefs.getStringSet("gpodder-favorites-baseline", emptySet())?.toSet().orEmpty()
         val syncStartedAt = currentTimeMillis()
-        return service.sync(config, lastSyncAt, known).fold(
+        return service.sync(config, lastSyncAt, known, serverCursor, knownFavorites).fold(
             onSuccess = { report ->
                 prefs.edit()
                     .putString("gpodder-known-subscriptions", report.knownSubscriptions.sorted().joinToString("\n"))
                     .putLong("gpodder-last-sync-ms", syncStartedAt)
+                    .putLong("gpodder-server-cursor", report.serverCursorSeconds)
+                    .putStringSet("gpodder-favorites-baseline", report.favoriteBaseline.toSet())
                     .apply()
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, true)
                 Result.success()

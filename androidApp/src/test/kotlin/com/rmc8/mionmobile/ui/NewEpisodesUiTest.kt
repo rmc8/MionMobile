@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,6 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.EpisodeChapter
@@ -83,6 +87,10 @@ class NewEpisodesUiTest {
         }
 
         composeRule.onNodeWithText("Episode 1").assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction() and hasContentDescription("Search episodes…")).assertExists()
+        composeRule.onNodeWithContentDescription("Play: Episode 1").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More actions for Episode 1").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open show: Podcast — Episode 1").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Refresh").performClick()
         assertEquals(1, refreshCalls)
 
@@ -93,6 +101,52 @@ class NewEpisodesUiTest {
 
         composeRule.onNode(hasSetTextAction()).performTextInput("news")
         assertEquals("news", query)
+    }
+
+    @Test
+    fun swipeActionsTriggerQueueAndMarkPlayedOnce() {
+        var queued = 0
+        var completed = 0
+
+        composeRule.setContent {
+            NewEpisodesScreen(
+                items = listOf(sampleItem),
+                loading = false,
+                loadingMore = false,
+                refreshingAll = false,
+                onRefreshAll = {},
+                unplayedOnly = false,
+                favoritesOnly = false,
+                query = "",
+                onToggleUnplayed = {},
+                onToggleFavorites = {},
+                onQueryChange = {},
+                hasMore = false,
+                selectedEpisodeId = null,
+                contentPadding = PaddingValues(0.dp),
+                onLoadMore = {},
+                onPlayEpisode = {},
+                onEnqueue = { queued++ },
+                onPlayNext = {},
+                onToggleFavorite = {},
+                onToggleCompleted = { completed++ },
+                onAddToPlaylist = {},
+                onOpenEpisode = {},
+                onOpenPodcast = {},
+                onOpenDiscover = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Episode 1").performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
+        composeRule.waitUntil(5_000) { queued == 1 }
+        assertEquals(1, queued)
+        assertEquals(0, completed)
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Episode 1").performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
+        composeRule.waitUntil(5_000) { completed == 1 }
+        assertEquals(1, queued)
+        assertEquals(1, completed)
     }
 
     @Test

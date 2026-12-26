@@ -116,10 +116,10 @@ internal fun queryAllBookmarks(db: SQLiteDatabase): List<BookmarkView> = db.rawQ
 
 internal fun queryPlaylists(db: SQLiteDatabase): List<Playlist> = db.rawQuery(
     """
-    SELECT pl.id, pl.name, COUNT(pi.episode_id), pl.created_at
+    SELECT pl.id, pl.name, COUNT(pi.episode_id), pl.created_at, pl.remote_id
     FROM playlists pl
     LEFT JOIN playlist_items pi ON pi.playlist_id = pl.id
-    GROUP BY pl.id, pl.name, pl.created_at
+    GROUP BY pl.id, pl.name, pl.created_at, pl.remote_id
     ORDER BY pl.created_at DESC
     """.trimIndent(),
     null,
@@ -132,10 +132,18 @@ internal fun queryPlaylists(db: SQLiteDatabase): List<Playlist> = db.rawQuery(
                     name = cursor.getString(1),
                     episodeCount = cursor.getInt(2),
                     createdAt = cursor.getLong(3),
+                    remoteId = if (cursor.isNull(4)) null else cursor.getLong(4),
                 ),
             )
         }
     }
+}
+
+internal fun updatePlaylistRemoteId(db: SQLiteDatabase, playlistId: Long, remoteId: Long?) {
+    val values = ContentValues().apply {
+        if (remoteId == null) putNull("remote_id") else put("remote_id", remoteId)
+    }
+    db.update("playlists", values, "id = ?", arrayOf(playlistId.toString()))
 }
 
 internal fun insertPlaylist(db: SQLiteDatabase, name: String, createdAt: Long): Playlist {

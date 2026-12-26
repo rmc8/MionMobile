@@ -44,10 +44,14 @@ class LibrarySyncTest {
             return Result.success(1L)
         }
 
+        var actionTimestampSeconds: Long? = null
+
         override suspend fun fetchEpisodeActions(
             config: GpodderServerConfig,
             sinceSeconds: Long,
-        ): Result<List<GpodderEpisodeAction>> = Result.success(remoteActions)
+        ): Result<GpodderEpisodeActionDelta> = Result.success(
+            GpodderEpisodeActionDelta(actions = remoteActions, timestampSeconds = actionTimestampSeconds),
+        )
 
         override suspend fun uploadEpisodeActions(
             config: GpodderServerConfig,
@@ -83,6 +87,9 @@ class LibrarySyncTest {
             uploadedFavorites += favorite
             return Result.success(Unit)
         }
+
+        override suspend fun deleteFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> =
+            Result.success(Unit)
     }
 
     @Test
@@ -184,6 +191,12 @@ class LibrarySyncTest {
 
         override suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo> =
             Result.success(MionServerInfo(version = "0.1.12"))
+
+        override suspend fun fetchAuthMe(config: MionServerConfig): Result<MionAuthMe> =
+            Result.success(MionAuthMe("admin"))
+
+        override suspend fun exchangePairingCode(config: MionServerConfig, code: String): Result<String> =
+            Result.success("exchanged-key")
 
         override suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities> =
             Result.success(MionMediaCapabilities())
@@ -325,32 +338,58 @@ class LibrarySyncTest {
             return Result.success(Unit)
         }
 
-        override suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>> =
-            Result.success(emptyList())
+        var remotePlaylists = mutableListOf<MionRemotePlaylist>()
+        val remotePlaylistItems = mutableMapOf<Long, MutableList<Long>>()
+        var nextRemotePlaylistId = 700L
+        val deletedPlaylistIds = mutableListOf<Long>()
 
-        override suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long> =
-            Result.success(1L)
+        override suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>> =
+            Result.success(remotePlaylists.toList())
+
+        override suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long> {
+            val id = nextRemotePlaylistId++
+            remotePlaylists += MionRemotePlaylist(id = id, name = name)
+            remotePlaylistItems[id] = mutableListOf()
+            return Result.success(id)
+        }
+
+        override suspend fun deletePlaylist(config: MionServerConfig, playlistId: Long): Result<Unit> {
+            deletedPlaylistIds += playlistId
+            remotePlaylists.removeAll { it.id == playlistId }
+            remotePlaylistItems.remove(playlistId)
+            return Result.success(Unit)
+        }
 
         override suspend fun fetchPlaylistEpisodeIds(config: MionServerConfig, playlistId: Long): Result<List<Long>> =
-            Result.success(emptyList())
+            Result.success(remotePlaylistItems[playlistId]?.toList().orEmpty())
 
         override suspend fun addPlaylistItem(
             config: MionServerConfig,
             playlistId: Long,
             episodeId: Long,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            val items = remotePlaylistItems.getOrPut(playlistId) { mutableListOf() }
+            if (episodeId !in items) items += episodeId
+            return Result.success(Unit)
+        }
 
         override suspend fun removePlaylistItem(
             config: MionServerConfig,
             playlistId: Long,
             episodeId: Long,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            remotePlaylistItems[playlistId]?.remove(episodeId)
+            return Result.success(Unit)
+        }
 
         override suspend fun reorderPlaylist(
             config: MionServerConfig,
             playlistId: Long,
             episodeIds: List<Long>,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            remotePlaylistItems[playlistId] = episodeIds.toMutableList()
+            return Result.success(Unit)
+        }
 
         override suspend fun fetchTranscript(
             config: MionServerConfig,
@@ -677,6 +716,111 @@ class LibrarySyncTest {
         assertEquals(1, second.replayedOutboxOperations)
         assertEquals(setOf("https://example.com/remote2.xml"), second.subscriptionBaseline)
         assertEquals(listOf("https://example.com/remote2.xml"), repo.podcasts.value.map { it.feedUrl })
+    }
+
+    @Test
+    fun mionSyncMapsSameNamePlaylistToRemoteId() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        val localPlaylist = repo.createPlaylist("Shared")
+        repo.addToPlaylist(localPlaylist.id, episode.id)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, "https://example.com/feed.xml", "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = listOf(MionRemoteEpisode(101L, "ep-1", "https://example.com/1.mp3"))
+            remotePlaylists = mutableListOf(MionRemotePlaylist(555L, "Shared"))
+            remotePlaylistItems[555L] = mutableListOf(101L)
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val report = service.sync(config, lastSyncAtMs = 0L).getOrThrow()
+
+        assertEquals(1, report.syncedPlaylists)
+        assertEquals(setOf(555L), report.playlistRemoteIds)
+        assertEquals(1, repo.playlists().size)
+        assertEquals(555L, repo.playlists().single().remoteId)
+        assertEquals(1, client.remotePlaylists.size)
+        assertEquals(listOf(101L), client.remotePlaylistItems[555L].orEmpty().toList())
+    }
+
+    @Test
+    fun mionSyncSyncsPlaylistDeletionBidirectionally() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        val localPlaylist = repo.createPlaylist("Local")
+        repo.addToPlaylist(localPlaylist.id, episode.id)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, "https://example.com/feed.xml", "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = listOf(MionRemoteEpisode(101L, "ep-1", "https://example.com/1.mp3"))
+            remotePlaylists = mutableListOf(MionRemotePlaylist(600L, "Remote"))
+            remotePlaylistItems[600L] = mutableListOf(101L)
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(config, lastSyncAtMs = 0L).getOrThrow()
+        assertEquals(2, first.syncedPlaylists)
+        assertEquals(setOf(600L, 700L), first.playlistRemoteIds)
+        assertEquals(setOf("Local", "Remote"), repo.playlists().map { it.name }.toSet())
+        assertEquals(600L, repo.playlists().first { it.name == "Remote" }.remoteId)
+        assertEquals(700L, repo.playlists().first { it.name == "Local" }.remoteId)
+        assertEquals(listOf(101L), client.remotePlaylistItems[700L].orEmpty().toList())
+
+        // Remote deletion removes the local playlist and is not recreated on the next sync.
+        client.remotePlaylists.removeAll { it.id == 600L }
+        client.remotePlaylistItems.remove(600L)
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 0L,
+            knownPlaylistRemoteIds = first.playlistRemoteIds,
+        ).getOrThrow()
+        assertEquals(1, second.deletedLocalPlaylists)
+        assertEquals(setOf("Local"), repo.playlists().map { it.name }.toSet())
+        assertEquals(setOf(700L), second.playlistRemoteIds)
+
+        val third = service.sync(
+            config,
+            lastSyncAtMs = 0L,
+            knownPlaylistRemoteIds = second.playlistRemoteIds,
+        ).getOrThrow()
+        assertEquals(0, third.deletedLocalPlaylists)
+        assertEquals(setOf("Local"), repo.playlists().map { it.name }.toSet())
+
+        // Local deletion deletes the remote playlist once and does not recreate it.
+        repo.deletePlaylist(repo.playlists().single { it.name == "Local" }.id)
+        val fourth = service.sync(
+            config,
+            lastSyncAtMs = 0L,
+            knownPlaylistRemoteIds = third.playlistRemoteIds,
+        ).getOrThrow()
+        assertEquals(1, fourth.deletedRemotePlaylists)
+        assertEquals(listOf(700L), client.deletedPlaylistIds)
+        assertTrue(client.remotePlaylists.isEmpty())
+        assertTrue(repo.playlists().isEmpty())
+
+        val fifth = service.sync(
+            config,
+            lastSyncAtMs = 0L,
+            knownPlaylistRemoteIds = fourth.playlistRemoteIds,
+        ).getOrThrow()
+        assertEquals(0, fifth.deletedRemotePlaylists)
+        assertEquals(listOf(700L), client.deletedPlaylistIds)
+        assertTrue(repo.playlists().isEmpty())
+        assertTrue(client.remotePlaylists.isEmpty())
     }
 
     @Test

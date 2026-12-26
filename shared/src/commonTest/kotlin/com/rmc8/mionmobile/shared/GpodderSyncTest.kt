@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class GpodderSyncTest {
     private class FakeGpodderClient(
         var subscriptionDelta: Result<GpodderSubscriptionDelta> = Result.success(GpodderSubscriptionDelta()),
-        var remoteActions: Result<List<GpodderEpisodeAction>> = Result.success(emptyList()),
+        var remoteActions: Result<GpodderEpisodeActionDelta> = Result.success(GpodderEpisodeActionDelta()),
     ) : GpodderClient {
         var lastSubsSinceSeconds: Long? = null
         var lastActionsSinceSeconds: Long? = null
@@ -40,7 +40,7 @@ class GpodderSyncTest {
         override suspend fun fetchEpisodeActions(
             config: GpodderServerConfig,
             sinceSeconds: Long,
-        ): Result<List<GpodderEpisodeAction>> {
+        ): Result<GpodderEpisodeActionDelta> {
             lastActionsSinceSeconds = sinceSeconds
             return remoteActions
         }
@@ -65,12 +65,24 @@ class GpodderSyncTest {
 
         var remoteFavorites: Result<List<GpodderFavorite>> = Result.success(emptyList())
         val uploadedFavorites = mutableListOf<GpodderFavorite>()
+        val deletedFavorites = mutableListOf<GpodderFavorite>()
 
         override suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>> =
             remoteFavorites
 
         override suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> {
             uploadedFavorites += favorite
+            remoteFavorites = Result.success(remoteFavorites.getOrNull().orEmpty() + favorite)
+            return Result.success(Unit)
+        }
+
+        override suspend fun deleteFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> {
+            deletedFavorites += favorite
+            remoteFavorites = Result.success(
+                remoteFavorites.getOrNull().orEmpty().filterNot {
+                    it.podcastUrl == favorite.podcastUrl && it.episodeUrl == favorite.episodeUrl
+                },
+            )
             return Result.success(Unit)
         }
     }
@@ -425,22 +437,24 @@ class GpodderSyncTest {
                 ),
             ),
             remoteActions = Result.success(
-                listOf(
-                    GpodderEpisodeAction(
-                        podcastUrl = "https://feed.example/remote-add.xml",
-                        episodeUrl = "https://cdn/remote-1.mp3",
-                        action = "play",
-                        positionSeconds = 290L,
-                        totalSeconds = 300L,
-                        timestampSeconds = 1_700_000_060L,
-                    ),
-                    GpodderEpisodeAction(
-                        podcastUrl = "https://feed.example/unknown.xml",
-                        episodeUrl = "https://cdn/unknown.mp3",
-                        action = "play",
-                        positionSeconds = 10L,
-                        totalSeconds = 100L,
-                        timestampSeconds = 1_700_000_060L,
+                GpodderEpisodeActionDelta(
+                    actions = listOf(
+                        GpodderEpisodeAction(
+                            podcastUrl = "https://feed.example/remote-add.xml",
+                            episodeUrl = "https://cdn/remote-1.mp3",
+                            action = "play",
+                            positionSeconds = 290L,
+                            totalSeconds = 300L,
+                            timestampSeconds = 1_700_000_060L,
+                        ),
+                        GpodderEpisodeAction(
+                            podcastUrl = "https://feed.example/unknown.xml",
+                            episodeUrl = "https://cdn/unknown.mp3",
+                            action = "play",
+                            positionSeconds = 10L,
+                            totalSeconds = 100L,
+                            timestampSeconds = 1_700_000_060L,
+                        ),
                     ),
                 ),
             ),
@@ -451,10 +465,12 @@ class GpodderSyncTest {
             config = validConfig(),
             lastSyncAtMs = 1_700_000_000_000L,
             knownSubscriptions = setOf("https://feed.example/remove.xml", "https://feed.example/stale.xml"),
+            serverCursorSeconds = 1_700_000_000L,
         ).getOrThrow()
 
         assertEquals(1_700_000_000L, client.lastSubsSinceSeconds)
         assertEquals(1_700_000_000L, client.lastActionsSinceSeconds)
+        assertEquals(1_700_000_200L, report.serverCursorSeconds)
         assertEquals(1, report.addedSubscriptions)
         assertEquals(1, report.removedSubscriptions)
         assertEquals(2, report.uploadedSubscriptions)
@@ -475,5 +491,93 @@ class GpodderSyncTest {
         assertNotNull(remoteProgress)
         assertEquals(290_000L, remoteProgress.positionMs)
         assertTrue(remoteEp.id in store.completedIds)
+    }
+
+    @Test
+    fun syncFavoritesHandlesAddRemoteDeleteLocalDeleteAndResync() = runTest {
+        val store = MinimalGpodderStore()
+        val repository = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feedFor(url, "Podcast", "https://cdn/episode.mp3")
+        })
+        val podcast = repository.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repository.episodes(podcast.id).single()
+        val client = FakeGpodderClient()
+        val service = GpodderSyncService(repository, client)
+
+        repository.setEpisodeFavorited(episode.id, true)
+        val first = service.sync(validConfig(), 0L, setOf(podcast.feedUrl)).getOrThrow()
+        assertEquals(1, first.uploadedFavorites)
+        assertEquals(1, first.favoriteBaseline.size)
+        assertEquals(1, client.remoteFavorites.getOrThrow().size)
+
+        client.remoteFavorites = Result.success(emptyList())
+        val second = service.sync(
+            validConfig(),
+            0L,
+            setOf(podcast.feedUrl),
+            knownFavorites = first.favoriteBaseline,
+        ).getOrThrow()
+        assertEquals(1, second.deletedLocalFavorites)
+        assertEquals(0, second.deletedRemoteFavorites)
+        assertFalse(store.favoriteEpisodeIds.contains(episode.id))
+        assertTrue(second.favoriteBaseline.isEmpty())
+
+        repository.setEpisodeFavorited(episode.id, true)
+        val third = service.sync(
+            validConfig(),
+            0L,
+            setOf(podcast.feedUrl),
+            knownFavorites = second.favoriteBaseline,
+        ).getOrThrow()
+        assertEquals(1, third.uploadedFavorites)
+        assertEquals(1, third.favoriteBaseline.size)
+        assertEquals(1, client.remoteFavorites.getOrThrow().size)
+
+        repository.setEpisodeFavorited(episode.id, false)
+        val fourth = service.sync(
+            validConfig(),
+            0L,
+            setOf(podcast.feedUrl),
+            knownFavorites = third.favoriteBaseline,
+        ).getOrThrow()
+        assertEquals(1, fourth.deletedRemoteFavorites)
+        assertEquals(1, client.deletedFavorites.size)
+        assertTrue(client.remoteFavorites.getOrThrow().isEmpty())
+        assertTrue(fourth.favoriteBaseline.isEmpty())
+
+        val fifth = service.sync(
+            validConfig(),
+            0L,
+            setOf(podcast.feedUrl),
+            knownFavorites = fourth.favoriteBaseline,
+        ).getOrThrow()
+        assertEquals(0, fifth.uploadedFavorites)
+        assertEquals(0, fifth.deletedRemoteFavorites)
+        assertEquals(0, fifth.deletedLocalFavorites)
+        assertEquals(1, client.deletedFavorites.size)
+    }
+
+    @Test
+    fun syncUsesServerCursorAndReturnsLatestServerTimestamp() = runTest {
+        val store = MinimalGpodderStore()
+        val repository = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feedFor(url, "Podcast", "https://cdn/episode.mp3")
+        })
+        val client = FakeGpodderClient(
+            subscriptionDelta = Result.success(GpodderSubscriptionDelta(timestampSeconds = 500L)),
+            remoteActions = Result.success(GpodderEpisodeActionDelta(timestampSeconds = 600L)),
+        )
+        val service = GpodderSyncService(repository, client)
+
+        val report = service.sync(
+            validConfig(),
+            999_000L,
+            emptySet(),
+            serverCursorSeconds = 400L,
+        ).getOrThrow()
+
+        assertEquals(400L, client.lastSubsSinceSeconds)
+        assertEquals(400L, client.lastActionsSinceSeconds)
+        assertEquals(600L, report.serverCursorSeconds)
     }
 }

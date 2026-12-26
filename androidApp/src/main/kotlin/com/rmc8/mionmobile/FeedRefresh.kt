@@ -47,7 +47,7 @@ class FeedRefreshWorker(
         if (prefs.getInt(FeedRefreshScheduler.PREF_KEY, 0) <= 0) return Result.success()
         val repository = LibraryRepository(
             store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
-            fetcher = createRssFetcher(),
+            fetcher = createRssFetcher(defaultUserAgent()),
         )
         repository.load()
         repository.refreshAllPodcasts()

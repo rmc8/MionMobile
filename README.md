@@ -27,8 +27,8 @@ RSS フィード購読・オフライン再生などの基本機能に加え、M
 ## 開発環境・ビルド要件
 
 - JDK 17
-- Android SDK (`compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`)
-- Kotlin `2.3.20` / Android Gradle Plugin `9.0.1`
+- Android SDK (`compileSdk = 37.1`, `targetSdk = 37`, `minSdk = 26`)
+- Gradle `9.6.0` / Kotlin `2.3.20` / Android Gradle Plugin `9.5.3` / Compose BOM `2026.11.01`
 
 ## テスト・ビルド
 

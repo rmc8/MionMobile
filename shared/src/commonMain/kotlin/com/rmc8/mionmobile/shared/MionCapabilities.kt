@@ -12,6 +12,7 @@ data class MionCapabilities(
     val serverVersion: String,
     val syncEventsSupported: Boolean,
     val media: MionMediaCapabilities? = null,
+    val isAdmin: Boolean = false,
 )
 
 data class MionSyncEvent(

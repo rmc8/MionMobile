@@ -154,10 +154,15 @@ internal fun PodcastEpisodeDetailRow(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.common_play, ep.title)),
+            ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.common_play),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(26.dp),
                 )
@@ -165,6 +170,7 @@ internal fun PodcastEpisodeDetailRow(
             EpisodeMoreMenu(
                 isFavorited = view.isFavorited,
                 completed = view.completed,
+                itemTitle = ep.title,
                 isDownloaded = isDownloaded,
                 onPlayNext = onPlayNext,
                 onEnqueue = onEnqueue,

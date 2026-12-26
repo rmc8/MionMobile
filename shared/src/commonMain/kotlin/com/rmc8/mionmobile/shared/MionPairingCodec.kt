@@ -1,14 +1,20 @@
 package com.rmc8.mionmobile.shared
 
+data class MionPairingPayload(
+    val baseUrl: String,
+    val apiKey: String = "",
+    val pairingCode: String = "",
+)
+
 object MionPairingCodec {
     /**
-     * Parses a QR pairing payload into a [MionServerConfig].
+     * Parses a QR pairing payload into a [MionPairingPayload].
      * Supported formats:
-     * 1. `mion://pair?url=...&api_key=...` (also accepts `server`, `key`, `token`)
-     * 2. JSON object with `url` (`server_url` / `base_url`) and optional `api_key` (`key` / `token`)
+     * 1. `mion://pair?url=...&api_key=...&code=...` (also accepts `server`, `key`, `token`)
+     * 2. JSON object with `url` (`server_url` / `base_url`), optional `api_key` (`key` / `token`), and `code`
      * 3. Plain `http://` or `https://` URL
      */
-    fun parse(raw: String): MionServerConfig? {
+    fun parse(raw: String): MionPairingPayload? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
 
@@ -19,12 +25,12 @@ object MionPairingCodec {
             return parseJson(trimmed)
         }
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            return MionServerConfig(baseUrl = trimmed.trimEnd('/'), apiKey = "")
+            return MionPairingPayload(baseUrl = trimmed.trimEnd('/'))
         }
         return null
     }
 
-    private fun parseUri(uri: String): MionServerConfig? {
+    private fun parseUri(uri: String): MionPairingPayload? {
         val queryStart = uri.indexOf('?')
         if (queryStart < 0) return null
         val params = parseQuery(uri.substring(queryStart + 1))
@@ -33,7 +39,8 @@ object MionPairingCodec {
             return null
         }
         val apiKey = (params["api_key"] ?: params["key"] ?: params["token"])?.trim().orEmpty()
-        return MionServerConfig(baseUrl = url.trimEnd('/'), apiKey = apiKey)
+        val pairingCode = params["code"]?.trim().orEmpty()
+        return MionPairingPayload(baseUrl = url.trimEnd('/'), apiKey = apiKey, pairingCode = pairingCode)
     }
 
     private fun parseQuery(query: String): Map<String, String> = buildMap {
@@ -75,7 +82,7 @@ object MionPairingCodec {
         return out.toString()
     }
 
-    private fun parseJson(json: String): MionServerConfig? {
+    private fun parseJson(json: String): MionPairingPayload? {
         val map = mutableMapOf<String, String>()
         val pairRegex = Regex(""""([^"]+)"\s*:\s*"((?:\\.|[^"\\])*)"""")
         for (match in pairRegex.findAll(json)) {
@@ -91,6 +98,7 @@ object MionPairingCodec {
             return null
         }
         val apiKey = (map["api_key"] ?: map["apikey"] ?: map["key"] ?: map["token"])?.trim().orEmpty()
-        return MionServerConfig(baseUrl = url.trimEnd('/'), apiKey = apiKey)
+        val pairingCode = (map["code"] ?: map["pairing_code"])?.trim().orEmpty()
+        return MionPairingPayload(baseUrl = url.trimEnd('/'), apiKey = apiKey, pairingCode = pairingCode)
     }
 }

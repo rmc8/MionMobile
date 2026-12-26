@@ -1,5 +1,6 @@
 package com.rmc8.mionmobile.shared
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -37,21 +38,16 @@ internal class MionApiTransport(private val config: MionServerConfig) {
         method: String,
         path: String,
         requestBody: String?,
-        parse: (java.io.InputStream) -> T,
+        parse: (InputStream) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!config.isValid) {
-                throw MionException(MionErrorCode.INVALID_FEED_URL)
-            }
-            val endpoint = "${config.normalizedBaseUrl}$path"
-            val connection = openHttpConnection(endpoint, config.network, method).apply {
+        try {
+            if (!config.isValid) throw MionException(MionErrorCode.INVALID_FEED_URL)
+            val connection = openHttpConnection("${config.normalizedBaseUrl}$path", config.network, method).apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
                 val key = config.apiKey.trim()
-                if (key.isNotEmpty()) {
-                    setRequestProperty("X-API-Key", key)
-                }
+                if (key.isNotEmpty()) setRequestProperty("X-API-Key", key)
                 if (requestBody != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
@@ -67,26 +63,23 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 if (status !in 200..299) {
                     throw MionException(MionErrorCode.HTTP_ERROR, httpStatus = status)
                 }
-                runCatching {
+                val parsed = try {
                     connection.inputStream.use(parse)
-                }.getOrElse {
-                    throw MionException(MionErrorCode.PARSE_ERROR, cause = it)
+                } catch (e: MionException) {
+                    throw e
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw MionException(MionErrorCode.PARSE_ERROR, cause = e)
                 }
-            } catch (e: MionException) {
-                throw e
-            } catch (e: SocketTimeoutException) {
-                throw MionException(MionErrorCode.TIMEOUT, cause = e)
-            } catch (e: SSLException) {
-                throw MionException(MionErrorCode.TLS_ERROR, cause = e)
-            } catch (e: IOException) {
-                val msg = e.message.orEmpty()
-                if (msg.contains("CLEARTEXT", ignoreCase = true)) {
-                    throw MionException(MionErrorCode.CLEARTEXT_HTTP_BLOCKED, cause = e)
-                }
-                throw MionException(MionErrorCode.NETWORK_ERROR, cause = e)
+                Result.success(parsed)
             } finally {
                 connection.disconnect()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapTransportException(e))
         }
     }
 
@@ -103,10 +96,9 @@ internal class MionApiTransport(private val config: MionServerConfig) {
         try {
             if (!config.isValid) throw MionException(MionErrorCode.INVALID_FEED_URL)
             if (contentLength == 0L) throw MionException(MionErrorCode.PARSE_ERROR)
-            val endpoint = "${config.normalizedBaseUrl}$path"
-            val connection = openHttpConnection(endpoint, config.network, "POST").apply {
+            val connection = openHttpConnection("${config.normalizedBaseUrl}$path", config.network, "POST").apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = 120_000
+                readTimeout = BINARY_READ_TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
                 val key = config.apiKey.trim()
                 if (key.isNotEmpty()) setRequestProperty("X-API-Key", key)
@@ -138,27 +130,13 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 }
                 connection.inputStream.use { it.readBytes() }
                 Result.success(Unit)
-            } catch (e: MionException) {
-                throw e
-            } catch (e: SocketTimeoutException) {
-                throw MionException(MionErrorCode.TIMEOUT, cause = e)
-            } catch (e: SSLException) {
-                throw MionException(MionErrorCode.TLS_ERROR, cause = e)
-            } catch (e: IOException) {
-                val msg = e.message.orEmpty()
-                if (msg.contains("CLEARTEXT", ignoreCase = true)) {
-                    throw MionException(MionErrorCode.CLEARTEXT_HTTP_BLOCKED, cause = e)
-                }
-                throw MionException(MionErrorCode.NETWORK_ERROR, cause = e)
             } finally {
                 connection.disconnect()
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
-        } catch (e: MionException) {
-            Result.failure(e)
         } catch (e: Exception) {
-            Result.failure(MionException(MionErrorCode.UNKNOWN, cause = e))
+            Result.failure(mapTransportException(e))
         }
     }
 
@@ -169,8 +147,7 @@ internal class MionApiTransport(private val config: MionServerConfig) {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             if (!config.isValid) throw MionException(MionErrorCode.INVALID_FEED_URL)
-            val endpoint = "${config.normalizedBaseUrl}$path"
-            val connection = openHttpConnection(endpoint, config.network, "GET").apply {
+            val connection = openHttpConnection("${config.normalizedBaseUrl}$path", config.network, "GET").apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = 0
                 setRequestProperty("Accept", "text/event-stream")
@@ -217,22 +194,10 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 connection.disconnect()
             }
             Result.success(Unit)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
-        } catch (e: MionException) {
-            Result.failure(e)
-        } catch (e: SocketTimeoutException) {
-            Result.failure(MionException(MionErrorCode.TIMEOUT, cause = e))
-        } catch (e: SSLException) {
-            Result.failure(MionException(MionErrorCode.TLS_ERROR, cause = e))
-        } catch (e: IOException) {
-            val msg = e.message.orEmpty()
-            val code = if (msg.contains("CLEARTEXT", ignoreCase = true)) {
-                MionErrorCode.CLEARTEXT_HTTP_BLOCKED
-            } else {
-                MionErrorCode.NETWORK_ERROR
-            }
-            Result.failure(MionException(code, cause = e))
+        } catch (e: Exception) {
+            Result.failure(mapTransportException(e))
         }
     }
 
@@ -247,7 +212,23 @@ internal class MionApiTransport(private val config: MionServerConfig) {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 15_000
+        private const val BINARY_READ_TIMEOUT_MS = 120_000
     }
+}
+
+internal fun mapTransportException(error: Throwable): MionException = when (error) {
+    is MionException -> error
+    is SocketTimeoutException -> MionException(MionErrorCode.TIMEOUT, cause = error)
+    is SSLException -> MionException(MionErrorCode.TLS_ERROR, cause = error)
+    is IOException -> {
+        val message = error.message.orEmpty()
+        if (message.contains("CLEARTEXT", ignoreCase = true)) {
+            MionException(MionErrorCode.CLEARTEXT_HTTP_BLOCKED, cause = error)
+        } else {
+            MionException(MionErrorCode.NETWORK_ERROR, cause = error)
+        }
+    }
+    else -> MionException(MionErrorCode.UNKNOWN, cause = error)
 }
 
 internal fun progressBody(updates: List<MionProgressUpdate>): String {
@@ -256,7 +237,7 @@ internal fun progressBody(updates: List<MionProgressUpdate>): String {
         val item = JSONObject()
             .put("episode_id", update.episodeId)
             .put("position", update.positionSeconds)
-            .put("at", update.atSeconds)
+            .put("at", update.atMs)
             .put("listened", update.listenedSeconds)
             .put("duration", update.durationSeconds)
             .put("finished", update.finished)

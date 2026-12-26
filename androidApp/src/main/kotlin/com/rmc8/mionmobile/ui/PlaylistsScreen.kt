@@ -63,7 +63,10 @@ fun PlaylistsScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 colors = mionOutlineTextFieldColors(),
-                modifier = Modifier.weight(1f).height(56.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .mionFieldLabel(R.string.playlist_name_placeholder),
             )
             Button(
                 onClick = {
