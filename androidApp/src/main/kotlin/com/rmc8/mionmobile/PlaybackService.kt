@@ -7,6 +7,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -51,6 +52,17 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 applyVolumeBoost(audioSessionId)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlaybackStateHolder.isPlaying = isPlaying
+                MionWidgetProvider.updateAll(this@PlaybackService)
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                PlaybackStateHolder.title = mediaMetadata.title?.toString().orEmpty()
+                PlaybackStateHolder.artist = mediaMetadata.artist?.toString()
+                MionWidgetProvider.updateAll(this@PlaybackService)
             }
         })
 

@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Теги та папка</string>
     <string name="settings_folder">Папка</string>
     <string name="settings_tags">Теги (через кому)</string>
+    <string name="settings_feed_auto_refresh">Автооновлення стрічок (лише Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d хв</string>
+    <string name="msg_refreshed_all">Оновлено %1$d з %2$d подкастів</string>
+    <string name="settings_mion_background_sync">Фонова синхронізація</string>
+    <string name="settings_mion_wifi_only">Лише Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Інтервал синхронізації</string>
+    <string name="settings_sync_interval_hours">%1$d год</string>
+    <string name="nav_local_search">Пошук епізодів</string>
+    <string name="local_search_empty">Немає відповідних епізодів</string>
+    <string name="player_tab_chapters">Розділи</string>
+    <string name="player_chapters_empty">Розділів немає</string>
+    <string name="settings_bg_status">Стан фонових завдань</string>
+    <string name="settings_mion_sync_failed">Помилка фонової синхронізації Mion</string>
 </resources>

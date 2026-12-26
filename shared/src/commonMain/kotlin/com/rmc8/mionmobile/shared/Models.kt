@@ -19,6 +19,13 @@ data class Episode(
     val durationSeconds: Long,
     val publishedAt: Long,
     val description: String?,
+    val chaptersUrl: String? = null,
+)
+
+data class EpisodeChapter(
+    val startTimeMs: Long,
+    val title: String,
+    val imageUrl: String? = null,
 )
 
 data class PlaybackProgress(
@@ -76,6 +83,7 @@ data class ParsedEpisode(
     val durationSeconds: Long,
     val publishedAt: Long,
     val description: String?,
+    val chaptersUrl: String? = null,
 )
 
 data class ParsedFeed(

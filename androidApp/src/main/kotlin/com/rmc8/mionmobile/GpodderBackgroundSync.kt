@@ -82,9 +82,11 @@ class GpodderSyncWorker(
                     .putString("gpodder-known-subscriptions", report.knownSubscriptions.sorted().joinToString("\n"))
                     .putLong("gpodder-last-sync-ms", syncStartedAt)
                     .apply()
+                BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, true)
                 Result.success()
             },
             onFailure = {
+                BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, false)
                 notifyFailure()
                 Result.retry()
             },

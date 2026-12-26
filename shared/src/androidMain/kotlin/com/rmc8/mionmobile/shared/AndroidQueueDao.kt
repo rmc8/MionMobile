@@ -10,8 +10,7 @@ internal class AndroidQueueDao(private val database: AndroidLibraryDatabase) {
     suspend fun listQueue(): List<QueueItemView> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url, COALESCE(pp.position_ms, 0)
+            SELECT $EPISODE_SELECT_COLUMNS, p.title, p.image_url, COALESCE(pp.position_ms, 0)
             FROM queue_items q
             INNER JOIN episodes e ON e.id = q.episode_id
             INNER JOIN podcasts p ON p.id = e.podcast_id
@@ -23,22 +22,13 @@ internal class AndroidQueueDao(private val database: AndroidLibraryDatabase) {
             buildList {
                 while (cursor.moveToNext()) {
                     val durationSec = cursor.getLong(5)
-                    val posMs = cursor.getLong(10).coerceAtLeast(0L)
+                    val posMs = cursor.getLong(11).coerceAtLeast(0L)
                     val remaining = (durationSec - (posMs / 1000L)).coerceAtLeast(0L)
                     add(
                         QueueItemView(
-                            episode = Episode(
-                                id = cursor.getLong(0),
-                                podcastId = cursor.getLong(1),
-                                guid = cursor.getString(2),
-                                title = cursor.getString(3),
-                                audioUrl = cursor.getString(4),
-                                durationSeconds = durationSec,
-                                publishedAt = cursor.getLong(6),
-                                description = cursor.getStringOrNull(7),
-                            ),
-                            podcastTitle = cursor.getString(8),
-                            podcastImageUrl = cursor.getStringOrNull(9),
+                            episode = cursor.toEpisode(),
+                            podcastTitle = cursor.getString(9),
+                            podcastImageUrl = cursor.getStringOrNull(10),
                             positionMs = posMs,
                             remainingSeconds = remaining,
                         ),

@@ -45,7 +45,6 @@ import com.rmc8.mionmobile.shared.Episode
 import com.rmc8.mionmobile.shared.QueueItemView
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QueueScreen(
     items: List<QueueItemView>,
@@ -71,160 +70,20 @@ fun QueueScreen(
             .fillMaxSize()
             .padding(top = contentPadding.calculateTopPadding()),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.queue_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text = "${stringResource(R.string.queue_remaining)}: ${formatHumanDuration(adjustedSeconds)}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSecondary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onSortTitle,
-                        enabled = items.size >= 2,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sort_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onSortDuration,
-                        enabled = items.size >= 2,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sort_longest),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onShuffle,
-                        enabled = items.size >= 2,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_shuffle),
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.queue_shuffle),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
-                    }
-                    if (autoPlay) {
-                        Button(
-                            onClick = onToggleAutoPlay,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.height(36.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.queue_auto_play),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onToggleAutoPlay,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.height(36.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.queue_auto_play),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    if (items.isNotEmpty()) {
-                        TextButton(
-                            onClick = onClear,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(36.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.queue_clear),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        QueueSummarySection(
+            adjustedSeconds = adjustedSeconds,
+            itemCount = items.size,
+            autoPlay = autoPlay,
+            onSortTitle = onSortTitle,
+            onSortDuration = onSortDuration,
+            onShuffle = onShuffle,
+            onToggleAutoPlay = onToggleAutoPlay,
+            onClear = onClear,
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         if (items.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_queue_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(R.string.empty_queue_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    onClick = onOpenNewEpisodes,
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Text(stringResource(R.string.player_open_new))
-                }
-            }
+            QueueEmptyState(onOpenNewEpisodes = onOpenNewEpisodes)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -254,6 +113,175 @@ fun QueueScreen(
                 }
                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QueueSummarySection(
+    adjustedSeconds: Long,
+    itemCount: Int,
+    autoPlay: Boolean,
+    onSortTitle: () -> Unit,
+    onSortDuration: () -> Unit,
+    onShuffle: () -> Unit,
+    onToggleAutoPlay: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.queue_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.queue_remaining)}: ${formatHumanDuration(adjustedSeconds)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onSortTitle,
+                    enabled = itemCount >= 2,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sort_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSortDuration,
+                    enabled = itemCount >= 2,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sort_longest),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onShuffle,
+                    enabled = itemCount >= 2,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shuffle),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.queue_shuffle),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                if (autoPlay) {
+                    Button(
+                        onClick = onToggleAutoPlay,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.queue_auto_play),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onToggleAutoPlay,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.queue_auto_play),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (itemCount > 0) {
+                    TextButton(
+                        onClick = onClear,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.queue_clear),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueEmptyState(onOpenNewEpisodes: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.empty_queue_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.empty_queue_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = onOpenNewEpisodes,
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            Text(stringResource(R.string.player_open_new))
         }
     }
 }

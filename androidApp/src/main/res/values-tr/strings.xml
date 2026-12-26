@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Etiketler ve klasör</string>
     <string name="settings_folder">Klasör</string>
     <string name="settings_tags">Etiketler (virgülle ayrılmış)</string>
+    <string name="settings_feed_auto_refresh">Beslemeleri otomatik yenile (yalnızca Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d dk</string>
+    <string name="msg_refreshed_all">Toplam %2$d podcastten %1$d güncellendi</string>
+    <string name="settings_mion_background_sync">Arka plan eşitleme</string>
+    <string name="settings_mion_wifi_only">Yalnızca Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Eşitleme aralığı</string>
+    <string name="settings_sync_interval_hours">%1$d sa</string>
+    <string name="nav_local_search">Bölüm arama</string>
+    <string name="local_search_empty">Eşleşen bölüm yok</string>
+    <string name="player_tab_chapters">Bölümler</string>
+    <string name="player_chapters_empty">Bölüm yok</string>
+    <string name="settings_bg_status">Arka plan durumu</string>
+    <string name="settings_mion_sync_failed">Mion arka plan eşitleme başarısız</string>
 </resources>

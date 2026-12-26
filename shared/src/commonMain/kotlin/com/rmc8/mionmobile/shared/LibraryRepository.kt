@@ -27,6 +27,14 @@ class LibraryRepository(
         podcast
     }
 
+    suspend fun refreshAllPodcasts(): Int {
+        var updated = 0
+        for (podcast in _podcasts.value.toList()) {
+            if (addPodcast(podcast.feedUrl).isSuccess) updated++
+        }
+        return updated
+    }
+
     suspend fun saveFetchedPodcast(feedUrl: String, feed: ParsedFeed): Result<Podcast> = runCatching {
         val trimmed = feedUrl.trim()
         if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
@@ -52,8 +60,22 @@ class LibraryRepository(
         fetcher.fetch(trimmed)
     }
 
-    suspend fun recentEpisodes(limit: Int, offset: Int): List<RecentEpisode> =
-        store.listRecentEpisodes(limit.coerceAtLeast(0), offset.coerceAtLeast(0))
+    suspend fun recentEpisodes(
+        limit: Int,
+        offset: Int,
+        unplayedOnly: Boolean = false,
+        favoritesOnly: Boolean = false,
+        query: String? = null,
+    ): List<RecentEpisode> = store.listRecentEpisodes(
+        limit = limit.coerceAtLeast(0),
+        offset = offset.coerceAtLeast(0),
+        unplayedOnly = unplayedOnly,
+        favoritesOnly = favoritesOnly,
+        query = query,
+    )
+
+    suspend fun searchEpisodes(query: String, limit: Int = 100): List<RecentEpisode> =
+        store.listRecentEpisodes(limit = limit.coerceAtLeast(0), offset = 0, query = query)
 
     suspend fun libraryStats(): LibraryStats = LibraryStats(
         podcastCount = store.listPodcasts().size,

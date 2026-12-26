@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">태그 및 폴더</string>
     <string name="settings_folder">폴더</string>
     <string name="settings_tags">태그 (쉼표로 구분)</string>
+    <string name="settings_feed_auto_refresh">피드 자동 새로고침(Wi-Fi만)</string>
+    <string name="settings_feed_refresh_minutes">%1$d분</string>
+    <string name="msg_refreshed_all">팟캐스트 %2$d개 중 %1$d개 업데이트됨</string>
+    <string name="settings_mion_background_sync">백그라운드 동기화</string>
+    <string name="settings_mion_wifi_only">Wi-Fi만</string>
+    <string name="settings_mion_sync_interval">동기화 간격</string>
+    <string name="settings_sync_interval_hours">%1$d시간</string>
+    <string name="nav_local_search">에피소드 검색</string>
+    <string name="local_search_empty">일치하는 에피소드가 없습니다</string>
+    <string name="player_tab_chapters">챕터</string>
+    <string name="player_chapters_empty">챕터가 없습니다</string>
+    <string name="settings_bg_status">백그라운드 상태</string>
+    <string name="settings_mion_sync_failed">Mion 백그라운드 동기화 실패</string>
 </resources>

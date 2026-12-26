@@ -5,7 +5,13 @@ interface LibraryStore {
     suspend fun upsertPodcast(feedUrl: String, feed: ParsedFeed): Podcast
     suspend fun deletePodcast(podcastId: Long)
     suspend fun listEpisodes(podcastId: Long): List<Episode>
-    suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode>
+    suspend fun listRecentEpisodes(
+        limit: Int,
+        offset: Int,
+        unplayedOnly: Boolean = false,
+        favoritesOnly: Boolean = false,
+        query: String? = null,
+    ): List<RecentEpisode>
     suspend fun countEpisodes(): Int
     suspend fun getProgress(episodeId: Long): PlaybackProgress?
     suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long = 15_000L)

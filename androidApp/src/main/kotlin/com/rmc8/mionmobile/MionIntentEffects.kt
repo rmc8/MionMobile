@@ -28,6 +28,9 @@ private val FEED_HINTS = listOf(".xml", "/rss", "/feed", "youtube.com", "youtu.b
 internal fun extractFirstUrl(text: String): String? =
     URL_REGEX.find(text)?.value?.trimEnd('.', ',', '。', '、')
 
+internal fun looksLikeFeedUrl(url: String): Boolean =
+    FEED_HINTS.any { url.contains(it, ignoreCase = true) }
+
 @Composable
 internal fun MionIncomingIntentEffect(
     intent: Intent?,
@@ -95,7 +98,7 @@ internal fun MionClipboardSubscriptionEffect(
                     }
                 }.getOrNull()
                 val url = clipText?.let(::extractFirstUrl)
-                val looksLikeFeed = url != null && FEED_HINTS.any { url.contains(it, ignoreCase = true) }
+                val looksLikeFeed = url != null && looksLikeFeedUrl(url)
                 if (looksLikeFeed && url != lastClipboardUrl && podcasts.none { it.feedUrl == url }) {
                     lastClipboardUrl = url
                     scope.launch {

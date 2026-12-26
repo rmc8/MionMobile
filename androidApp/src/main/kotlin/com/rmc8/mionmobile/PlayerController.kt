@@ -38,13 +38,37 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
 
+internal interface PlaybackTransport {
+    var playWhenReady: Boolean
+    val currentPosition: Long
+    val duration: Long
+    fun seekTo(positionMs: Long)
+    fun setPlaybackSpeed(speed: Float)
+}
+
+private class MediaControllerTransport(private val controller: MediaController) : PlaybackTransport {
+    override var playWhenReady: Boolean
+        get() = controller.playWhenReady
+        set(value) { controller.playWhenReady = value }
+    override val currentPosition: Long get() = controller.currentPosition
+    override val duration: Long get() = controller.duration
+    override fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+    override fun setPlaybackSpeed(speed: Float) = controller.setPlaybackSpeed(speed)
+}
+
 @Stable
-internal class PlayerController(private val viewModel: MainViewModel) {
+internal class PlayerController(
+    private val saveProgress: (episodeId: Long, positionMs: Long, durationMs: Long) -> Unit = { _, _, _ -> },
+    private val transportOverride: PlaybackTransport? = null,
+) {
     internal var mediaController by mutableStateOf<MediaController?>(null)
     internal var currentEpisode: Episode? = null
     internal var podcasts: List<Podcast> = emptyList()
     internal var settings: PlaybackSettings = PlaybackSettings()
     internal var pausedPositionMs: Long? = null
+
+    private fun activeTransport(): PlaybackTransport? =
+        transportOverride ?: mediaController?.let(::MediaControllerTransport)
 
     var isPlaying by mutableStateOf(false)
         internal set
@@ -60,13 +84,13 @@ internal class PlayerController(private val viewModel: MainViewModel) {
         internal set
 
     fun togglePlayPause() {
-        val active = mediaController ?: return
+        val active = activeTransport() ?: return
         if (active.playWhenReady) {
             pausedPositionMs = active.currentPosition.coerceAtLeast(0)
             active.playWhenReady = false
             isPlaying = false
             currentEpisode?.let { ep ->
-                viewModel.saveProgress(ep.id, active.currentPosition, active.duration.coerceAtLeast(0))
+                saveProgress(ep.id, active.currentPosition, active.duration.coerceAtLeast(0))
             }
             return
         }
@@ -83,20 +107,20 @@ internal class PlayerController(private val viewModel: MainViewModel) {
     }
 
     fun seekTo(targetMs: Long) {
-        val active = mediaController ?: return
+        val active = activeTransport() ?: return
         val clamped = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         active.seekTo(clamped)
         positionMs = clamped
     }
 
     fun skipBy(deltaMs: Long) {
-        val active = mediaController ?: return
+        val active = activeTransport() ?: return
         seekTo(active.currentPosition + deltaMs)
     }
 
     fun setSpeed(speed: Float) {
         playbackSpeed = speed
-        mediaController?.setPlaybackSpeed(speed)
+        activeTransport()?.setPlaybackSpeed(speed)
     }
 
     fun setSleepTimerMinutes(minutes: Int?) {
@@ -118,11 +142,30 @@ internal fun rememberPlayerController(
     playbackSettings: PlaybackSettings,
 ): PlayerController {
     val context = LocalContext.current
-    val controller = remember(viewModel) { PlayerController(viewModel) }
+    val controller = remember(viewModel) {
+        PlayerController(saveProgress = viewModel::saveProgress)
+    }
     controller.currentEpisode = selectedEpisode
     controller.podcasts = podcasts
     controller.settings = playbackSettings
 
+    PlayerSessionEffect(controller, playbackSettings)
+    PlayerSleepTimerEffect(controller)
+    PlayerConnectionEffect(context, controller, viewModel)
+    PlayerBluetoothEffect(
+        context = context,
+        controller = controller,
+        autoPause = playbackSettings.bluetoothAutoPause,
+        autoPlay = playbackSettings.bluetoothAutoPlay,
+    )
+    PlayerProgressSavingEffect(selectedEpisode, controller, viewModel)
+    PlayerMediaSetupEffect(selectedEpisode, controller, viewModel, playbackSettings)
+    PlayerTickEffect(selectedEpisode, controller, viewModel, playbackSettings.skipOutroSeconds)
+    return controller
+}
+
+@Composable
+private fun PlayerSessionEffect(controller: PlayerController, playbackSettings: PlaybackSettings) {
     LaunchedEffect(controller.mediaController, playbackSettings.skipSilence, playbackSettings.volumeBoostDb) {
         val active = controller.mediaController ?: return@LaunchedEffect
         runCatching {
@@ -136,7 +179,10 @@ internal fun rememberPlayerController(
             )
         }
     }
+}
 
+@Composable
+private fun PlayerSleepTimerEffect(controller: PlayerController) {
     LaunchedEffect(controller.sleepTimerRemainingSeconds) {
         val current = controller.sleepTimerRemainingSeconds ?: return@LaunchedEffect
         if (current <= 0L) {
@@ -147,7 +193,14 @@ internal fun rememberPlayerController(
         delay(1000)
         controller.sleepTimerRemainingSeconds = (current - 1L).coerceAtLeast(0L)
     }
+}
 
+@Composable
+private fun PlayerConnectionEffect(
+    context: Context,
+    controller: PlayerController,
+    viewModel: MainViewModel,
+) {
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
@@ -186,11 +239,17 @@ internal fun rememberPlayerController(
             controller.mediaController = null
         }
     }
+}
 
-    DisposableEffect(context, controller.mediaController, playbackSettings.bluetoothAutoPause, playbackSettings.bluetoothAutoPlay) {
+@Composable
+private fun PlayerBluetoothEffect(
+    context: Context,
+    controller: PlayerController,
+    autoPause: Boolean,
+    autoPlay: Boolean,
+) {
+    DisposableEffect(context, controller.mediaController, autoPause, autoPlay) {
         val active = controller.mediaController ?: return@DisposableEffect onDispose { }
-        val autoPause = playbackSettings.bluetoothAutoPause
-        val autoPlay = playbackSettings.bluetoothAutoPlay
         val noisyReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 when (intent?.action) {
@@ -245,7 +304,14 @@ internal fun rememberPlayerController(
             if (registerBluetooth) runCatching { context.unregisterReceiver(bluetoothReceiver) }
         }
     }
+}
 
+@Composable
+private fun PlayerProgressSavingEffect(
+    selectedEpisode: Episode?,
+    controller: PlayerController,
+    viewModel: MainViewModel,
+) {
     DisposableEffect(selectedEpisode?.id, controller.mediaController) {
         val episodeId = selectedEpisode?.id
         val active = controller.mediaController
@@ -255,7 +321,15 @@ internal fun rememberPlayerController(
             }
         }
     }
+}
 
+@Composable
+private fun PlayerMediaSetupEffect(
+    selectedEpisode: Episode?,
+    controller: PlayerController,
+    viewModel: MainViewModel,
+    playbackSettings: PlaybackSettings,
+) {
     LaunchedEffect(selectedEpisode?.id, controller.mediaController) {
         val active = controller.mediaController ?: return@LaunchedEffect
         val episode = selectedEpisode ?: run {
@@ -277,11 +351,12 @@ internal fun rememberPlayerController(
         val podcastOverride = viewModel.podcastPlaybackSettingsFor(episode.podcastId)
         val introMs = (podcastOverride?.skipIntroSeconds ?: playbackSettings.skipIntroSeconds) * 1000L
         val episodeDurationMs = episode.durationSeconds * 1000L
-        val startPos = when {
-            requestedSeek != null -> requestedSeek
-            savedPos == 0L && introMs > 0L && episodeDurationMs > introMs -> introMs
-            else -> savedPos
-        }
+        val startPos = resolveStartPositionMs(
+            requestedSeekMs = requestedSeek,
+            savedPosMs = savedPos,
+            introSkipMs = introMs,
+            episodeDurationMs = episodeDurationMs,
+        )
         val podcast = controller.podcasts.firstOrNull { it.id == episode.podcastId }
         val metadata = MediaMetadata.Builder()
             .setTitle(episode.title)
@@ -320,38 +395,43 @@ internal fun rememberPlayerController(
         controller.durationMs = episode.durationSeconds * 1000
         controller.positionMs = startPos
     }
+}
 
-    LaunchedEffect(selectedEpisode?.id, controller.mediaController, playbackSettings.skipOutroSeconds) {
+@Composable
+private fun PlayerTickEffect(
+    selectedEpisode: Episode?,
+    controller: PlayerController,
+    viewModel: MainViewModel,
+    skipOutroSeconds: Int,
+) {
+    LaunchedEffect(selectedEpisode?.id, controller.mediaController, skipOutroSeconds) {
         val active = controller.mediaController ?: return@LaunchedEffect
         val episode = selectedEpisode ?: return@LaunchedEffect
         val podcastOverride = viewModel.podcastPlaybackSettingsFor(episode.podcastId)
-        val outroMs = (podcastOverride?.skipOutroSeconds ?: playbackSettings.skipOutroSeconds) * 1000L
+        val outroMs = (podcastOverride?.skipOutroSeconds ?: skipOutroSeconds) * 1000L
         var outroSkipped = false
-        var ticks = 0
-        var listenedAccum = 0L
+        val tracker = PlaybackProgressTracker()
         while (isActive) {
             delay(1000)
             controller.positionMs = active.currentPosition.coerceAtLeast(0)
             controller.durationMs = active.duration.coerceAtLeast(0).takeIf { it > 0 } ?: (episode.durationSeconds * 1000)
-            ticks++
-            if (!outroSkipped && outroMs > 0L && controller.durationMs > outroMs &&
-                controller.positionMs >= controller.durationMs - outroMs && controller.positionMs < controller.durationMs
-            ) {
+            val skipTarget = outroSkipTargetMs(
+                positionMs = controller.positionMs,
+                durationMs = controller.durationMs,
+                outroMs = outroMs,
+                alreadySkipped = outroSkipped,
+            )
+            if (skipTarget != null) {
                 outroSkipped = true
-                active.seekTo(controller.durationMs)
+                active.seekTo(skipTarget)
             }
-            if (active.isPlaying) {
-                listenedAccum += 1L
-                if (ticks % 5 == 0) {
-                    viewModel.saveProgress(episode.id, controller.positionMs, controller.durationMs)
-                }
-                if (listenedAccum >= 10L) {
-                    viewModel.recordListening(episode.id, episode.podcastId, listenedAccum)
-                    listenedAccum = 0L
-                }
+            val outcome = tracker.onTick(active.isPlaying)
+            if (outcome.saveProgress) {
+                viewModel.saveProgress(episode.id, controller.positionMs, controller.durationMs)
+            }
+            outcome.listenedSecondsToRecord?.let { seconds ->
+                viewModel.recordListening(episode.id, episode.podcastId, seconds)
             }
         }
     }
-
-    return controller
 }

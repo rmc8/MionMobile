@@ -5,10 +5,11 @@ RSS フィード購読・オフライン再生などの基本機能に加え、M
 
 ## 主な機能
 
-- **ライブラリ & 再生**: RSS 購読、OPML インポート／エクスポート、キュー管理、プレイリスト、お気に入り、ブックマーク、再生履歴、再生速度／スキップ等の再生設定、Media3 (`PlaybackService`) によるバックグラウンド再生、Google Cast (`CastOptionsProvider`)
-- **Mion サーバー連携**: mDNS ローカルサーバー発見、ペアリング／QR コードスキャン、ライブラリ・再生進捗・ブックマーク・キュー・プレイリスト・視聴履歴の同期、文字起こし表示、セマンティック検索 & ライブラリ質問、統計概要
+- **ライブラリ & 再生**: RSS 購読、OPML インポート／エクスポート、キュー管理、プレイリスト、お気に入り、ブックマーク、再生履歴、再生速度／スキップ等の再生設定、チャプター（シークバーマーカー・チャプター一覧・前後スキップ）、Media3 (`PlaybackService`) によるバックグラウンド再生、Google Cast (`CastOptionsProvider`)
+- **検索・フィルタ**: 新着フィードの未再生／お気に入りフィルタと検索、購読全体のローカルエピソード検索
+- **Mion サーバー連携**: mDNS ローカルサーバー発見、ペアリング／QR コードスキャン、ライブラリ・再生進捗・ブックマーク・キュー・プレイリスト・視聴履歴の同期（手動 + WorkManager によるバックグラウンド同期。既定オフ、間隔は 15 分〜24 時間から選択）、文字起こし表示、セマンティック検索 & ライブラリ質問、統計概要
 - **gPodder 同期**: 購読差分・再生アクションの双方向同期、WorkManager によるバックグラウンド定期同期 & リトライ
-- **自動化 & システム統合**: WorkManager による自動ダウンロード（件数・容量上限／再生済み自動削除）、自動バックアップ、新着エピソード通知、ホーム画面ウィジェット、クイック設定タイル、アプリショートカット、生体認証ロック (`BiometricLockGate`)
+- **自動化 & システム統合**: WorkManager によるフィード自動更新（Wi-Fi 時・15/30/60/120 分間隔）、自動ダウンロード（件数・容量上限／再生済み自動削除）、自動バックアップ、新着エピソード通知、新着画面からの全フィード手動一括更新（引っ張って更新／更新ボタン）、バックグラウンド処理の状態表示と失敗通知・リトライ、ホーム画面ウィジェット（再生中タイトル／新着未再生件数）、クイック設定タイル（再生中タイトル）、アプリショートカット、生体認証ロック (`BiometricLockGate`)
 - **多言語対応**: 英語デフォルト + 18言語・地域リソース（計 19 `strings.xml`）
 
 ## モジュール構成
@@ -20,7 +21,7 @@ RSS フィード購読・オフライン再生などの基本機能に加え、M
   - Jetpack Compose + Material 3 UI (`ui/`)
   - Navigation 3 ルーティング (`AppNavigation`, `MionNavHost`)
   - 機能別コントローラー (`PlayerController`, `QueueController`, `DownloadController`, `DirectoryController`, `MionInsightsController`)
-  - 同期・バックグラウンド処理 (`MionSyncManager`, `GpodderSyncManager`, `GpodderBackgroundSync`, `AutoDownloadWorker`, `AutoBackupWorker`, `NewEpisodeNotify`)
+  - 同期・バックグラウンド処理 (`MionSyncManager`, `MionBackgroundSync`, `GpodderSyncManager`, `GpodderBackgroundSync`, `FeedRefresh`, `AutoDownloadWorker`, `AutoBackupWorker`, `NewEpisodeNotify`)
 - `store-assets/`: Play Store 用フィーチャーグラフィック（英・日）およびスクリーンショット
 
 ## 開発環境・ビルド要件

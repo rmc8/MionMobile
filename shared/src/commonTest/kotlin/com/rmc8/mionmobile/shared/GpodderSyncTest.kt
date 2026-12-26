@@ -103,7 +103,13 @@ class GpodderSyncTest {
         override suspend fun listEpisodes(podcastId: Long): List<Episode> =
             episodes.filter { it.podcastId == podcastId }
 
-        override suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> = emptyList()
+        override suspend fun listRecentEpisodes(
+            limit: Int,
+            offset: Int,
+            unplayedOnly: Boolean,
+            favoritesOnly: Boolean,
+            query: String?,
+        ): List<RecentEpisode> = emptyList()
         override suspend fun countEpisodes(): Int = episodes.size
         override suspend fun getProgress(episodeId: Long): PlaybackProgress? = progress[episodeId]
 

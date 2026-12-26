@@ -27,17 +27,20 @@ import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.R
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.EpisodeChapter
 import com.rmc8.mionmobile.shared.QueueItemView
 
 internal enum class PlayerTab(val labelRes: Int) {
     QUEUE(R.string.player_tab_queue),
     NOTES(R.string.player_tab_notes),
+    CHAPTERS(R.string.player_tab_chapters),
     BOOKMARKS(R.string.player_tab_bookmarks),
 }
 
 @Composable
 internal fun PlayerTabSelector(
     selectedTab: PlayerTab,
+    tabs: List<PlayerTab> = PlayerTab.entries,
     onSelect: (PlayerTab) -> Unit,
 ) {
     Row(
@@ -48,7 +51,7 @@ internal fun PlayerTabSelector(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PlayerTab.entries.forEach { tab ->
+        tabs.forEach { tab ->
             val selected = tab == selectedTab
             Box(
                 modifier = Modifier
@@ -168,6 +171,85 @@ internal fun PlayerQueueTab(
                     )
                 }
             }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+internal fun PlayerChaptersTab(
+    chapters: List<EpisodeChapter>,
+    positionMs: Long,
+    onSeekTo: (Long) -> Unit,
+) {
+    if (chapters.isEmpty()) {
+        Text(
+            text = stringResource(R.string.player_chapters_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 20.dp),
+            textAlign = TextAlign.Center,
+        )
+        return
+    }
+    val currentIndex = chapters.indexOfLast { it.startTimeMs <= positionMs }.coerceAtLeast(0)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.common_prev),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (currentIndex > 0) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = currentIndex > 0) {
+                    onSeekTo(chapters[(currentIndex - 1).coerceAtLeast(0)].startTimeMs)
+                }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        Text(
+            text = stringResource(R.string.common_next),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (currentIndex < chapters.lastIndex) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                MaterialTheme.colorScheme.outline
+            },
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = currentIndex < chapters.lastIndex) {
+                    onSeekTo(chapters[(currentIndex + 1).coerceAtMost(chapters.lastIndex)].startTimeMs)
+                }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    chapters.forEachIndexed { index, chapter ->
+        val isCurrent = index == currentIndex
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSeekTo(chapter.startTimeMs) }
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = formatDurationSeconds(chapter.startTimeMs / 1000L),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = chapter.title,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     }

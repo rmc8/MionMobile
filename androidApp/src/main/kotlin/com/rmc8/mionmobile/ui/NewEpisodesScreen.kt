@@ -2,6 +2,7 @@ package com.rmc8.mionmobile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,19 +13,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -41,11 +49,20 @@ import com.rmc8.mionmobile.shared.RecentEpisode
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewEpisodesScreen(
     items: List<RecentEpisode>,
     loading: Boolean,
     loadingMore: Boolean,
+    refreshingAll: Boolean,
+    onRefreshAll: () -> Unit,
+    unplayedOnly: Boolean,
+    favoritesOnly: Boolean,
+    query: String,
+    onToggleUnplayed: (Boolean) -> Unit,
+    onToggleFavorites: (Boolean) -> Unit,
+    onQueryChange: (String) -> Unit,
     hasMore: Boolean,
     selectedEpisodeId: Long?,
     swipeRightAction: SwipeAction = SwipeAction.QUEUE,
@@ -80,120 +97,260 @@ internal fun NewEpisodesScreen(
             .fillMaxSize()
             .padding(top = contentPadding.calculateTopPadding()),
     ) {
+        NewEpisodesHeader(
+            refreshingAll = refreshingAll,
+            onRefreshAll = onRefreshAll,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        NewEpisodesFilters(
+            unplayedOnly = unplayedOnly,
+            favoritesOnly = favoritesOnly,
+            query = query,
+            onToggleUnplayed = onToggleUnplayed,
+            onToggleFavorites = onToggleFavorites,
+            onQueryChange = onQueryChange,
+        )
+        PullToRefreshBox(
+            isRefreshing = refreshingAll,
+            onRefresh = onRefreshAll,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                loading && items.isEmpty() -> NewEpisodesLoadingState()
+                items.isEmpty() -> NewEpisodesEmptyState(onOpenDiscover = onOpenDiscover)
+                else -> NewEpisodesList(
+                    items = items,
+                    listState = listState,
+                    loadingMore = loadingMore,
+                    hasMore = hasMore,
+                    selectedEpisodeId = selectedEpisodeId,
+                    swipeRightAction = swipeRightAction,
+                    swipeLeftAction = swipeLeftAction,
+                    contentPadding = contentPadding,
+                    onPlayEpisode = onPlayEpisode,
+                    onEnqueue = onEnqueue,
+                    onPlayNext = onPlayNext,
+                    onToggleFavorite = onToggleFavorite,
+                    onToggleCompleted = onToggleCompleted,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onOpenEpisode = onOpenEpisode,
+                    onOpenPodcast = onOpenPodcast,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewEpisodesHeader(
+    refreshingAll: Boolean,
+    onRefreshAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = stringResource(R.string.recent_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-        when {
-            loading && items.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        IconButton(
+            onClick = onRefreshAll,
+            enabled = !refreshingAll,
+            modifier = Modifier.size(40.dp),
+        ) {
+            if (refreshingAll) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh),
+                    contentDescription = stringResource(R.string.common_refresh),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
+        }
+    }
+}
 
-            items.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.recent_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedButton(
-                        onClick = onOpenDiscover,
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(stringResource(R.string.recent_find_podcasts))
-                    }
-                }
+@Composable
+private fun NewEpisodesFilters(
+    unplayedOnly: Boolean,
+    favoritesOnly: Boolean,
+    query: String,
+    onToggleUnplayed: (Boolean) -> Unit,
+    onToggleFavorites: (Boolean) -> Unit,
+    onQueryChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = !unplayedOnly && !favoritesOnly,
+            onClick = {
+                if (unplayedOnly) onToggleUnplayed(false)
+                if (favoritesOnly) onToggleFavorites(false)
+            },
+            label = { Text(stringResource(R.string.status_all)) },
+        )
+        FilterChip(
+            selected = unplayedOnly,
+            onClick = { onToggleUnplayed(!unplayedOnly) },
+            label = { Text(stringResource(R.string.status_unplayed)) },
+        )
+        FilterChip(
+            selected = favoritesOnly,
+            onClick = { onToggleFavorites(!favoritesOnly) },
+            label = { Text(stringResource(R.string.favorites_filter)) },
+        )
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(stringResource(R.string.podcast_search_episodes)) },
+        singleLine = true,
+        shape = RoundedCornerShape(10.dp),
+        colors = mionOutlineTextFieldColors(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun NewEpisodesLoadingState() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(24.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun NewEpisodesEmptyState(onOpenDiscover: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.recent_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = onOpenDiscover,
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            Text(stringResource(R.string.recent_find_podcasts))
+        }
+    }
+}
+
+@Composable
+private fun NewEpisodesList(
+    items: List<RecentEpisode>,
+    listState: LazyListState,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    selectedEpisodeId: Long?,
+    swipeRightAction: SwipeAction,
+    swipeLeftAction: SwipeAction,
+    contentPadding: PaddingValues,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueue: (Long) -> Unit,
+    onPlayNext: (Long) -> Unit,
+    onToggleFavorite: (RecentEpisode) -> Unit,
+    onToggleCompleted: (RecentEpisode) -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
+    onOpenEpisode: (Long) -> Unit,
+    onOpenPodcast: (Long) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+    ) {
+        itemsIndexed(
+            items = items,
+            key = { _, item -> item.episode.id },
+            contentType = { _, _ -> "recent_episode" },
+        ) { index, item ->
+            EpisodeSwipeRow(
+                completed = item.completed,
+                isFavorited = item.isFavorited,
+                rightAction = swipeRightAction,
+                leftAction = swipeLeftAction,
+                onEnqueue = { onEnqueue(item.episode.id) },
+                onPlayNext = { onPlayNext(item.episode.id) },
+                onToggleFavorite = { onToggleFavorite(item) },
+                onToggleCompleted = { onToggleCompleted(item) },
+            ) {
+                RecentEpisodeRow(
+                    item = item,
+                    isPlaying = item.episode.id == selectedEpisodeId,
+                    onPlay = { onPlayEpisode(item.episode) },
+                    onEnqueue = { onEnqueue(item.episode.id) },
+                    onPlayNext = { onPlayNext(item.episode.id) },
+                    onToggleFavorite = { onToggleFavorite(item) },
+                    onToggleCompleted = { onToggleCompleted(item) },
+                    onAddToPlaylist = { onAddToPlaylist(item.episode.id) },
+                    onOpenDetail = { onOpenEpisode(item.episode.id) },
+                    onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
+                )
             }
-
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-                ) {
-                    itemsIndexed(
-                        items = items,
-                        key = { _, item -> item.episode.id },
-                        contentType = { _, _ -> "recent_episode" },
-                    ) { index, item ->
-                        EpisodeSwipeRow(
-                            completed = item.completed,
-                            isFavorited = item.isFavorited,
-                            rightAction = swipeRightAction,
-                            leftAction = swipeLeftAction,
-                            onEnqueue = { onEnqueue(item.episode.id) },
-                            onPlayNext = { onPlayNext(item.episode.id) },
-                            onToggleFavorite = { onToggleFavorite(item) },
-                            onToggleCompleted = { onToggleCompleted(item) },
-                        ) {
-                            RecentEpisodeRow(
-                                item = item,
-                                isPlaying = item.episode.id == selectedEpisodeId,
-                                onPlay = { onPlayEpisode(item.episode) },
-                                onEnqueue = { onEnqueue(item.episode.id) },
-                                onPlayNext = { onPlayNext(item.episode.id) },
-                                onToggleFavorite = { onToggleFavorite(item) },
-                                onToggleCompleted = { onToggleCompleted(item) },
-                                onAddToPlaylist = { onAddToPlaylist(item.episode.id) },
-                                onOpenDetail = { onOpenEpisode(item.episode.id) },
-                                onOpenPodcast = { onOpenPodcast(item.episode.podcastId) },
-                            )
-                        }
-                        if (index < items.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
+            if (index < items.lastIndex) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        item(contentType = "footer") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    loadingMore -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    item(contentType = "footer") {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 20.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when {
-                                loadingMore -> {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
 
-                                !hasMore -> {
-                                    Text(
-                                        text = stringResource(R.string.recent_end_of_list),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
+                    !hasMore -> {
+                        Text(
+                            text = stringResource(R.string.recent_end_of_list),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

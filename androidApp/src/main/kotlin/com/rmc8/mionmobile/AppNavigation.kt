@@ -40,6 +40,9 @@ internal data object PlaylistsRoute : NavKey
 internal data object SemanticSearchRoute : NavKey
 
 @Serializable
+internal data object LocalSearchRoute : NavKey
+
+@Serializable
 internal data class TranscriptRoute(val episodeId: Long) : NavKey
 
 @Serializable
@@ -73,6 +76,7 @@ internal val drawerItems = listOf(
     DrawerItem(BookmarksRoute, R.string.nav_bookmarks, iconRes = R.drawable.ic_bookmark),
     DrawerItem(PlaylistsRoute, R.string.nav_playlists, iconRes = R.drawable.ic_playlist),
     DrawerItem(SemanticSearchRoute, R.string.nav_semantic_search, icon = Icons.Default.Search),
+    DrawerItem(LocalSearchRoute, R.string.nav_local_search, icon = Icons.Default.Search),
     DrawerItem(SettingsRoute, R.string.nav_settings, icon = Icons.Default.Settings),
 )
 
@@ -87,6 +91,7 @@ internal fun topLevelTitleRes(route: NavKey): Int? = when (route) {
     BookmarksRoute -> R.string.nav_bookmarks
     PlaylistsRoute -> R.string.nav_playlists
     SemanticSearchRoute -> R.string.nav_semantic_search
+    LocalSearchRoute -> R.string.nav_local_search
     SettingsRoute -> R.string.nav_settings
     else -> null
 }

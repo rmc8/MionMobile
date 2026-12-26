@@ -74,6 +74,9 @@
         <receiver
             android:name=".GpodderSyncRetryReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".MionSyncRetryReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Etiquetas y carpeta</string>
     <string name="settings_folder">Carpeta</string>
     <string name="settings_tags">Etiquetas (separadas por comas)</string>
+    <string name="settings_feed_auto_refresh">Actualizar feeds automáticamente (solo Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d min</string>
+    <string name="msg_refreshed_all">%1$d de %2$d pódcasts actualizados</string>
+    <string name="settings_mion_background_sync">Sincronización en segundo plano</string>
+    <string name="settings_mion_wifi_only">Solo Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Intervalo de sincronización</string>
+    <string name="settings_sync_interval_hours">%1$d h</string>
+    <string name="nav_local_search">Búsqueda de episodios</string>
+    <string name="local_search_empty">No hay episodios coincidentes</string>
+    <string name="player_tab_chapters">Capítulos</string>
+    <string name="player_chapters_empty">No hay capítulos</string>
+    <string name="settings_bg_status">Estado en segundo plano</string>
+    <string name="settings_mion_sync_failed">Error en la sincronización en segundo plano de Mion</string>
 </resources>

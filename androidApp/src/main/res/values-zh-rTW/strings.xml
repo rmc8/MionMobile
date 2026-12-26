@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">標籤與資料夾</string>
     <string name="settings_folder">資料夾</string>
     <string name="settings_tags">標籤（逗號分隔）</string>
+    <string name="settings_feed_auto_refresh">自動重新整理來源（僅限 Wi-Fi）</string>
+    <string name="settings_feed_refresh_minutes">%1$d 分鐘</string>
+    <string name="msg_refreshed_all">已更新 %1$d/%2$d 個 Podcast</string>
+    <string name="settings_mion_background_sync">背景同步</string>
+    <string name="settings_mion_wifi_only">僅限 Wi-Fi</string>
+    <string name="settings_mion_sync_interval">同步間隔</string>
+    <string name="settings_sync_interval_hours">%1$d 小時</string>
+    <string name="nav_local_search">單集搜尋</string>
+    <string name="local_search_empty">沒有符合的單集</string>
+    <string name="player_tab_chapters">章節</string>
+    <string name="player_chapters_empty">沒有章節</string>
+    <string name="settings_bg_status">背景狀態</string>
+    <string name="settings_mion_sync_failed">Mion 背景同步失敗</string>
 </resources>

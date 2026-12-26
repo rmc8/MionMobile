@@ -112,6 +112,7 @@ private fun MionMobileApp(
     val selectedEpisode by viewModel.selectedEpisode.collectAsStateWithLifecycle()
     val currentEpisodeView by viewModel.currentEpisodeView.collectAsStateWithLifecycle()
     val episodeBookmarks by viewModel.episodeBookmarks.collectAsStateWithLifecycle()
+    val episodeChapters by viewModel.episodeChapters.collectAsStateWithLifecycle()
     val playbackSettings by viewModel.playbackSettings.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -133,6 +134,7 @@ private fun MionMobileApp(
 
     val context = LocalContext.current
     val player = rememberPlayerController(viewModel, selectedEpisode, podcasts, playbackSettings)
+    LaunchedEffect(selectedEpisode?.id) { viewModel.loadEpisodeChapters(selectedEpisode) }
     var playerSheetOpen by remember { mutableStateOf(false) }
     val launchers = rememberMionFileLaunchers(viewModel)
 
@@ -351,6 +353,7 @@ private fun MionMobileApp(
             autoPlay = autoPlay,
             queueItems = queueItems,
             bookmarks = episodeBookmarks,
+            chapters = episodeChapters,
             sleepTimerRemainingSeconds = player.sleepTimerRemainingSeconds,
             sleepAtEpisodeEnd = player.sleepAtEpisodeEnd,
             onDismiss = { playerSheetOpen = false },
@@ -387,12 +390,14 @@ private fun MionMobileApp(
             mediaController = player.mediaController,
             onEnterPip = {
                 if (pipActivity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    val params = android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(android.util.Rational(16, 9))
-                        .build()
-                    runCatching { pipActivity.enterPictureInPictureMode(params) }
+                    runCatching { pipActivity.enterPictureInPictureMode(pipParams()) }
                 }
             },
         )
     }
 }
+
+internal fun pipParams(): android.app.PictureInPictureParams =
+    android.app.PictureInPictureParams.Builder()
+        .setAspectRatio(android.util.Rational(16, 9))
+        .build()

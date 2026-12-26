@@ -70,6 +70,8 @@ class NewEpisodeWorker(
             it.episode.publishedAt > lastCheck && !it.completed && it.episode.id !in downloaded
         }
         prefs.edit().putLong("mion-new-episode-last-check", now).apply()
+        BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_NEW_EPISODES, true)
+        MionWidgetProvider.updateAll(applicationContext)
         if (fresh.isEmpty()) return Result.success()
         val first = fresh.first().episode
         NewEpisodeNotifier.show(applicationContext, first.id, first.title, fresh.size)

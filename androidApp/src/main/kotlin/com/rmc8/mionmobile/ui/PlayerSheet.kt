@@ -18,6 +18,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.media3.ui.PlayerView
 import com.rmc8.mionmobile.R
 import com.rmc8.mionmobile.shared.Bookmark
 import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.EpisodeChapter
 import com.rmc8.mionmobile.shared.QueueItemView
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,6 +53,7 @@ fun PlayerSheet(
     autoPlay: Boolean,
     queueItems: List<QueueItemView>,
     bookmarks: List<Bookmark>,
+    chapters: List<EpisodeChapter> = emptyList(),
     sleepTimerRemainingSeconds: Long?,
     sleepAtEpisodeEnd: Boolean,
     onDismiss: () -> Unit,
@@ -89,6 +92,10 @@ fun PlayerSheet(
         } else {
             val hasNext = queueItems.isNotEmpty()
             var selectedTab by remember { mutableStateOf(PlayerTab.QUEUE) }
+            val tabs = if (chapters.isEmpty()) PlayerTab.entries.filter { it != PlayerTab.CHAPTERS } else PlayerTab.entries
+            LaunchedEffect(episode.id, chapters.isEmpty()) {
+                if (selectedTab !in tabs) selectedTab = PlayerTab.QUEUE
+            }
             val isVideo = remember(episode.audioUrl) {
                 val lower = episode.audioUrl.lowercase()
                 listOf(".mp4", ".m4v", ".webm", ".mov", ".mkv").any { lower.contains(it) } ||
@@ -110,70 +117,16 @@ fun PlayerSheet(
 
                 Spacer(Modifier.height(16.dp))
 
-                if (isVideo && mediaController != null) {
-                    AndroidView(
-                        factory = { context ->
-                            PlayerView(context).apply {
-                                useController = false
-                                player = mediaController
-                            }
-                        },
-                        update = { view -> view.player = mediaController },
-                        modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp)),
-                    )
-                } else {
-                    PodcastArtwork(
-                        url = podcastImageUrl,
-                        contentDescription = podcastTitle,
-                        modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .aspectRatio(1f),
-                    )
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                Text(
-                    text = episode.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            onDismiss()
-                            onOpenEpisode(episode.id)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            velocity = 28.dp,
-                            repeatDelayMillis = 2000,
-                        ),
+                PlayerMediaHeader(
+                    isVideo = isVideo,
+                    mediaController = mediaController,
+                    podcastImageUrl = podcastImageUrl,
+                    podcastTitle = podcastTitle,
+                    episode = episode,
+                    onDismiss = onDismiss,
+                    onOpenEpisode = onOpenEpisode,
+                    onOpenPodcast = onOpenPodcast,
                 )
-                podcastTitle?.let {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                onDismiss()
-                                onOpenPodcast(episode.podcastId)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
 
                 Spacer(Modifier.height(20.dp))
 
@@ -181,6 +134,7 @@ fun PlayerSheet(
                     positionMs = positionMs,
                     durationMs = durationMs,
                     onSeekTo = onSeekTo,
+                    markers = chapters.map { it.startTimeMs },
                 )
 
                 Spacer(Modifier.height(20.dp))
@@ -217,6 +171,7 @@ fun PlayerSheet(
 
                 PlayerTabSelector(
                     selectedTab = selectedTab,
+                    tabs = tabs,
                     onSelect = { selectedTab = it },
                 )
 
@@ -232,6 +187,12 @@ fun PlayerSheet(
 
                     PlayerTab.NOTES -> PlayerNotesTab(description = episode.description)
 
+                    PlayerTab.CHAPTERS -> PlayerChaptersTab(
+                        chapters = chapters,
+                        positionMs = positionMs,
+                        onSeekTo = onSeekTo,
+                    )
+
                     PlayerTab.BOOKMARKS -> PlayerBookmarksTab(
                         bookmarks = bookmarks,
                         onSeekTo = onSeekTo,
@@ -240,5 +201,82 @@ fun PlayerSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerMediaHeader(
+    isVideo: Boolean,
+    mediaController: MediaController?,
+    podcastImageUrl: String?,
+    podcastTitle: String?,
+    episode: Episode,
+    onDismiss: () -> Unit,
+    onOpenEpisode: (Long) -> Unit,
+    onOpenPodcast: (Long) -> Unit,
+) {
+    if (isVideo && mediaController != null) {
+        AndroidView(
+            factory = { context ->
+                PlayerView(context).apply {
+                    useController = false
+                    player = mediaController
+                }
+            },
+            update = { view -> view.player = mediaController },
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp)),
+        )
+    } else {
+        PodcastArtwork(
+            url = podcastImageUrl,
+            contentDescription = podcastTitle,
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .aspectRatio(1f),
+        )
+    }
+
+    Spacer(Modifier.height(24.dp))
+
+    Text(
+        text = episode.title,
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 1,
+        softWrap = false,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable {
+                onDismiss()
+                onOpenEpisode(episode.id)
+            }
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .basicMarquee(
+                iterations = Int.MAX_VALUE,
+                velocity = 28.dp,
+                repeatDelayMillis = 2000,
+            ),
+    )
+    podcastTitle?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable {
+                    onDismiss()
+                    onOpenPodcast(episode.podcastId)
+                }
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }

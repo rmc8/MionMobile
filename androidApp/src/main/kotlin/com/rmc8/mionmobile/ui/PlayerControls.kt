@@ -1,6 +1,7 @@
 package com.rmc8.mionmobile.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -135,12 +138,34 @@ internal fun PlayerSeekBar(
     positionMs: Long,
     durationMs: Long,
     onSeekTo: (Long) -> Unit,
+    markers: List<Long> = emptyList(),
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
     val progress = (positionMs.coerceIn(0L, safeDuration)).toFloat() / safeDuration.toFloat()
     var showRemainingTime by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    Slider(
+    val markerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (markers.isNotEmpty()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val edge = 7.dp.toPx()
+                val usable = (size.width - edge * 2).coerceAtLeast(1f)
+                val halfHeight = 4.dp.toPx()
+                val centerY = size.height / 2f
+                markers.forEach { markerMs ->
+                    if (markerMs <= 0L || markerMs >= safeDuration) return@forEach
+                    val x = edge + usable * (markerMs.toFloat() / safeDuration.toFloat())
+                    drawLine(
+                        color = markerColor,
+                        start = Offset(x, centerY - halfHeight),
+                        end = Offset(x, centerY + halfHeight),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+        Slider(
         value = progress,
         onValueChange = { frac -> onSeekTo((frac * safeDuration).toLong()) },
         interactionSource = interactionSource,
@@ -167,7 +192,8 @@ internal fun PlayerSeekBar(
             )
         },
         modifier = Modifier.fillMaxWidth(),
-    )
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -297,149 +323,145 @@ internal fun PlayerUtilityRow(
     onToggleAutoPlay: () -> Unit,
     onQuickBookmark: () -> Unit,
 ) {
-    var speedMenuOpen by remember { mutableStateOf(false) }
-    var sleepMenuOpen by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { speedMenuOpen = true }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "${formatSpeed(playbackSpeed)}x",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            DropdownMenu(
-                expanded = speedMenuOpen,
-                onDismissRequest = { speedMenuOpen = false },
-                shape = RoundedCornerShape(10.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            ) {
-                SPEED_OPTIONS.forEach { speed ->
-                    val selected = kotlin.math.abs(playbackSpeed - speed) < 0.01f
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "${formatSpeed(speed)}x",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onBackground
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        },
-                        trailingIcon = if (selected) {
-                            {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            speedMenuOpen = false
-                            onSetSpeed(speed)
-                        },
-                    )
-                }
-            }
-        }
+        PlayerSpeedSelector(playbackSpeed = playbackSpeed, onSetSpeed = onSetSpeed)
+        PlayerSleepTimerSelector(
+            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+            sleepAtEpisodeEnd = sleepAtEpisodeEnd,
+            onSetSleepTimerMinutes = onSetSleepTimerMinutes,
+            onSetSleepAtEpisodeEnd = onSetSleepAtEpisodeEnd,
+        )
+        PlayerAutoPlayToggle(autoPlay = autoPlay, onToggleAutoPlay = onToggleAutoPlay)
+        PlayerQuickBookmarkButton(onQuickBookmark = onQuickBookmark)
+    }
+}
 
-        Box {
-            val sleepActive = sleepTimerRemainingSeconds != null || sleepAtEpisodeEnd
-            val sleepLabel = when {
-                sleepAtEpisodeEnd -> stringResource(R.string.sleep_end_of_ep)
-                sleepTimerRemainingSeconds != null -> formatDurationMs(sleepTimerRemainingSeconds * 1000L)
-                else -> stringResource(R.string.player_sleep_timer)
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (sleepActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
-                    )
-                    .clickable { sleepMenuOpen = true }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = sleepLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = if (sleepActive) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                )
-            }
-            DropdownMenu(
-                expanded = sleepMenuOpen,
-                onDismissRequest = { sleepMenuOpen = false },
-                shape = RoundedCornerShape(10.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            ) {
-                listOf(
-                    null to stringResource(R.string.sleep_off),
-                    15 to "15m",
-                    30 to "30m",
-                    60 to "60m",
-                ).forEach { (mins, label) ->
-                    val isSelected = mins == null && !sleepActive
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onBackground
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            sleepMenuOpen = false
-                            onSetSleepTimerMinutes(mins)
-                        },
-                    )
-                }
+@Composable
+private fun PlayerSpeedSelector(playbackSpeed: Float, onSetSpeed: (Float) -> Unit) {
+    var speedMenuOpen by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { speedMenuOpen = true }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "${formatSpeed(playbackSpeed)}x",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        DropdownMenu(
+            expanded = speedMenuOpen,
+            onDismissRequest = { speedMenuOpen = false },
+            shape = RoundedCornerShape(10.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            SPEED_OPTIONS.forEach { speed ->
+                val selected = kotlin.math.abs(playbackSpeed - speed) < 0.01f
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = stringResource(R.string.sleep_end_of_ep),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "${formatSpeed(speed)}x",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     },
-                    trailingIcon = if (sleepAtEpisodeEnd) {
+                    trailingIcon = if (selected) {
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        speedMenuOpen = false
+                        onSetSpeed(speed)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSleepTimerSelector(
+    sleepTimerRemainingSeconds: Long?,
+    sleepAtEpisodeEnd: Boolean,
+    onSetSleepTimerMinutes: (Int?) -> Unit,
+    onSetSleepAtEpisodeEnd: () -> Unit,
+) {
+    var sleepMenuOpen by remember { mutableStateOf(false) }
+    Box {
+        val sleepActive = sleepTimerRemainingSeconds != null || sleepAtEpisodeEnd
+        val sleepLabel = when {
+            sleepAtEpisodeEnd -> stringResource(R.string.sleep_end_of_ep)
+            sleepTimerRemainingSeconds != null -> formatDurationMs(sleepTimerRemainingSeconds * 1000L)
+            else -> stringResource(R.string.player_sleep_timer)
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    if (sleepActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
+                )
+                .clickable { sleepMenuOpen = true }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = sleepLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = if (sleepActive) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+            )
+        }
+        DropdownMenu(
+            expanded = sleepMenuOpen,
+            onDismissRequest = { sleepMenuOpen = false },
+            shape = RoundedCornerShape(10.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            listOf(
+                null to stringResource(R.string.sleep_off),
+                15 to "15m",
+                30 to "30m",
+                60 to "60m",
+            ).forEach { (mins, label) ->
+                val isSelected = mins == null && !sleepActive
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
                         {
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
@@ -452,47 +474,77 @@ internal fun PlayerUtilityRow(
                     },
                     onClick = {
                         sleepMenuOpen = false
-                        onSetSleepAtEpisodeEnd()
+                        onSetSleepTimerMinutes(mins)
                     },
                 )
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(
-                    if (autoPlay) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
-                )
-                .clickable(onClick = onToggleAutoPlay)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.player_auto_play),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (autoPlay) {
-                    MaterialTheme.colorScheme.onBackground
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.sleep_end_of_ep),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 },
-                maxLines = 1,
+                trailingIcon = if (sleepAtEpisodeEnd) {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                onClick = {
+                    sleepMenuOpen = false
+                    onSetSleepAtEpisodeEnd()
+                },
             )
         }
+    }
+}
 
-        IconButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onQuickBookmark()
-            },
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_bookmark),
-                contentDescription = stringResource(R.string.player_quick_bookmark),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+@Composable
+private fun PlayerAutoPlayToggle(autoPlay: Boolean, onToggleAutoPlay: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (autoPlay) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.background,
             )
-        }
+            .clickable(onClick = onToggleAutoPlay)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.player_auto_play),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (autoPlay) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PlayerQuickBookmarkButton(onQuickBookmark: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onQuickBookmark()
+        },
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_bookmark),
+            contentDescription = stringResource(R.string.player_quick_bookmark),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
