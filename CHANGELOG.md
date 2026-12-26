@@ -9,6 +9,8 @@
 
 - Mion バックグラウンド同期が成功しても以前の失敗通知が残り続ける問題を修正。同期成功時・バックグラウンド同期無効化時に失敗通知をキャンセルするよう変更
 - Mion バックグラウンド同期の失敗時は原因をログ出力し、認証エラーなどリトライ不能なエラーでは無限リトライせず失敗として終了するよう修正
+- SQLite を WAL モードで開いたまま後続接続が開かれると `PRAGMA journal_mode=TRUNCATE` がロックされてバックグラウンド同期が失敗する問題を修正。最初から WAL 有効で開き、ロック時は短いリトライを行うよう変更
+- 一時的なネットワークエラー等で1回目のリトライが発生した時点では失敗通知を出さず、失敗が継続した場合のみ通知するよう変更
 - gPodder バックグラウンド同期も成功時に以前の失敗通知をキャンセルし、失敗理由をログ出力するよう修正
 - QRコード連携がリリースビルド（R8 minify）で `NullPointerException` クラッシュする問題を修正。`play-services-code-scanner` が使用する ML Kit `ComponentRegistrar` の keep ルールを追加
 - ファイルのエクスポート/インポート/バックアップ復元など `ActivityResult` 起動全般が `Can only use lower 16 bits for requestCode` でクラッシュする問題を修正。`androidx.fragment:fragment` を 1.9.2 に更新

@@ -35,6 +35,7 @@ class WorkerIntegrationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSystemService(NotificationManager::class.java).cancelAll()
         context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         context.filesDir.mkdirs()
         File(context.filesDir, "mionmobile.db").delete()
@@ -110,7 +111,7 @@ class WorkerIntegrationTest {
     }
 
     @Test
-    fun mionSyncWorkerPermanentErrorReturnsFailure() = runBlocking {
+    fun mionSyncWorkerPermanentErrorReturnsFailureAndNotifies() = runBlocking {
         mionServer()
         routes["/api/v1/podcasts"] = 401 to "unauthorized"
         context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
@@ -118,6 +119,7 @@ class WorkerIntegrationTest {
             .putString("mion-server-url", baseUrl)
             .putString("mion-api-key", "test-key")
             .commit()
+        Shadows.shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
         val result = TestListenableWorkerBuilder<MionSyncWorker>(context).build().doWork()
 
@@ -127,6 +129,35 @@ class WorkerIntegrationTest {
             BackgroundStatus.TASK_MION,
         )
         assertEquals(false, status.success)
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(
+            BackgroundFailureNotifier.NOTIFICATION_MION in
+                Shadows.shadowOf(notificationManager).activeNotifications.map { it.id },
+        )
+    }
+
+    @Test
+    fun mionSyncWorkerFirstTransientFailureDoesNotNotify() = runBlocking {
+        mionServer()
+        routes["/api/v1/podcasts"] = 500 to "boom"
+        context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putString("mion-server-url", baseUrl)
+            .putString("mion-api-key", "test-key")
+            .commit()
+        Shadows.shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        val result = TestListenableWorkerBuilder<MionSyncWorker>(context)
+            .setRunAttemptCount(0)
+            .build()
+            .doWork()
+
+        assertEquals(ListenableWorker.Result.retry(), result)
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(
+            BackgroundFailureNotifier.NOTIFICATION_MION !in
+                Shadows.shadowOf(notificationManager).activeNotifications.map { it.id },
+        )
     }
 
     @Test

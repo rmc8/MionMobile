@@ -3,7 +3,6 @@ package com.rmc8.mionmobile.shared
 import android.database.sqlite.SQLiteDatabase
 
 internal fun ensureLibrarySchema(db: SQLiteDatabase) {
-    db.enableWriteAheadLogging()
     db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS podcasts (

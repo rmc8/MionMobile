@@ -2,6 +2,7 @@ package com.rmc8.mionmobile.shared
 
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteDatabaseLockedException
 import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,14 +20,43 @@ internal class AndroidLibraryDatabase(private val dbPath: String) {
         }
 
     private fun openDatabase(): SQLiteDatabase =
-        SQLiteDatabase.openOrCreateDatabase(dbPath, null).also { ensureLibrarySchema(it) }
+        openRawDatabase(dbPath).also { ensureLibrarySchema(it) }
 
-    private fun openOrRecover(): SQLiteDatabase = try {
-        openDatabase()
-    } catch (error: SQLiteException) {
-        if (!isCorruption(error)) throw error
-        quarantineCorruptDatabase()
-        openDatabase()
+    private fun openRawDatabase(path: String): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(
+            path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE or
+                SQLiteDatabase.CREATE_IF_NECESSARY or
+                SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING,
+        )
+
+    private fun openOrRecover(): SQLiteDatabase {
+        var attempt = 0
+        while (true) {
+            try {
+                return openDatabase()
+            } catch (error: SQLiteException) {
+                if (isCorruption(error)) {
+                    quarantineCorruptDatabase()
+                    return openDatabase()
+                }
+                if (!isLocked(error) || attempt >= OPEN_RETRY_ATTEMPTS - 1) throw error
+                attempt++
+                try {
+                    Thread.sleep(OPEN_RETRY_DELAY_MS * attempt)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw error
+                }
+            }
+        }
+    }
+
+    private fun isLocked(error: SQLiteException): Boolean {
+        if (error is SQLiteDatabaseLockedException) return true
+        val message = error.message.orEmpty().lowercase()
+        return "locked" in message || "busy" in message
     }
 
     private fun isCorruption(error: SQLiteException): Boolean {
@@ -115,5 +145,7 @@ internal class AndroidLibraryDatabase(private val dbPath: String) {
 
     private companion object {
         val DB_SUFFIXES = listOf("", "-wal", "-shm")
+        const val OPEN_RETRY_ATTEMPTS = 5
+        const val OPEN_RETRY_DELAY_MS = 100L
     }
 }

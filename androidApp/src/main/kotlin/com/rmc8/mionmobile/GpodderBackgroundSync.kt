@@ -92,7 +92,7 @@ class GpodderSyncWorker(
                 Result.success()
             },
             onFailure = { error ->
-                Log.w("GpodderSyncWorker", "gPodder background sync failed", error)
+                Log.w("GpodderSyncWorker", "gPodder background sync failed: ${error.message ?: error::class.simpleName}", error)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, false)
                 notifyFailure()
                 Result.retry()
