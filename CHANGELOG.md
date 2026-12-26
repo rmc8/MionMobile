@@ -3,7 +3,7 @@
 このプロジェクトの主な変更点を記録します。
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.0.0/) に準拠しています。
 
-## [Unreleased]
+## [0.1.3] - 2026-12-26
 
 ### Added
 
