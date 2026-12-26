@@ -63,6 +63,10 @@ object BackgroundFailureNotifier {
     const val CHANNEL_MION = "mion_sync"
     const val NOTIFICATION_MION = 1002
 
+    fun clearMionFailure(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_MION) }
+    }
+
     fun notifyMionFailure(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(

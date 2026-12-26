@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -127,6 +128,7 @@ object MionBackgroundSync {
         if (!enabled) {
             workManager.cancelUniqueWork(WORK_NAME)
             workManager.cancelUniqueWork(IMMEDIATE_WORK_NAME)
+            BackgroundFailureNotifier.clearMionFailure(context)
             return
         }
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
@@ -204,22 +206,28 @@ class MionSyncWorker(
         val librarySync = MionLibrarySyncService(repository, AndroidMionClient())
         return MionSyncRunner.sync(prefs, librarySync, config).fold(
             onSuccess = {
+                BackgroundFailureNotifier.clearMionFailure(applicationContext)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_MION, true)
                 Result.success()
             },
-            onFailure = {
+            onFailure = { error ->
+                Log.w(TAG, "Mion background sync failed", error)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_MION, false)
                 BackgroundFailureNotifier.notifyMionFailure(applicationContext)
-                Result.retry()
+                if (MionBackgroundSync.shouldRetryImmediately(error)) Result.retry() else Result.failure()
             },
         )
+    }
+
+    private companion object {
+        const val TAG = "MionSyncWorker"
     }
 }
 
 class MionSyncRetryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_RETRY) return
-        NotificationManagerCompat.from(context).cancel(BackgroundFailureNotifier.NOTIFICATION_MION)
+        BackgroundFailureNotifier.clearMionFailure(context)
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
         MionBackgroundSync.enqueueImmediateRetry(
             context = context,

@@ -1,5 +1,8 @@
 package com.rmc8.mionmobile
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -16,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.net.InetSocketAddress
@@ -103,6 +107,51 @@ class WorkerIntegrationTest {
         )
         assertEquals(false, status.success)
         assertTrue(status.timestampMs > 0L)
+    }
+
+    @Test
+    fun mionSyncWorkerPermanentErrorReturnsFailure() = runBlocking {
+        mionServer()
+        routes["/api/v1/podcasts"] = 401 to "unauthorized"
+        context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putString("mion-server-url", baseUrl)
+            .putString("mion-api-key", "test-key")
+            .commit()
+
+        val result = TestListenableWorkerBuilder<MionSyncWorker>(context).build().doWork()
+
+        assertEquals(ListenableWorker.Result.failure(), result)
+        val status = BackgroundStatus.read(
+            context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE),
+            BackgroundStatus.TASK_MION,
+        )
+        assertEquals(false, status.success)
+    }
+
+    @Test
+    fun mionSyncWorkerSuccessClearsStaleFailureNotification() = runBlocking {
+        mionServer()
+        context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putString("mion-server-url", baseUrl)
+            .putString("mion-api-key", "test-key")
+            .commit()
+        Shadows.shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        BackgroundFailureNotifier.notifyMionFailure(context)
+        assertTrue(
+            BackgroundFailureNotifier.NOTIFICATION_MION in
+                Shadows.shadowOf(notificationManager).activeNotifications.map { it.id },
+        )
+
+        val result = TestListenableWorkerBuilder<MionSyncWorker>(context).build().doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(
+            BackgroundFailureNotifier.NOTIFICATION_MION !in
+                Shadows.shadowOf(notificationManager).activeNotifications.map { it.id },
+        )
     }
 
     @Test

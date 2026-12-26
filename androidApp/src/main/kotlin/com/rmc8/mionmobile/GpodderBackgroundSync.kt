@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -80,6 +81,7 @@ class GpodderSyncWorker(
         val syncStartedAt = currentTimeMillis()
         return service.sync(config, lastSyncAt, known, serverCursor, knownFavorites).fold(
             onSuccess = { report ->
+                NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID)
                 prefs.edit()
                     .putString("gpodder-known-subscriptions", report.knownSubscriptions.sorted().joinToString("\n"))
                     .putLong("gpodder-last-sync-ms", syncStartedAt)
@@ -89,7 +91,8 @@ class GpodderSyncWorker(
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, true)
                 Result.success()
             },
-            onFailure = {
+            onFailure = { error ->
+                Log.w("GpodderSyncWorker", "gPodder background sync failed", error)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, false)
                 notifyFailure()
                 Result.retry()
