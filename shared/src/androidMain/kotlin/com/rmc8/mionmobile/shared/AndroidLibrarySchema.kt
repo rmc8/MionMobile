@@ -58,6 +58,7 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
     ensureColumnExists(db, "episodes", "is_favorited", "INTEGER NOT NULL DEFAULT 0")
     ensureColumnExists(db, "podcasts", "remote_id", "INTEGER")
     ensureColumnExists(db, "episodes", "remote_id", "INTEGER")
+    ensureColumnExists(db, "episodes", "chapters_url", "TEXT")
     db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS bookmarks (

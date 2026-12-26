@@ -53,6 +53,11 @@ internal fun SettingsNavEntry(
     val downloadLimitCount by viewModel.downloadLimitCount.collectAsStateWithLifecycle()
     val downloadLimitMb by viewModel.downloadLimitMb.collectAsStateWithLifecycle()
     val newEpisodeNotify by viewModel.newEpisodeNotify.collectAsStateWithLifecycle()
+    val feedRefreshIntervalMinutes by viewModel.feedRefreshIntervalMinutes.collectAsStateWithLifecycle()
+    val mionBackgroundSyncEnabled by viewModel.mionBackgroundSyncEnabled.collectAsStateWithLifecycle()
+    val mionBackgroundSyncWifiOnly by viewModel.mionBackgroundSyncWifiOnly.collectAsStateWithLifecycle()
+    val mionBackgroundSyncIntervalMinutes by viewModel.mionBackgroundSyncIntervalMinutes.collectAsStateWithLifecycle()
+    val backgroundStatuses = BackgroundStatus.readAll(context)
     val dbBytes by produceState(0L) {
         value = viewModel.databaseSizeBytes()
     }
@@ -64,40 +69,52 @@ internal fun SettingsNavEntry(
             AppLanguage.SYSTEM
         }
     }
-    SettingsScreen(
+
+    val state = SettingsUiState(
         themeMode = themeMode,
         accentColor = accentColor,
         currentLanguage = currentLanguage,
         playbackSettings = playbackSettings,
         autoPlay = autoPlay,
-        downloadCount = downloads.size,
-        downloadBytes = downloads.values.sumOf { it.sizeBytes },
-        dbBytes = dbBytes,
-        podcastCount = podcasts.size,
-        episodeCount = stats.episodeCount,
-        mionServerUrl = mionServerUrl,
-        mionApiKey = mionApiKey,
-        mionTesting = mionTesting,
-        mionSyncing = mionSyncing,
-        mionConnectionStatus = mionConnectionStatus,
-        gpodderServerUrl = gpodderServerUrl,
-        gpodderUsername = gpodderUsername,
-        gpodderSecret = gpodderSecret,
-        gpodderDeviceId = gpodderDeviceId,
-        gpodderSyncing = gpodderSyncing,
-        gpodderStatus = gpodderStatus,
         biometricLockEnabled = biometricLockEnabled,
-        backgroundSyncEnabled = backgroundSyncEnabled,
-        wifiOnlySync = wifiOnlySync,
-        connectionSettings = connectionSettings,
-        autoDownloadEnabled = autoDownloadEnabled,
-        autoDownloadWifiOnly = autoDownloadWifiOnly,
-        autoDeletePlayed = autoDeletePlayed,
-        autoBackupEnabled = autoBackupEnabled,
-        downloadLimitCount = downloadLimitCount,
-        downloadLimitMb = downloadLimitMb,
-        newEpisodeNotify = newEpisodeNotify,
-        contentPadding = contentPadding,
+        data = SettingsDataState(
+            downloadCount = downloads.size,
+            downloadBytes = downloads.values.sumOf { it.sizeBytes },
+            dbBytes = dbBytes,
+            podcastCount = podcasts.size,
+            episodeCount = stats.episodeCount,
+            autoDownloadEnabled = autoDownloadEnabled,
+            autoDownloadWifiOnly = autoDownloadWifiOnly,
+            autoDeletePlayed = autoDeletePlayed,
+            autoBackupEnabled = autoBackupEnabled,
+            downloadLimitCount = downloadLimitCount,
+            downloadLimitMb = downloadLimitMb,
+            newEpisodeNotify = newEpisodeNotify,
+            feedRefreshIntervalMinutes = feedRefreshIntervalMinutes,
+        ),
+        sync = SettingsSyncState(
+            mionServerUrl = mionServerUrl,
+            mionApiKey = mionApiKey,
+            mionTesting = mionTesting,
+            mionSyncing = mionSyncing,
+            mionConnectionStatus = mionConnectionStatus,
+            gpodderServerUrl = gpodderServerUrl,
+            gpodderUsername = gpodderUsername,
+            gpodderSecret = gpodderSecret,
+            gpodderDeviceId = gpodderDeviceId,
+            gpodderSyncing = gpodderSyncing,
+            gpodderStatus = gpodderStatus,
+            backgroundSyncEnabled = backgroundSyncEnabled,
+            wifiOnlySync = wifiOnlySync,
+            connectionSettings = connectionSettings,
+            mionBackgroundSyncEnabled = mionBackgroundSyncEnabled,
+            mionBackgroundSyncWifiOnly = mionBackgroundSyncWifiOnly,
+            mionBackgroundSyncIntervalMinutes = mionBackgroundSyncIntervalMinutes,
+            backgroundStatuses = backgroundStatuses,
+        ),
+    )
+
+    val actions = SettingsUiActions(
         onSelectTheme = viewModel::setThemeMode,
         onSelectAccent = viewModel::setAccentColor,
         onSelectLanguage = { lang ->
@@ -115,43 +132,58 @@ internal fun SettingsNavEntry(
             player.setSpeed(next.defaultSpeed)
         },
         onToggleAutoPlay = viewModel::toggleAutoPlay,
-        onClearDownloads = viewModel::clearAllDownloads,
-        onExportOpml = launchers.exportOpml,
-        onImportOpml = launchers.importOpml,
-        onExportSqliteBackup = launchers.exportSqlite,
-        onTestMionConnection = viewModel::saveAndTestMionServer,
-        onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
-        onDownloadMionBackup = launchers.exportMionBackup,
-        onSyncGpodder = viewModel::syncGpodder,
         onToggleBiometricLock = viewModel::setBiometricLockEnabled,
-        onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-        onToggleWifiOnly = viewModel::setWifiOnlySync,
-        onUpdateConnectionSettings = viewModel::updateConnectionSettings,
-        onToggleAutoDownload = viewModel::setAutoDownloadEnabled,
-        onToggleAutoDownloadWifi = viewModel::setAutoDownloadWifiOnly,
-        onRestoreSqliteBackup = launchers.restoreSqlite,
-        onToggleAutoDeletePlayed = viewModel::setAutoDeletePlayed,
-        onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-        onSelectDownloadLimitCount = viewModel::setDownloadLimitCount,
-        onSelectDownloadLimitMb = viewModel::setDownloadLimitMb,
-        onImportLocalAudio = launchers.importLocalAudio,
-        onToggleNewEpisodeNotify = viewModel::setNewEpisodeNotify,
-        onScanMionQr = {
-            val options = GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .enableAutoZoom()
-                .build()
-            GmsBarcodeScanning.getClient(context, options)
-                .startScan()
-                .addOnSuccessListener { barcode ->
-                    val raw = barcode.rawValue
-                    if (raw != null) {
-                        viewModel.applyMionQrPayload(raw)
+        data = SettingsDataActions(
+            onClearDownloads = viewModel::clearAllDownloads,
+            onExportOpml = launchers.exportOpml,
+            onImportOpml = launchers.importOpml,
+            onExportSqliteBackup = launchers.exportSqlite,
+            onRestoreSqliteBackup = launchers.restoreSqlite,
+            onToggleAutoDownload = viewModel::setAutoDownloadEnabled,
+            onToggleAutoDownloadWifi = viewModel::setAutoDownloadWifiOnly,
+            onToggleAutoDeletePlayed = viewModel::setAutoDeletePlayed,
+            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+            onSelectDownloadLimitCount = viewModel::setDownloadLimitCount,
+            onSelectDownloadLimitMb = viewModel::setDownloadLimitMb,
+            onImportLocalAudio = launchers.importLocalAudio,
+            onToggleNewEpisodeNotify = viewModel::setNewEpisodeNotify,
+            onSelectFeedRefreshInterval = viewModel::setFeedRefreshInterval,
+        ),
+        sync = SettingsSyncActions(
+            onTestMionConnection = viewModel::saveAndTestMionServer,
+            onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
+            onDownloadMionBackup = launchers.exportMionBackup,
+            onSyncGpodder = viewModel::syncGpodder,
+            onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
+            onToggleWifiOnly = viewModel::setWifiOnlySync,
+            onUpdateConnectionSettings = viewModel::updateConnectionSettings,
+            onToggleMionBackgroundSync = viewModel::setMionBackgroundSyncEnabled,
+            onToggleMionBackgroundSyncWifiOnly = viewModel::setMionBackgroundSyncWifiOnly,
+            onSelectMionBackgroundSyncInterval = viewModel::setMionBackgroundSyncInterval,
+            onSaveMionCredentials = viewModel::saveMionCredentials,
+            onScanMionQr = {
+                val options = GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                    .enableAutoZoom()
+                    .build()
+                GmsBarcodeScanning.getClient(context, options)
+                    .startScan()
+                    .addOnSuccessListener { barcode ->
+                        val raw = barcode.rawValue
+                        if (raw != null) {
+                            viewModel.applyMionQrPayload(raw)
+                        }
                     }
-                }
-                .addOnFailureListener {
-                    viewModel.notifyQrScanFailed()
-                }
-        },
+                    .addOnFailureListener {
+                        viewModel.notifyQrScanFailed()
+                    }
+            },
+        ),
+    )
+
+    SettingsScreen(
+        state = state,
+        actions = actions,
+        contentPadding = contentPadding,
     )
 }

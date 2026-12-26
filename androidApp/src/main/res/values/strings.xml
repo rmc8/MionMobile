@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Tags &amp; folder</string>
     <string name="settings_folder">Folder</string>
     <string name="settings_tags">Tags (comma separated)</string>
+    <string name="settings_feed_auto_refresh">Auto-refresh feeds (Wi-Fi only)</string>
+    <string name="settings_feed_refresh_minutes">%1$d min</string>
+    <string name="msg_refreshed_all">Updated %1$d of %2$d podcasts</string>
+    <string name="settings_mion_background_sync">Background sync</string>
+    <string name="settings_mion_wifi_only">Wi-Fi only</string>
+    <string name="settings_mion_sync_interval">Sync interval</string>
+    <string name="settings_sync_interval_hours">%1$d h</string>
+    <string name="nav_local_search">Episode search</string>
+    <string name="local_search_empty">No matching episodes</string>
+    <string name="player_tab_chapters">Chapters</string>
+    <string name="player_chapters_empty">No chapters</string>
+    <string name="settings_bg_status">Background status</string>
+    <string name="settings_mion_sync_failed">Mion background sync failed</string>
 </resources>

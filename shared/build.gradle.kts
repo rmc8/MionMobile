@@ -28,5 +28,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        getByName("androidHostTest").dependencies {
+            implementation("org.json:json:20231013")
+        }
     }
 }

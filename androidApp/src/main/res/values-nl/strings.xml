@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Tags &amp; map</string>
     <string name="settings_folder">Map</string>
     <string name="settings_tags">Tags (kommagescheiden)</string>
+    <string name="settings_feed_auto_refresh">Feeds automatisch vernieuwen (alleen wifi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d min</string>
+    <string name="msg_refreshed_all">%1$d van %2$d podcasts bijgewerkt</string>
+    <string name="settings_mion_background_sync">Achtergrondsynchronisatie</string>
+    <string name="settings_mion_wifi_only">Alleen Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Synchronisatie-interval</string>
+    <string name="settings_sync_interval_hours">%1$d u</string>
+    <string name="nav_local_search">Afleveringen zoeken</string>
+    <string name="local_search_empty">Geen overeenkomende afleveringen</string>
+    <string name="player_tab_chapters">Hoofdstukken</string>
+    <string name="player_chapters_empty">Geen hoofdstukken</string>
+    <string name="settings_bg_status">Achtergrondstatus</string>
+    <string name="settings_mion_sync_failed">Mion-achtergrondsynchronisatie mislukt</string>
 </resources>

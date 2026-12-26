@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -30,32 +31,44 @@ import androidx.compose.ui.unit.dp
 import com.rmc8.mionmobile.ConnectionSettings
 import com.rmc8.mionmobile.MionMdnsDiscovery
 import com.rmc8.mionmobile.R
+import com.rmc8.mionmobile.SettingsSyncActions
+import com.rmc8.mionmobile.SettingsSyncState
 
 @Composable
 internal fun SettingsSyncTab(
-    mionServerUrl: String,
-    mionApiKey: String,
-    mionTesting: Boolean,
-    mionSyncing: Boolean,
-    mionConnectionStatus: String?,
-    gpodderServerUrl: String,
-    gpodderUsername: String,
-    gpodderSecret: String,
-    gpodderDeviceId: String,
-    gpodderSyncing: Boolean,
-    gpodderStatus: String?,
-    backgroundSyncEnabled: Boolean,
-    wifiOnlySync: Boolean,
-    connectionSettings: ConnectionSettings,
-    onTestMionConnection: (String, String) -> Unit,
-    onSyncMionSubscriptions: (String, String) -> Unit,
-    onScanMionQr: () -> Unit,
-    onDownloadMionBackup: () -> Unit,
-    onSyncGpodder: (String, String, String, String) -> Unit,
-    onToggleBackgroundSync: (Boolean) -> Unit,
-    onToggleWifiOnly: (Boolean) -> Unit,
-    onUpdateConnectionSettings: (ConnectionSettings) -> Unit,
+    state: SettingsSyncState,
+    actions: SettingsSyncActions,
 ) {
+    val mionServerUrl = state.mionServerUrl
+    val mionApiKey = state.mionApiKey
+    val mionTesting = state.mionTesting
+    val mionSyncing = state.mionSyncing
+    val mionConnectionStatus = state.mionConnectionStatus
+    val gpodderServerUrl = state.gpodderServerUrl
+    val gpodderUsername = state.gpodderUsername
+    val gpodderSecret = state.gpodderSecret
+    val gpodderDeviceId = state.gpodderDeviceId
+    val gpodderSyncing = state.gpodderSyncing
+    val gpodderStatus = state.gpodderStatus
+    val backgroundSyncEnabled = state.backgroundSyncEnabled
+    val wifiOnlySync = state.wifiOnlySync
+    val connectionSettings = state.connectionSettings
+    val onTestMionConnection = actions.onTestMionConnection
+    val onSyncMionSubscriptions = actions.onSyncMionSubscriptions
+    val onScanMionQr = actions.onScanMionQr
+    val onDownloadMionBackup = actions.onDownloadMionBackup
+    val onSyncGpodder = actions.onSyncGpodder
+    val onToggleBackgroundSync = actions.onToggleBackgroundSync
+    val onToggleWifiOnly = actions.onToggleWifiOnly
+    val onUpdateConnectionSettings = actions.onUpdateConnectionSettings
+    val mionBackgroundSyncEnabled = state.mionBackgroundSyncEnabled
+    val mionBackgroundSyncWifiOnly = state.mionBackgroundSyncWifiOnly
+    val mionBackgroundSyncIntervalMinutes = state.mionBackgroundSyncIntervalMinutes
+    val onToggleMionBackgroundSync = actions.onToggleMionBackgroundSync
+    val onToggleMionBackgroundSyncWifiOnly = actions.onToggleMionBackgroundSyncWifiOnly
+    val onSelectMionBackgroundSyncInterval = actions.onSelectMionBackgroundSyncInterval
+    val onSaveMionCredentials = actions.onSaveMionCredentials
+    val backgroundStatuses = state.backgroundStatuses
     var serverUrlInput by remember(mionServerUrl) { mutableStateOf(mionServerUrl) }
     var apiKeyInput by remember(mionApiKey) { mutableStateOf(mionApiKey) }
     var gpodderUrlInput by remember(gpodderServerUrl) { mutableStateOf(gpodderServerUrl) }
@@ -245,6 +258,11 @@ internal fun SettingsSyncTab(
             )
         }
     }
+    SettingsMionBackgroundSection(
+        state = state,
+        actions = actions,
+        onSaveCredentials = { onSaveMionCredentials(serverUrlInput, apiKeyInput) },
+    )
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
     SettingsSectionHeader(stringResource(R.string.settings_gpodder_title))
@@ -318,61 +336,13 @@ internal fun SettingsSyncTab(
             )
         }
     }
-    SettingsDivider()
-    SettingsRow(title = stringResource(R.string.settings_gpodder_background_sync)) {
-        Switch(
-            checked = backgroundSyncEnabled,
-            onCheckedChange = onToggleBackgroundSync,
-        )
-    }
-    SettingsDivider()
-    SettingsRow(title = stringResource(R.string.settings_gpodder_wifi_only)) {
-        Switch(
-            checked = wifiOnlySync,
-            onCheckedChange = onToggleWifiOnly,
-        )
-    }
+    SettingsGpodderBackgroundSection(state = state, actions = actions)
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-    SettingsSectionHeader(stringResource(R.string.settings_connection_title))
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SettingsRow(title = stringResource(R.string.settings_allow_self_signed)) {
-            Switch(
-                checked = connectionSettings.allowSelfSignedCerts,
-                onCheckedChange = { onUpdateConnectionSettings(connectionSettings.copy(allowSelfSignedCerts = it)) },
-            )
-        }
-        OutlinedTextField(
-            value = connectionSettings.userAgent,
-            onValueChange = { onUpdateConnectionSettings(connectionSettings.copy(userAgent = it)) },
-            label = { Text(stringResource(R.string.settings_user_agent)) },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = connectionSettings.customHeaders,
-            onValueChange = { onUpdateConnectionSettings(connectionSettings.copy(customHeaders = it)) },
-            label = { Text(stringResource(R.string.settings_custom_headers)) },
-            shape = RoundedCornerShape(10.dp),
-            colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = connectionSettings.proxyUrl,
-            onValueChange = { onUpdateConnectionSettings(connectionSettings.copy(proxyUrl = it)) },
-            label = { Text(stringResource(R.string.settings_proxy_url)) },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = mionOutlineTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    SettingsConnectionSection(
+        connectionSettings = connectionSettings,
+        onUpdateConnectionSettings = onUpdateConnectionSettings,
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    SettingsBackgroundStatusSection(backgroundStatuses = backgroundStatuses)
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 }

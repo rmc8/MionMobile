@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">タグ・フォルダ</string>
     <string name="settings_folder">フォルダ</string>
     <string name="settings_tags">タグ（カンマ区切り）</string>
+    <string name="settings_feed_auto_refresh">フィードの自動更新（Wi-Fi のみ）</string>
+    <string name="settings_feed_refresh_minutes">%1$d分</string>
+    <string name="msg_refreshed_all">%1$d / %2$d 件の番組を更新しました</string>
+    <string name="settings_mion_background_sync">バックグラウンド同期</string>
+    <string name="settings_mion_wifi_only">Wi-Fi のみ</string>
+    <string name="settings_mion_sync_interval">同期間隔</string>
+    <string name="settings_sync_interval_hours">%1$d時間</string>
+    <string name="nav_local_search">エピソード検索</string>
+    <string name="local_search_empty">一致するエピソードがありません</string>
+    <string name="player_tab_chapters">チャプター</string>
+    <string name="player_chapters_empty">チャプターはありません</string>
+    <string name="settings_bg_status">バックグラウンド処理の状態</string>
+    <string name="settings_mion_sync_failed">Mion バックグラウンド同期に失敗しました</string>
 </resources>

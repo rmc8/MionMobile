@@ -27,6 +27,20 @@ internal class MionSettingsStore(private val application: Application) {
     private val _newEpisodeNotify = MutableStateFlow(prefs.getBoolean("mion-new-episode-notify", false))
     val newEpisodeNotify: StateFlow<Boolean> = _newEpisodeNotify.asStateFlow()
 
+    private val _feedRefreshIntervalMinutes = MutableStateFlow(prefs.getInt(FeedRefreshScheduler.PREF_KEY, 0))
+    val feedRefreshIntervalMinutes: StateFlow<Int> = _feedRefreshIntervalMinutes.asStateFlow()
+
+    private val _mionBackgroundSyncEnabled = MutableStateFlow(prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false))
+    val mionBackgroundSyncEnabled: StateFlow<Boolean> = _mionBackgroundSyncEnabled.asStateFlow()
+
+    private val _mionBackgroundSyncWifiOnly = MutableStateFlow(prefs.getBoolean(MionBackgroundSync.PREF_WIFI_ONLY, true))
+    val mionBackgroundSyncWifiOnly: StateFlow<Boolean> = _mionBackgroundSyncWifiOnly.asStateFlow()
+
+    private val _mionBackgroundSyncIntervalMinutes = MutableStateFlow(
+        prefs.getInt(MionBackgroundSync.PREF_INTERVAL_MINUTES, MionBackgroundSync.DEFAULT_INTERVAL_MINUTES),
+    )
+    val mionBackgroundSyncIntervalMinutes: StateFlow<Int> = _mionBackgroundSyncIntervalMinutes.asStateFlow()
+
     private val _autoDownloadEnabled = MutableStateFlow(prefs.getBoolean("mion-auto-download", false))
     val autoDownloadEnabled: StateFlow<Boolean> = _autoDownloadEnabled.asStateFlow()
 
@@ -121,6 +135,36 @@ internal class MionSettingsStore(private val application: Application) {
         _newEpisodeNotify.value = enabled
         prefs.edit().putBoolean("mion-new-episode-notify", enabled).apply()
         NewEpisodeScheduler.apply(application, enabled)
+    }
+
+    fun setFeedRefreshInterval(minutes: Int) {
+        val normalized = if (minutes <= 0) 0 else minutes.coerceAtLeast(FeedRefreshScheduler.MIN_INTERVAL_MINUTES)
+        _feedRefreshIntervalMinutes.value = normalized
+        prefs.edit().putInt(FeedRefreshScheduler.PREF_KEY, normalized).apply()
+        FeedRefreshScheduler.apply(application, normalized)
+    }
+
+    fun setMionBackgroundSyncEnabled(enabled: Boolean) {
+        _mionBackgroundSyncEnabled.value = enabled
+        prefs.edit().putBoolean(MionBackgroundSync.PREF_ENABLED, enabled).apply()
+        MionBackgroundSync.apply(application, enabled, _mionBackgroundSyncWifiOnly.value)
+    }
+
+    fun setMionBackgroundSyncWifiOnly(wifiOnly: Boolean) {
+        _mionBackgroundSyncWifiOnly.value = wifiOnly
+        prefs.edit().putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, wifiOnly).apply()
+        if (_mionBackgroundSyncEnabled.value) {
+            MionBackgroundSync.apply(application, true, wifiOnly)
+        }
+    }
+
+    fun setMionBackgroundSyncInterval(minutes: Int) {
+        val normalized = minutes.coerceAtLeast(MionBackgroundSync.MIN_INTERVAL_MINUTES)
+        _mionBackgroundSyncIntervalMinutes.value = normalized
+        prefs.edit().putInt(MionBackgroundSync.PREF_INTERVAL_MINUTES, normalized).apply()
+        if (_mionBackgroundSyncEnabled.value) {
+            MionBackgroundSync.apply(application, true, _mionBackgroundSyncWifiOnly.value)
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">标签与文件夹</string>
     <string name="settings_folder">文件夹</string>
     <string name="settings_tags">标签（逗号分隔）</string>
+    <string name="settings_feed_auto_refresh">自动刷新订阅源（仅限 Wi-Fi）</string>
+    <string name="settings_feed_refresh_minutes">%1$d 分钟</string>
+    <string name="msg_refreshed_all">已更新 %1$d/%2$d 个播客</string>
+    <string name="settings_mion_background_sync">后台同步</string>
+    <string name="settings_mion_wifi_only">仅 Wi-Fi</string>
+    <string name="settings_mion_sync_interval">同步间隔</string>
+    <string name="settings_sync_interval_hours">%1$d 小时</string>
+    <string name="nav_local_search">单集搜索</string>
+    <string name="local_search_empty">没有匹配的单集</string>
+    <string name="player_tab_chapters">章节</string>
+    <string name="player_chapters_empty">没有章节</string>
+    <string name="settings_bg_status">后台状态</string>
+    <string name="settings_mion_sync_failed">Mion 后台同步失败</string>
 </resources>

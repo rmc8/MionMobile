@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Tag &amp; folder</string>
     <string name="settings_folder">Folder</string>
     <string name="settings_tags">Tag (dipisahkan koma)</string>
+    <string name="settings_feed_auto_refresh">Segarkan feed otomatis (hanya Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d mnt</string>
+    <string name="msg_refreshed_all">%1$d dari %2$d podcast diperbarui</string>
+    <string name="settings_mion_background_sync">Sinkronisasi latar belakang</string>
+    <string name="settings_mion_wifi_only">Hanya Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Interval sinkronisasi</string>
+    <string name="settings_sync_interval_hours">%1$d jam</string>
+    <string name="nav_local_search">Pencarian episode</string>
+    <string name="local_search_empty">Tidak ada episode yang cocok</string>
+    <string name="player_tab_chapters">Bab</string>
+    <string name="player_chapters_empty">Tidak ada bab</string>
+    <string name="settings_bg_status">Status latar belakang</string>
+    <string name="settings_mion_sync_failed">Sinkronisasi latar belakang Mion gagal</string>
 </resources>

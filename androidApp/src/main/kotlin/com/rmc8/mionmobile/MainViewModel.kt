@@ -8,6 +8,7 @@ import com.rmc8.mionmobile.shared.BookmarkView
 import com.rmc8.mionmobile.shared.DirectoryPodcast
 import com.rmc8.mionmobile.shared.DownloadRecord
 import com.rmc8.mionmobile.shared.Episode
+import com.rmc8.mionmobile.shared.EpisodeChapter
 import com.rmc8.mionmobile.shared.EpisodeView
 import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
@@ -27,6 +28,7 @@ import com.rmc8.mionmobile.shared.YearReviewSummary
 import com.rmc8.mionmobile.shared.createPlatformStore
 import com.rmc8.mionmobile.shared.createPodcastDirectory
 import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.shared.fetchEpisodeChapters
 import com.rmc8.mionmobile.ui.AccentColor
 import com.rmc8.mionmobile.ui.PlaybackSettings
 import com.rmc8.mionmobile.ui.ThemeMode
@@ -43,6 +45,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fetcher = createRssFetcher(),
     )
     private val settingsStore = MionSettingsStore(application)
+    private val prefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
+    private val episodeSearchSource = RepositoryEpisodeSearchSource(repository)
+    private val recentController = RecentEpisodesController(episodeSearchSource, viewModelScope)
+    private val localSearchController = LocalSearchController(episodeSearchSource, viewModelScope)
+    private val chaptersController = EpisodeChaptersController(
+        fetchChapters = { url ->
+            fetchEpisodeChapters(url, ConnectionSettings.load(prefs).toNetworkOptions())
+        },
+        scope = viewModelScope,
+    )
+
+    val recentEpisodes: StateFlow<List<RecentEpisode>> = recentController.episodes
+    val recentLoading: StateFlow<Boolean> = recentController.loading
+    val recentLoadingMore: StateFlow<Boolean> = recentController.loadingMore
+    val recentHasMore: StateFlow<Boolean> = recentController.hasMore
+    val recentUnplayedOnly: StateFlow<Boolean> = recentController.unplayedOnly
+    val recentFavoritesOnly: StateFlow<Boolean> = recentController.favoritesOnly
+    val recentQuery: StateFlow<String> = recentController.query
+    val localSearchQuery: StateFlow<String> = localSearchController.query
+    val localSearchResults: StateFlow<List<RecentEpisode>> = localSearchController.results
+    val localSearchLoading: StateFlow<Boolean> = localSearchController.loading
+    val episodeChapters: StateFlow<List<EpisodeChapter>> = chaptersController.chapters
 
     val podcasts: StateFlow<List<Podcast>> = repository.podcasts
 
@@ -124,6 +148,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val backgroundSyncEnabled: StateFlow<Boolean> = settingsStore.backgroundSyncEnabled
     val wifiOnlySync: StateFlow<Boolean> = settingsStore.wifiOnlySync
     val newEpisodeNotify: StateFlow<Boolean> = settingsStore.newEpisodeNotify
+    val feedRefreshIntervalMinutes: StateFlow<Int> = settingsStore.feedRefreshIntervalMinutes
+    val mionBackgroundSyncEnabled: StateFlow<Boolean> = settingsStore.mionBackgroundSyncEnabled
+    val mionBackgroundSyncWifiOnly: StateFlow<Boolean> = settingsStore.mionBackgroundSyncWifiOnly
+    val mionBackgroundSyncIntervalMinutes: StateFlow<Int> = settingsStore.mionBackgroundSyncIntervalMinutes
     val autoDownloadEnabled: StateFlow<Boolean> = settingsStore.autoDownloadEnabled
     val autoDownloadWifiOnly: StateFlow<Boolean> = settingsStore.autoDownloadWifiOnly
     val autoDeletePlayed: StateFlow<Boolean> = settingsStore.autoDeletePlayed
@@ -207,6 +235,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _refreshingPodcastId = MutableStateFlow<Long?>(null)
     val refreshingPodcastId: StateFlow<Long?> = _refreshingPodcastId.asStateFlow()
 
+    private val _refreshingAll = MutableStateFlow(false)
+    val refreshingAll: StateFlow<Boolean> = _refreshingAll.asStateFlow()
+
     private val _pendingSeekMs = MutableStateFlow<Long?>(null)
     val pendingSeekMs: StateFlow<Long?> = _pendingSeekMs.asStateFlow()
 
@@ -248,18 +279,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _stats = MutableStateFlow(LibraryStats(0, 0))
     val stats: StateFlow<LibraryStats> = _stats.asStateFlow()
 
-    private val _recentEpisodes = MutableStateFlow<List<RecentEpisode>>(emptyList())
-    val recentEpisodes: StateFlow<List<RecentEpisode>> = _recentEpisodes.asStateFlow()
-
-    private val _recentLoading = MutableStateFlow(false)
-    val recentLoading: StateFlow<Boolean> = _recentLoading.asStateFlow()
-
-    private val _recentLoadingMore = MutableStateFlow(false)
-    val recentLoadingMore: StateFlow<Boolean> = _recentLoadingMore.asStateFlow()
-
-    private val _recentHasMore = MutableStateFlow(true)
-    val recentHasMore: StateFlow<Boolean> = _recentHasMore.asStateFlow()
-
     val subscribingUrls: StateFlow<Set<String>> = directoryController.subscribingUrls
     val optimisticPodcasts: StateFlow<Map<String, Podcast>> = directoryController.optimisticPodcasts
     val optimisticUnsubscribedIds: StateFlow<Set<Long>> = directoryController.optimisticUnsubscribedIds
@@ -289,6 +308,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (settingsStore.newEpisodeNotify.value) {
             NewEpisodeScheduler.apply(application, enabled = true)
+        }
+        if (settingsStore.feedRefreshIntervalMinutes.value > 0) {
+            FeedRefreshScheduler.apply(application, settingsStore.feedRefreshIntervalMinutes.value)
+        }
+        if (settingsStore.mionBackgroundSyncEnabled.value) {
+            MionBackgroundSync.apply(application, true, settingsStore.mionBackgroundSyncWifiOnly.value)
         }
         viewModelScope.launch {
             repository.load()
@@ -362,6 +387,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setNewEpisodeNotify(enabled: Boolean) = settingsStore.setNewEpisodeNotify(enabled)
+
+    fun setFeedRefreshInterval(minutes: Int) = settingsStore.setFeedRefreshInterval(minutes)
+
+    fun setMionBackgroundSyncEnabled(enabled: Boolean) = settingsStore.setMionBackgroundSyncEnabled(enabled)
+
+    fun setMionBackgroundSyncWifiOnly(wifiOnly: Boolean) = settingsStore.setMionBackgroundSyncWifiOnly(wifiOnly)
+
+    fun setMionBackgroundSyncInterval(minutes: Int) = settingsStore.setMionBackgroundSyncInterval(minutes)
+
+    fun saveMionCredentials(baseUrl: String, apiKey: String) =
+        mionSync.saveCredentials(baseUrl.trim(), apiKey.trim())
 
     fun refreshDownloads() = downloadController.refreshDownloads()
 
@@ -487,6 +523,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _listeningStats.value = repository.listeningStats(days = 84)
             val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
             _yearReview.value = repository.yearReview(year)
+            MionWidgetProvider.updateAll(getApplication())
         }
     }
 
@@ -531,6 +568,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshAllPodcasts() {
+        if (_refreshingAll.value) return
+        val podcasts = repository.podcasts.value
+        if (podcasts.isEmpty()) return
+        _refreshingAll.value = true
+        viewModelScope.launch {
+            try {
+                val updated = repository.refreshAllPodcasts()
+                refreshStats()
+                refreshRecentEpisodes()
+                _message.value = getApplication<Application>().getString(
+                    R.string.msg_refreshed_all,
+                    updated,
+                    podcasts.size,
+                )
+            } finally {
+                _refreshingAll.value = false
+            }
+        }
+    }
+
     fun toggleEpisodeCompleted(view: EpisodeView) {
         val next = !view.completed
         val durMs = if (view.durationMs > 0L) view.durationMs else view.episode.durationSeconds * 1000L
@@ -540,9 +598,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_currentEpisodeView.value?.episode?.id == view.episode.id) {
                 _currentEpisodeView.value = repository.episodeView(view.episode.id)
             }
-            _recentEpisodes.value = _recentEpisodes.value.map { item ->
-                if (item.episode.id == view.episode.id) item.copy(completed = next) else item
-            }
+            recentController.updateCompleted(view.episode.id, next)
             if (next) downloadController.maybeAutoDeletePlayedDownload(view.episode.id)
             refreshHistory()
             refreshStats()
@@ -554,9 +610,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val durMs = item.episode.durationSeconds * 1000L
         viewModelScope.launch {
             repository.setEpisodeCompleted(item.episode.id, next, durMs)
-            _recentEpisodes.value = _recentEpisodes.value.map {
-                if (it.episode.id == item.episode.id) it.copy(completed = next) else it
-            }
+            recentController.updateCompleted(item.episode.id, next)
             if (next) downloadController.maybeAutoDeletePlayedDownload(item.episode.id)
             loadEpisodeViews(item.episode.podcastId)
             refreshHistory()
@@ -575,9 +629,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = !current
         viewModelScope.launch {
             repository.setEpisodeFavorited(episodeId, next)
-            _recentEpisodes.value = _recentEpisodes.value.map { item ->
-                if (item.episode.id == episodeId) item.copy(isFavorited = next) else item
-            }
+            recentController.updateFavorited(episodeId, next)
             _episodeViews.value = _episodeViews.value.map { view ->
                 if (view.episode.id == episodeId) view.copy(isFavorited = next) else view
             }
@@ -621,36 +673,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return value
     }
 
-    fun refreshRecentEpisodes() {
-        if (_recentLoading.value) return
-        _recentLoading.value = true
-        viewModelScope.launch {
-            try {
-                val page = repository.recentEpisodes(limit = RECENT_PAGE_SIZE, offset = 0)
-                _recentEpisodes.value = page
-                _recentHasMore.value = page.size == RECENT_PAGE_SIZE
-            } finally {
-                _recentLoading.value = false
-            }
-        }
-    }
+    fun loadEpisodeChapters(episode: Episode?) = chaptersController.load(episode)
 
-    fun loadMoreRecentEpisodes() {
-        if (_recentLoading.value || _recentLoadingMore.value || !_recentHasMore.value) return
-        _recentLoadingMore.value = true
-        val offset = _recentEpisodes.value.size
-        viewModelScope.launch {
-            try {
-                val page = repository.recentEpisodes(limit = RECENT_PAGE_SIZE, offset = offset)
-                val existingIds = _recentEpisodes.value.mapTo(mutableSetOf()) { it.episode.id }
-                val fresh = page.filter { existingIds.add(it.episode.id) }
-                _recentEpisodes.value = _recentEpisodes.value + fresh
-                _recentHasMore.value = page.size == RECENT_PAGE_SIZE
-            } finally {
-                _recentLoadingMore.value = false
-            }
-        }
-    }
+    fun refreshRecentEpisodes() = recentController.refresh()
+
+    fun loadMoreRecentEpisodes() = recentController.loadMore()
+
+    fun setRecentUnplayedOnly(enabled: Boolean) = recentController.setUnplayedOnly(enabled)
+
+    fun setRecentFavoritesOnly(enabled: Boolean) = recentController.setFavoritesOnly(enabled)
+
+    fun setRecentQuery(query: String) = recentController.setQuery(query)
+
+    fun searchLocalEpisodes(query: String) = localSearchController.search(query)
 
     fun addPodcast(url: String, optimisticItem: DirectoryPodcast? = null) =
         directoryController.addPodcast(url, optimisticItem)
@@ -687,9 +722,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMessage() {
         _message.value = null
-    }
-
-    companion object {
-        private const val RECENT_PAGE_SIZE = 30
     }
 }

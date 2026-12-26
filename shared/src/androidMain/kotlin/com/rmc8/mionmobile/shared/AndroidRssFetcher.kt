@@ -67,6 +67,7 @@ class AndroidRssFetcher : RssFetcher {
         var itemDuration: Long = 0
         var itemPublishedAt: Long = 0
         var itemDescription: String? = null
+        var itemChaptersUrl: String? = null
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -81,6 +82,7 @@ class AndroidRssFetcher : RssFetcher {
                             itemDuration = 0
                             itemPublishedAt = 0
                             itemDescription = null
+                            itemChaptersUrl = null
                         }
                         "title" -> {
                             val text = readText(parser)
@@ -103,6 +105,12 @@ class AndroidRssFetcher : RssFetcher {
                             if (inItem) {
                                 val url = parser.getAttributeValue(null, "url")
                                 if (!url.isNullOrBlank() && itemAudioUrl == null) itemAudioUrl = url.trim()
+                            }
+                        }
+                        "podcast:chapters" -> {
+                            if (inItem) {
+                                val url = parser.getAttributeValue(null, "url")
+                                if (!url.isNullOrBlank() && itemChaptersUrl == null) itemChaptersUrl = url.trim()
                             }
                         }
                         "itunes:image" -> {
@@ -132,6 +140,7 @@ class AndroidRssFetcher : RssFetcher {
                                 durationSeconds = itemDuration,
                                 publishedAt = itemPublishedAt,
                                 description = cleanHtml(itemDescription),
+                                chaptersUrl = itemChaptersUrl,
                             )
                         }
                     }

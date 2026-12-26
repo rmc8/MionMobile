@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Thẻ và thư mục</string>
     <string name="settings_folder">Thư mục</string>
     <string name="settings_tags">Thẻ (phân tách bằng dấu phẩy)</string>
+    <string name="settings_feed_auto_refresh">Tự động làm mới nguồn cấp (chỉ Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d phút</string>
+    <string name="msg_refreshed_all">Đã làm mới %1$d/%2$d podcast</string>
+    <string name="settings_mion_background_sync">Đồng bộ nền</string>
+    <string name="settings_mion_wifi_only">Chỉ Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Khoảng thời gian đồng bộ</string>
+    <string name="settings_sync_interval_hours">%1$d giờ</string>
+    <string name="nav_local_search">Tìm tập</string>
+    <string name="local_search_empty">Không có tập phù hợp</string>
+    <string name="player_tab_chapters">Chương</string>
+    <string name="player_chapters_empty">Không có chương</string>
+    <string name="settings_bg_status">Trạng thái nền</string>
+    <string name="settings_mion_sync_failed">Đồng bộ nền Mion thất bại</string>
 </resources>

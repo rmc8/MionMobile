@@ -11,62 +11,63 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
     suspend fun listEpisodes(podcastId: Long): List<Episode> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT id, podcast_id, guid, title, audio_url, duration_seconds, published_at, description
-            FROM episodes WHERE podcast_id = ? ORDER BY published_at DESC, id DESC
+            SELECT $EPISODE_SELECT_COLUMNS
+            FROM episodes e WHERE e.podcast_id = ? ORDER BY e.published_at DESC, e.id DESC
             """.trimIndent(),
             arrayOf(podcastId.toString()),
         ).use { cursor ->
             buildList {
-                while (cursor.moveToNext()) {
-                    add(
-                        Episode(
-                            id = cursor.getLong(0),
-                            podcastId = cursor.getLong(1),
-                            guid = cursor.getString(2),
-                            title = cursor.getString(3),
-                            audioUrl = cursor.getString(4),
-                            durationSeconds = cursor.getLong(5),
-                            publishedAt = cursor.getLong(6),
-                            description = cursor.getStringOrNull(7),
-                        ),
-                    )
-                }
+                while (cursor.moveToNext()) add(cursor.toEpisode())
             }
         }
     }
 
-    suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> = withContext(Dispatchers.IO) {
+    suspend fun listRecentEpisodes(
+        limit: Int,
+        offset: Int,
+        unplayedOnly: Boolean = false,
+        favoritesOnly: Boolean = false,
+        query: String? = null,
+    ): List<RecentEpisode> = withContext(Dispatchers.IO) {
         if (limit <= 0) return@withContext emptyList()
+        val conditions = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (unplayedOnly) conditions += "COALESCE(pp.completed, 0) = 0"
+        if (favoritesOnly) conditions += "e.is_favorited = 1"
+        val term = query?.trim().orEmpty()
+        if (term.isNotEmpty()) {
+            val escaped = term
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_")
+            val pattern = "%$escaped%"
+            conditions += "(e.title LIKE ? ESCAPE '!' OR p.title LIKE ? ESCAPE '!' OR COALESCE(e.description, '') LIKE ? ESCAPE '!')"
+            repeat(3) { args += pattern }
+        }
+        val where = if (conditions.isEmpty()) "" else "WHERE ${conditions.joinToString(" AND ")}"
+        args += limit.toString()
+        args += offset.coerceAtLeast(0).toString()
         db.rawQuery(
             """
-            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url, e.is_favorited, COALESCE(pp.completed, 0)
+            SELECT $EPISODE_SELECT_COLUMNS, p.title, p.image_url, e.is_favorited, COALESCE(pp.completed, 0)
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
             LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            $where
             ORDER BY e.published_at DESC, e.id DESC
             LIMIT ? OFFSET ?
             """.trimIndent(),
-            arrayOf(limit.toString(), offset.coerceAtLeast(0).toString()),
+            args.toTypedArray(),
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     add(
                         RecentEpisode(
-                            episode = Episode(
-                                id = cursor.getLong(0),
-                                podcastId = cursor.getLong(1),
-                                guid = cursor.getString(2),
-                                title = cursor.getString(3),
-                                audioUrl = cursor.getString(4),
-                                durationSeconds = cursor.getLong(5),
-                                publishedAt = cursor.getLong(6),
-                                description = cursor.getStringOrNull(7),
-                            ),
-                            podcastTitle = cursor.getString(8),
-                            podcastImageUrl = cursor.getStringOrNull(9),
-                            isFavorited = cursor.getInt(10) != 0,
-                            completed = cursor.getInt(11) != 0,
+                            episode = cursor.toEpisode(),
+                            podcastTitle = cursor.getString(9),
+                            podcastImageUrl = cursor.getStringOrNull(10),
+                            isFavorited = cursor.getInt(11) != 0,
+                            completed = cursor.getInt(12) != 0,
                         ),
                     )
                 }
@@ -228,10 +229,7 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
     suspend fun listEpisodeViews(podcastId: Long): List<EpisodeView> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url,
-                   COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
-                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
+            SELECT $EPISODE_VIEW_SELECT_COLUMNS
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
             LEFT JOIN playback_progress pp ON pp.episode_id = e.id
@@ -249,10 +247,7 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
     suspend fun getEpisodeView(episodeId: Long): EpisodeView? = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url,
-                   COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
-                   COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
+            SELECT $EPISODE_VIEW_SELECT_COLUMNS
             FROM episodes e
             INNER JOIN podcasts p ON p.id = e.podcast_id
             LEFT JOIN playback_progress pp ON pp.episode_id = e.id
@@ -282,9 +277,7 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
     suspend fun listHistory(limit: Int): List<EpisodeView> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-                   p.title, p.image_url,
-                   pp.position_ms, pp.duration_ms, pp.completed, pp.updated_at, e.is_favorited
+            SELECT $EPISODE_VIEW_SELECT_COLUMNS
             FROM playback_progress pp
             INNER JOIN episodes e ON e.id = pp.episode_id
             INNER JOIN podcasts p ON p.id = e.podcast_id

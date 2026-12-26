@@ -1,5 +1,6 @@
 package com.rmc8.mionmobile
 
+import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
+internal const val BIOMETRIC_AUTHENTICATORS =
+    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+internal fun canUseBiometric(context: Context): Boolean =
+    BiometricManager.from(context).canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+
 @Composable
 internal fun BiometricLockGate(
     activity: FragmentActivity,
@@ -41,10 +49,8 @@ internal fun BiometricLockGate(
     val executor = remember(activity) { ContextCompat.getMainExecutor(activity) }
 
     fun prompt() {
-        val manager = BiometricManager.from(activity)
-        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (manager.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+        val allowed = BIOMETRIC_AUTHENTICATORS
+        if (!canUseBiometric(activity)) {
             errorMessage = unavailable
             return
         }

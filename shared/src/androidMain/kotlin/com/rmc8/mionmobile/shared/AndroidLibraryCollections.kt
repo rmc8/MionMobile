@@ -7,24 +7,35 @@ import android.database.sqlite.SQLiteDatabase
 internal fun Cursor.getStringOrNull(index: Int): String? =
     if (isNull(index)) null else getString(index)
 
+internal const val EPISODE_SELECT_COLUMNS =
+    "e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description, e.chapters_url"
+
+internal const val EPISODE_VIEW_SELECT_COLUMNS =
+    "e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description, e.chapters_url, " +
+        "p.title, p.image_url, COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0), " +
+        "COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited"
+
+internal fun Cursor.toEpisode(offset: Int = 0): Episode = Episode(
+    id = getLong(offset),
+    podcastId = getLong(offset + 1),
+    guid = getString(offset + 2),
+    title = getString(offset + 3),
+    audioUrl = getString(offset + 4),
+    durationSeconds = getLong(offset + 5),
+    publishedAt = getLong(offset + 6),
+    description = getStringOrNull(offset + 7),
+    chaptersUrl = getStringOrNull(offset + 8),
+)
+
 internal fun Cursor.toEpisodeView(): EpisodeView = EpisodeView(
-    episode = Episode(
-        id = getLong(0),
-        podcastId = getLong(1),
-        guid = getString(2),
-        title = getString(3),
-        audioUrl = getString(4),
-        durationSeconds = getLong(5),
-        publishedAt = getLong(6),
-        description = getStringOrNull(7),
-    ),
-    podcastTitle = getString(8),
-    podcastImageUrl = getStringOrNull(9),
-    positionMs = getLong(10),
-    durationMs = getLong(11),
-    completed = getInt(12) != 0,
-    updatedAt = getLong(13),
-    isFavorited = getInt(14) != 0,
+    episode = toEpisode(),
+    podcastTitle = getString(9),
+    podcastImageUrl = getStringOrNull(10),
+    positionMs = getLong(11),
+    durationMs = getLong(12),
+    completed = getInt(13) != 0,
+    updatedAt = getLong(14),
+    isFavorited = getInt(15) != 0,
 )
 
 internal fun queryDownloads(db: SQLiteDatabase): List<DownloadRecord> = db.rawQuery(
@@ -163,10 +174,7 @@ internal fun insertPlaylistItem(db: SQLiteDatabase, playlistId: Long, episodeId:
 
 internal fun queryPlaylistEpisodes(db: SQLiteDatabase, playlistId: Long): List<EpisodeView> = db.rawQuery(
     """
-    SELECT e.id, e.podcast_id, e.guid, e.title, e.audio_url, e.duration_seconds, e.published_at, e.description,
-           p.title, p.image_url,
-           COALESCE(pp.position_ms, 0), COALESCE(pp.duration_ms, 0),
-           COALESCE(pp.completed, 0), COALESCE(pp.updated_at, 0), e.is_favorited
+    SELECT $EPISODE_VIEW_SELECT_COLUMNS
     FROM playlist_items pi
     INNER JOIN episodes e ON e.id = pi.episode_id
     INNER JOIN podcasts p ON p.id = e.podcast_id

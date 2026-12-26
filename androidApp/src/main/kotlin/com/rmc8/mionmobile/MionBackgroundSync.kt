@@ -1,0 +1,173 @@
+package com.rmc8.mionmobile
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.rmc8.mionmobile.shared.AndroidMionClient
+import com.rmc8.mionmobile.shared.LibraryRepository
+import com.rmc8.mionmobile.shared.MionLibrarySyncReport
+import com.rmc8.mionmobile.shared.MionLibrarySyncService
+import com.rmc8.mionmobile.shared.MionServerConfig
+import com.rmc8.mionmobile.shared.createPlatformStore
+import com.rmc8.mionmobile.shared.createRssFetcher
+import com.rmc8.mionmobile.shared.currentTimeMillis
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+internal data class MionSyncState(
+    val lastSyncAtMs: Long,
+    val listeningCursor: Long,
+    val queueRemoteIds: List<Long>,
+    val knownSubscriptions: Set<String>,
+    val knownBookmarkKeys: Set<String>,
+)
+
+internal object MionSyncStateStore {
+    private const val KEY_LIBRARY_LAST_SYNC_MS = "mion-library-last-sync-ms"
+    private const val KEY_LISTENING_CURSOR = "mion-listening-cursor"
+    private const val KEY_QUEUE_REMOTE_IDS = "mion-queue-remote-ids"
+    private const val KEY_SUBSCRIPTIONS_BASELINE = "mion-subscriptions-baseline"
+    private const val KEY_BOOKMARKS_BASELINE = "mion-bookmarks-baseline"
+    private const val KEY_DEVICE_ID = "mion-device-id"
+
+    fun read(prefs: SharedPreferences): MionSyncState = MionSyncState(
+        lastSyncAtMs = prefs.getLong(KEY_LIBRARY_LAST_SYNC_MS, 0L),
+        listeningCursor = prefs.getLong(KEY_LISTENING_CURSOR, 0L),
+        queueRemoteIds = prefs.getString(KEY_QUEUE_REMOTE_IDS, "")
+            .orEmpty()
+            .split(',')
+            .mapNotNull { it.trim().toLongOrNull() },
+        knownSubscriptions = prefs.getStringSet(KEY_SUBSCRIPTIONS_BASELINE, emptySet())?.toSet().orEmpty(),
+        knownBookmarkKeys = prefs.getStringSet(KEY_BOOKMARKS_BASELINE, emptySet())?.toSet().orEmpty(),
+    )
+
+    fun write(prefs: SharedPreferences, syncStartedAt: Long, report: MionLibrarySyncReport) {
+        prefs.edit()
+            .putLong(KEY_LIBRARY_LAST_SYNC_MS, syncStartedAt)
+            .putLong(KEY_LISTENING_CURSOR, report.listeningCursor)
+            .putString(KEY_QUEUE_REMOTE_IDS, report.queueRemoteIds.joinToString(","))
+            .putStringSet(KEY_SUBSCRIPTIONS_BASELINE, report.subscriptionBaseline.toHashSet())
+            .putStringSet(KEY_BOOKMARKS_BASELINE, report.bookmarkBaseline.toHashSet())
+            .apply()
+    }
+
+    fun deviceId(prefs: SharedPreferences): String =
+        prefs.getString(KEY_DEVICE_ID, null)
+            ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE_ID, it).apply() }
+}
+
+internal object MionSyncRunner {
+    suspend fun sync(
+        prefs: SharedPreferences,
+        librarySync: MionLibrarySyncService,
+        config: MionServerConfig,
+    ): Result<MionLibrarySyncReport> {
+        val syncStartedAt = currentTimeMillis()
+        val state = MionSyncStateStore.read(prefs)
+        val result = librarySync.sync(
+            config = config,
+            lastSyncAtMs = state.lastSyncAtMs,
+            listeningCursor = state.listeningCursor,
+            queueRemoteIds = state.queueRemoteIds,
+            knownSubscriptions = state.knownSubscriptions,
+            knownBookmarkKeys = state.knownBookmarkKeys,
+            deviceId = MionSyncStateStore.deviceId(prefs),
+        )
+        result.onSuccess { report ->
+            MionSyncStateStore.write(prefs, syncStartedAt, report)
+        }
+        return result
+    }
+}
+
+object MionBackgroundSync {
+    const val PREF_ENABLED = "mion-background-sync"
+    const val PREF_WIFI_ONLY = "mion-background-sync-wifi"
+    const val PREF_INTERVAL_MINUTES = "mion-background-sync-minutes"
+    const val MIN_INTERVAL_MINUTES = 15
+    const val DEFAULT_INTERVAL_MINUTES = 360
+    private const val WORK_NAME = "mion-periodic-sync"
+
+    fun apply(context: Context, enabled: Boolean, wifiOnly: Boolean) {
+        val workManager = WorkManager.getInstance(context)
+        if (!enabled) {
+            workManager.cancelUniqueWork(WORK_NAME)
+            return
+        }
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        val intervalMinutes = prefs.getInt(PREF_INTERVAL_MINUTES, DEFAULT_INTERVAL_MINUTES)
+            .coerceAtLeast(MIN_INTERVAL_MINUTES)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<MionSyncWorker>(intervalMinutes.toLong(), TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+}
+
+class MionSyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val prefs = applicationContext.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) return Result.success()
+        val config = MionServerConfig(
+            baseUrl = prefs.getString("mion-server-url", "").orEmpty().trim(),
+            apiKey = prefs.getString("mion-api-key", "").orEmpty().trim(),
+            network = ConnectionSettings.load(prefs).toNetworkOptions(),
+        )
+        if (!config.isValid) return Result.success()
+
+        val repository = LibraryRepository(
+            store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
+            fetcher = createRssFetcher(),
+        )
+        repository.load()
+        val librarySync = MionLibrarySyncService(repository, AndroidMionClient())
+        return MionSyncRunner.sync(prefs, librarySync, config).fold(
+            onSuccess = {
+                BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_MION, true)
+                Result.success()
+            },
+            onFailure = {
+                BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_MION, false)
+                BackgroundFailureNotifier.notifyMionFailure(applicationContext)
+                Result.retry()
+            },
+        )
+    }
+}
+
+class MionSyncRetryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_RETRY) return
+        NotificationManagerCompat.from(context).cancel(BackgroundFailureNotifier.NOTIFICATION_MION)
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        val wifiOnly = prefs.getBoolean(MionBackgroundSync.PREF_WIFI_ONLY, true)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<MionSyncWorker>()
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueue(request)
+    }
+
+    companion object {
+        const val ACTION_RETRY = "com.rmc8.mionmobile.MION_RETRY"
+    }
+}

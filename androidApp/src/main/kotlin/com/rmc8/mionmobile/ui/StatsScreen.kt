@@ -74,16 +74,8 @@ fun StatsScreen(
     val isJa = Locale.getDefault().language == "ja"
     val weekdayLabels = if (isJa) WEEKDAY_LABELS_JA else WEEKDAY_LABELS_EN
     val weekdayFull = if (isJa) WEEKDAY_FULL_JA else WEEKDAY_FULL_EN
-    val numFmt = NumberFormat.getIntegerInstance()
     var selectedHeatmapDayIdx by remember { mutableStateOf<Int?>(null) }
     val todayMs = remember { System.currentTimeMillis() }
-    val context = LocalContext.current
-    val shareDescription = stringResource(R.string.common_share)
-    val shareTotalLabel = stringResource(R.string.stats_total_time)
-    val shareCompletedLabel = stringResource(R.string.stats_completed)
-    val shareStreakLabel = stringResource(R.string.stats_streak)
-    val shareDaysLabel = stringResource(R.string.stats_days, listeningStats.streakDays)
-    val shareTopLabel = stringResource(R.string.stats_top_shows)
 
     Column(
         modifier = Modifier
@@ -97,89 +89,8 @@ fun StatsScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "${numFmt.format(libraryStats.podcastCount)} ${stringResource(R.string.common_podcasts_label)}  ·  ${numFmt.format(libraryStats.episodeCount)} ${stringResource(R.string.common_episodes_label)}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(
-                onClick = {
-                    val lines = buildString {
-                        append("MionMobile\n")
-                        append("$shareTotalLabel: ${formatStatsDuration(listeningStats.totalSeconds)}\n")
-                        append("$shareCompletedLabel: ${numFmt.format(listeningStats.completedCount)}\n")
-                        append("$shareStreakLabel: $shareDaysLabel\n")
-                        if (listeningStats.topPodcasts.isNotEmpty()) {
-                            append("$shareTopLabel: ")
-                            append(listeningStats.topPodcasts.take(3).joinToString(", ") { it.podcastTitle })
-                        }
-                    }
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, lines)
-                    }
-                    context.startActivity(Intent.createChooser(send, null))
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = shareDescription,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                SummaryMetric(
-                    label = stringResource(R.string.stats_total_time),
-                    value = formatStatsDuration(listeningStats.totalSeconds),
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryMetric(
-                    label = stringResource(R.string.stats_completed),
-                    value = numFmt.format(listeningStats.completedCount),
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryMetric(
-                    label = stringResource(R.string.stats_streak),
-                    value = stringResource(R.string.stats_days, listeningStats.streakDays),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                SummaryMetric(
-                    label = stringResource(R.string.stats_active_days),
-                    value = stringResource(R.string.stats_days, listeningStats.activeDays),
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryMetric(
-                    label = stringResource(R.string.stats_longest_streak),
-                    value = stringResource(R.string.stats_days, listeningStats.longestStreakDays),
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryMetric(
-                    label = stringResource(R.string.stats_daily_avg),
-                    value = formatStatsDuration(avgDailySeconds),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        StatsHeaderRow(libraryStats = libraryStats, listeningStats = listeningStats)
+        StatsSummaryMetrics(listeningStats = listeningStats, avgDailySeconds = avgDailySeconds)
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -260,6 +171,111 @@ fun StatsScreen(
             onOpenPodcast = onOpenPodcast,
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun StatsHeaderRow(
+    libraryStats: LibraryStats,
+    listeningStats: ListeningStatsSummary,
+) {
+    val numFmt = NumberFormat.getIntegerInstance()
+    val context = LocalContext.current
+    val shareDescription = stringResource(R.string.common_share)
+    val shareTotalLabel = stringResource(R.string.stats_total_time)
+    val shareCompletedLabel = stringResource(R.string.stats_completed)
+    val shareStreakLabel = stringResource(R.string.stats_streak)
+    val shareDaysLabel = stringResource(R.string.stats_days, listeningStats.streakDays)
+    val shareTopLabel = stringResource(R.string.stats_top_shows)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "${numFmt.format(libraryStats.podcastCount)} ${stringResource(R.string.common_podcasts_label)}  ·  ${numFmt.format(libraryStats.episodeCount)} ${stringResource(R.string.common_episodes_label)}",
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = {
+                val lines = buildString {
+                    append("MionMobile\n")
+                    append("$shareTotalLabel: ${formatStatsDuration(listeningStats.totalSeconds)}\n")
+                    append("$shareCompletedLabel: ${numFmt.format(listeningStats.completedCount)}\n")
+                    append("$shareStreakLabel: $shareDaysLabel\n")
+                    if (listeningStats.topPodcasts.isNotEmpty()) {
+                        append("$shareTopLabel: ")
+                        append(listeningStats.topPodcasts.take(3).joinToString(", ") { it.podcastTitle })
+                    }
+                }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, lines)
+                }
+                context.startActivity(Intent.createChooser(send, null))
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Default.Share,
+                contentDescription = shareDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsSummaryMetrics(
+    listeningStats: ListeningStatsSummary,
+    avgDailySeconds: Long,
+) {
+    val numFmt = NumberFormat.getIntegerInstance()
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            SummaryMetric(
+                label = stringResource(R.string.stats_total_time),
+                value = formatStatsDuration(listeningStats.totalSeconds),
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetric(
+                label = stringResource(R.string.stats_completed),
+                value = numFmt.format(listeningStats.completedCount),
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetric(
+                label = stringResource(R.string.stats_streak),
+                value = stringResource(R.string.stats_days, listeningStats.streakDays),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            SummaryMetric(
+                label = stringResource(R.string.stats_active_days),
+                value = stringResource(R.string.stats_days, listeningStats.activeDays),
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetric(
+                label = stringResource(R.string.stats_longest_streak),
+                value = stringResource(R.string.stats_days, listeningStats.longestStreakDays),
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetric(
+                label = stringResource(R.string.stats_daily_avg),
+                value = formatStatsDuration(avgDailySeconds),
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

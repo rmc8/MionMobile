@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">Tag e cartella</string>
     <string name="settings_folder">Cartella</string>
     <string name="settings_tags">Tag (separati da virgola)</string>
+    <string name="settings_feed_auto_refresh">Aggiorna automaticamente i feed (solo Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d min</string>
+    <string name="msg_refreshed_all">%1$d podcast su %2$d aggiornati</string>
+    <string name="settings_mion_background_sync">Sincronizzazione in background</string>
+    <string name="settings_mion_wifi_only">Solo Wi-Fi</string>
+    <string name="settings_mion_sync_interval">Intervallo di sincronizzazione</string>
+    <string name="settings_sync_interval_hours">%1$d h</string>
+    <string name="nav_local_search">Ricerca episodi</string>
+    <string name="local_search_empty">Nessun episodio corrispondente</string>
+    <string name="player_tab_chapters">Capitoli</string>
+    <string name="player_chapters_empty">Nessun capitolo</string>
+    <string name="settings_bg_status">Stato in background</string>
+    <string name="settings_mion_sync_failed">Sincronizzazione in background di Mion non riuscita</string>
 </resources>

@@ -79,12 +79,12 @@ internal class AndroidPodcastDao(private val database: AndroidLibraryDatabase) {
         }
 
         val insertSql = """
-            INSERT INTO episodes (podcast_id, guid, title, audio_url, duration_seconds, published_at, description)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO episodes (podcast_id, guid, title, audio_url, duration_seconds, published_at, description, chapters_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         val updateSql = """
             UPDATE episodes
-            SET title = ?, audio_url = ?, duration_seconds = ?, published_at = ?, description = ?
+            SET title = ?, audio_url = ?, duration_seconds = ?, published_at = ?, description = ?, chapters_url = ?
             WHERE id = ?
         """.trimIndent()
 
@@ -107,6 +107,8 @@ internal class AndroidPodcastDao(private val database: AndroidLibraryDatabase) {
                         insertStmt.bindLong(6, episode.publishedAt)
                         val desc = episode.description
                         if (desc != null) insertStmt.bindString(7, desc) else insertStmt.bindNull(7)
+                        val chapters = episode.chaptersUrl
+                        if (chapters != null) insertStmt.bindString(8, chapters) else insertStmt.bindNull(8)
                         insertStmt.executeInsert()
                     } else {
                         updateStmt.clearBindings()
@@ -116,7 +118,9 @@ internal class AndroidPodcastDao(private val database: AndroidLibraryDatabase) {
                         updateStmt.bindLong(4, episode.publishedAt)
                         val desc = episode.description
                         if (desc != null) updateStmt.bindString(5, desc) else updateStmt.bindNull(5)
-                        updateStmt.bindLong(6, existingId)
+                        val chapters = episode.chaptersUrl
+                        if (chapters != null) updateStmt.bindString(6, chapters) else updateStmt.bindNull(6)
+                        updateStmt.bindLong(7, existingId)
                         updateStmt.executeUpdateDelete()
                     }
                 }

@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">टैग और फ़ोल्डर</string>
     <string name="settings_folder">फ़ोल्डर</string>
     <string name="settings_tags">टैग (अल्पविराम से अलग)</string>
+    <string name="settings_feed_auto_refresh">फ़ीड अपने-आप रीफ़्रेश करें (केवल Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d मिनट</string>
+    <string name="msg_refreshed_all">%2$d में से %1$d पॉडकास्ट रीफ़्रेश किए गए</string>
+    <string name="settings_mion_background_sync">बैकग्राउंड सिंक</string>
+    <string name="settings_mion_wifi_only">केवल Wi-Fi</string>
+    <string name="settings_mion_sync_interval">सिंक अंतराल</string>
+    <string name="settings_sync_interval_hours">%1$d घंटे</string>
+    <string name="nav_local_search">एपिसोड खोज</string>
+    <string name="local_search_empty">कोई मेल खाता एपिसोड नहीं</string>
+    <string name="player_tab_chapters">अध्याय</string>
+    <string name="player_chapters_empty">कोई अध्याय नहीं</string>
+    <string name="settings_bg_status">बैकग्राउंड स्थिति</string>
+    <string name="settings_mion_sync_failed">Mion बैकग्राउंड सिंक विफल</string>
 </resources>

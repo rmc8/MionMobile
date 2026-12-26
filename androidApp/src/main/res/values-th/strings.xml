@@ -393,4 +393,17 @@
     <string name="settings_tags_folders">แท็กและโฟลเดอร์</string>
     <string name="settings_folder">โฟลเดอร์</string>
     <string name="settings_tags">แท็ก (คั่นด้วยเครื่องหมายจุลภาค)</string>
+    <string name="settings_feed_auto_refresh">อัปเดตฟีดอัตโนมัติ (เฉพาะ Wi-Fi)</string>
+    <string name="settings_feed_refresh_minutes">%1$d นาที</string>
+    <string name="msg_refreshed_all">อัปเดต %1$d จาก %2$d พอดแคสต์</string>
+    <string name="settings_mion_background_sync">ซิงก์เบื้องหลัง</string>
+    <string name="settings_mion_wifi_only">เฉพาะ Wi-Fi</string>
+    <string name="settings_mion_sync_interval">ช่วงเวลาซิงก์</string>
+    <string name="settings_sync_interval_hours">%1$d ชม.</string>
+    <string name="nav_local_search">ค้นหาตอน</string>
+    <string name="local_search_empty">ไม่พบตอนที่ตรงกัน</string>
+    <string name="player_tab_chapters">บท</string>
+    <string name="player_chapters_empty">ไม่มีบท</string>
+    <string name="settings_bg_status">สถานะเบื้องหลัง</string>
+    <string name="settings_mion_sync_failed">ซิงก์เบื้องหลัง Mion ล้มเหลว</string>
 </resources>

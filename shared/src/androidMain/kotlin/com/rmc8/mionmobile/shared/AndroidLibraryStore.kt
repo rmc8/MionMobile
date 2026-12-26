@@ -17,8 +17,14 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun listEpisodes(podcastId: Long): List<Episode> = episodes.listEpisodes(podcastId)
 
-    override suspend fun listRecentEpisodes(limit: Int, offset: Int): List<RecentEpisode> =
-        episodes.listRecentEpisodes(limit, offset)
+    override suspend fun listRecentEpisodes(
+        limit: Int,
+        offset: Int,
+        unplayedOnly: Boolean,
+        favoritesOnly: Boolean,
+        query: String?,
+    ): List<RecentEpisode> =
+        episodes.listRecentEpisodes(limit, offset, unplayedOnly, favoritesOnly, query)
 
     override suspend fun countEpisodes(): Int = episodes.countEpisodes()
 

@@ -14,14 +14,12 @@ import com.rmc8.mionmobile.shared.MionServerConfig
 import com.rmc8.mionmobile.shared.MionStatsOverview
 import com.rmc8.mionmobile.shared.MionTranscript
 import com.rmc8.mionmobile.shared.Podcast
-import com.rmc8.mionmobile.shared.currentTimeMillis
 import com.rmc8.mionmobile.ui.formatErrorMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 internal class MionSyncManager(
     private val context: Context,
@@ -33,8 +31,6 @@ internal class MionSyncManager(
     private val client = AndroidMionClient()
     private val librarySync = MionLibrarySyncService(repository, client)
     private val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
-    private val deviceId: String = prefs.getString(KEY_DEVICE_ID, null)
-        ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE_ID, it).apply() }
 
     private val _serverUrl = MutableStateFlow(prefs.getString("mion-server-url", "") ?: "")
     val serverUrl: StateFlow<String> = _serverUrl.asStateFlow()
@@ -78,29 +74,7 @@ internal class MionSyncManager(
         val network = ConnectionSettings.load(prefs).toNetworkOptions()
         val config = MionServerConfig(trimmedUrl, trimmedKey, network)
         scope.launch {
-            val syncStartedAt = currentTimeMillis()
-            val lastLibrarySync = prefs.getLong(KEY_LIBRARY_LAST_SYNC_MS, 0L)
-            val listeningCursor = prefs.getLong(KEY_LISTENING_CURSOR, 0L)
-            val queueRemoteIds = readQueueRemoteIds()
-            val knownSubscriptions = readStringSet(KEY_SUBSCRIPTIONS_BASELINE)
-            val knownBookmarkKeys = readStringSet(KEY_BOOKMARKS_BASELINE)
-            val libraryResult = librarySync.sync(
-                config = config,
-                lastSyncAtMs = lastLibrarySync,
-                listeningCursor = listeningCursor,
-                queueRemoteIds = queueRemoteIds,
-                knownSubscriptions = knownSubscriptions,
-                knownBookmarkKeys = knownBookmarkKeys,
-                deviceId = deviceId,
-            )
-            libraryResult.onSuccess { report ->
-                prefs.edit()
-                    .putLong(KEY_LIBRARY_LAST_SYNC_MS, syncStartedAt)
-                    .putLong(KEY_LISTENING_CURSOR, report.listeningCursor)
-                    .putString(KEY_QUEUE_REMOTE_IDS, report.queueRemoteIds.joinToString(","))
-                    .putStringSet(KEY_SUBSCRIPTIONS_BASELINE, report.subscriptionBaseline.toHashSet())
-                    .putStringSet(KEY_BOOKMARKS_BASELINE, report.bookmarkBaseline.toHashSet())
-                    .apply()
+            MionSyncRunner.sync(prefs, librarySync, config).onSuccess { report ->
                 _connectionStatus.value = context.getString(
                     R.string.settings_mion_synced_full,
                     report.addedSubscriptions,
@@ -131,7 +105,7 @@ internal class MionSyncManager(
         scope.launch { onResult(client.downloadBackup(config)) }
     }
 
-    private fun saveCredentials(url: String, key: String) {
+    fun saveCredentials(url: String, key: String) {
         _serverUrl.value = url
         _apiKey.value = key
         prefs.edit()
@@ -174,21 +148,4 @@ internal class MionSyncManager(
 
     suspend fun fetchStatsOverview(): Result<MionStatsOverview> =
         client.fetchStatsOverview(currentConfig())
-
-    private fun readQueueRemoteIds(): List<Long> = prefs.getString(KEY_QUEUE_REMOTE_IDS, "")
-        .orEmpty()
-        .split(',')
-        .mapNotNull { it.trim().toLongOrNull() }
-
-    private fun readStringSet(key: String): Set<String> =
-        prefs.getStringSet(key, emptySet())?.toSet().orEmpty()
-
-    companion object {
-        private const val KEY_LIBRARY_LAST_SYNC_MS = "mion-library-last-sync-ms"
-        private const val KEY_LISTENING_CURSOR = "mion-listening-cursor"
-        private const val KEY_QUEUE_REMOTE_IDS = "mion-queue-remote-ids"
-        private const val KEY_SUBSCRIPTIONS_BASELINE = "mion-subscriptions-baseline"
-        private const val KEY_BOOKMARKS_BASELINE = "mion-bookmarks-baseline"
-        private const val KEY_DEVICE_ID = "mion-device-id"
-    }
 }
