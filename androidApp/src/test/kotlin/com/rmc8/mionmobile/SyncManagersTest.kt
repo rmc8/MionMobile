@@ -329,6 +329,52 @@ class SyncManagersTest {
     }
 
     @Test
+    fun mionSseNotFoundDisablesSyncEventsCapability() {
+        val prefs = app.getSharedPreferences("mion_prefs", 0)
+        prefs.edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, false)
+            .commit()
+        route("/api/v1/sync/events", status = 404, body = """{"error":"not found"}""")
+        val manager = mionManager()
+        manager.saveCredentials(baseUrl, "key")
+
+        manager.startEventStream()
+        waitUntil { manager.capabilities.value?.syncEventsSupported == false && !manager.isEventStreamActive }
+        assertEquals(false, manager.capabilities.value?.syncEventsSupported)
+        assertEquals(1, requests.count { it.startsWith("/api/v1/sync/events") })
+    }
+
+    @Test
+    fun mionSseReconnectsAfterStreamClosesAndStopsCleanly() {
+        val prefs = app.getSharedPreferences("mion_prefs", 0)
+        prefs.edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, false)
+            .commit()
+        route("/api/v1/sync/events", body = "id: 21\nevent: sync\ndata: {\"id\":21,\"kind\":\"progress\"}\n\n")
+        route("/api/v1/podcasts", body = "[]")
+        route("/api/v1/progress", body = """{"server_time_ms":0,"items":[]}""")
+        route("/api/v1/listening-events", body = """{"server_time_ms":0,"items":[],"has_more":false,"next_after_id":0}""")
+        route("/api/v1/bookmarks", body = "[]")
+        route("/api/v1/queue", body = """{"items":[]}""")
+        route("/api/v1/playlists", body = "[]")
+        val manager = mionManager()
+        manager.saveCredentials(baseUrl, "key")
+
+        manager.startEventStream()
+        waitUntil(timeoutMs = 8_000) {
+            requests.count { it.startsWith("/api/v1/sync/events") } >= 2
+        }
+        manager.stopEventStream()
+        val requestsAfterStop = requests.count { it.startsWith("/api/v1/sync/events") }
+        assertFalse(manager.isEventStreamActive)
+
+        Thread.sleep(2_300)
+        assertEquals(requestsAfterStop, requests.count { it.startsWith("/api/v1/sync/events") })
+    }
+
+    @Test
     fun mionSseAuthFailureStopsReconnectLoop() {
         val prefs = app.getSharedPreferences("mion_prefs", 0)
         prefs.edit()

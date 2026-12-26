@@ -121,6 +121,14 @@ class SystemIntegrationTest {
     }
 
     @Test
+    fun notificationPermissionGateRequiresAndroid13AndDeniedState() {
+        assertFalse(shouldRequestNotificationPermission(32, granted = false))
+        assertTrue(shouldRequestNotificationPermission(33, granted = false))
+        assertFalse(shouldRequestNotificationPermission(33, granted = true))
+        assertFalse(shouldRequestNotificationPermission(37, granted = true))
+    }
+
+    @Test
     fun castOptionsUseDefaultMediaReceiverAndNoExtraSessions() {
         val provider = CastOptionsProvider()
         val options = provider.getCastOptions(app)

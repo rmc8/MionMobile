@@ -9,6 +9,7 @@ import com.rmc8.mionmobile.shared.ParsedEpisode
 import com.rmc8.mionmobile.shared.ParsedFeed
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -197,7 +198,7 @@ class LibraryStoreDaoTest {
             )
         }
 
-        AndroidLibraryStore(path)
+        runBlocking { AndroidLibraryStore(path).listPodcasts() }
 
         val db = SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY)
         val columns = db.rawQuery("PRAGMA table_info(episodes)", null).use { cursor ->
@@ -207,5 +208,31 @@ class LibraryStoreDaoTest {
         }
         db.close()
         assertTrue("chapters_url" in columns)
+    }
+
+    @Test
+    fun restoreRejectsInvalidBytesAndKeepsExistingLibrary() = runBlocking {
+        val path = newPath()
+        val store = AndroidLibraryStore(path)
+        store.upsertPodcast(
+            "https://example.com/feed.xml",
+            feed("Show", episode("g1", "Episode 1", 100L)),
+        )
+        assertEquals(1, store.listPodcasts().size)
+
+        assertFalse(store.restoreDatabase("not a sqlite database".toByteArray()))
+
+        assertEquals(1, store.listPodcasts().size)
+        assertEquals(1, AndroidLibraryStore(path).listPodcasts().size)
+    }
+
+    @Test
+    fun opensFreshStoreWhenDatabaseFileIsCorrupt() = runBlocking {
+        val path = newPath()
+        File(path).writeBytes(ByteArray(100 * 1024) { (it * 31).toByte() })
+
+        val store = AndroidLibraryStore(path)
+
+        assertTrue(store.listPodcasts().isEmpty())
     }
 }

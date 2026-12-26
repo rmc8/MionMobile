@@ -3,6 +3,31 @@
 このプロジェクトの主な変更点を記録します。
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.0.0/) に準拠しています。
 
+## [0.2.1] - 2026-12-26
+
+### Fixed
+
+- QRコード連携がリリースビルド（R8 minify）で `NullPointerException` クラッシュする問題を修正。`play-services-code-scanner` が使用する ML Kit `ComponentRegistrar` の keep ルールを追加
+- ファイルのエクスポート/インポート/バックアップ復元など `ActivityResult` 起動全般が `Can only use lower 16 bits for requestCode` でクラッシュする問題を修正。`androidx.fragment:fragment` を 1.9.2 に更新
+- SQLiteバックアップ復元で不正ファイルを検証せず本体DBを上書きしていた問題を修正。一時ファイルで検証してから差し替え、失敗時は既存DBを維持するよう変更
+- 不正なSQLiteファイルから破損DBを開いた場合の退避・再作成と、DBの遅延オープン化を追加
+- アートワーク取得の無制限読み込みによるOOMリスクを修正（8MB上限・不正画像スキップ）
+- ファイルPicker/OPML/SQLiteの読み書きとローカル音声メタデータ取得をIOディスパッチャへ移動。SQLite復元256MB・OPML 16MBの読み込み上限を追加
+- Android 13+で通知権限（`POST_NOTIFICATIONS`）をリクエストしていなかった問題を修正。新着通知・自動ダウンロード・バックグラウンド同期を有効化した時に権限を要求
+- QRスキャナ呼び出しの同期例外を捕捉し、Google Play servicesが無い環境でもクラッシュせずエラー表示に変更
+
+### Changed
+
+- `AndroidLibraryStore` の全ストア操作を `Dispatchers.IO` で実行し、メインスレッドのDB I/Oを排除
+- Lint対応: `StatsScreen` の非observableなLocale参照、`StatsSections` の非observableな文字列取得、`MainActivity` のActivityキャスト、Media3 `UnstableApi` のopt-inを修正
+
+### Tests
+
+- CIで `:androidApp:testDebugUnitTest`、`:androidApp:lintRelease`、端末テスト（`connectedDebugAndroidTest`）を実行
+- minify済みリリースAPKをエミュレータで起動し、設定画面・QRスキャナ・バックアップ復元ファイルピッカーを操作するリリーススモークテスト（`scripts/release_smoke.py`）を追加
+- 不正SQLite復元拒否・破損DBからの新規オープン、SSE 404時の機能無効化・再接続・停止、変更系Mion APIルートのHTTPメソッド/パス/ボディ検証テストを追加
+- 通知権限要求のAndroidバージョン/許可状態判定テストを追加
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

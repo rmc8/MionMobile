@@ -228,6 +228,51 @@ class MionApiTransportTest {
     }
 
     @Test
+    fun mutatingQueuePlaylistBookmarkAndSubscriptionRoutesSendExpectedRequests() = runBlocking {
+        val seen = mutableListOf<Triple<String, String, String?>>()
+        val (server, baseUrl) = startServer { method, path, body, headers ->
+            assertEquals("api-key", headers["x-api-key"])
+            seen += Triple(method, path, body)
+            when (method) {
+                "DELETE" -> 204 to ""
+                "POST" -> 201 to """{"id":5}"""
+                else -> 200 to "{}"
+            }
+        }
+        try {
+            val client = AndroidMionClient()
+            val config = config(baseUrl, "api-key")
+            client.removeQueueItem(config, 42L).getOrThrow()
+            client.reorderQueue(config, listOf(3L, 1L)).getOrThrow()
+            client.deletePlaylist(config, 7L).getOrThrow()
+            client.addPlaylistItem(config, 7L, 99L).getOrThrow()
+            client.removePlaylistItem(config, 7L, 99L).getOrThrow()
+            client.reorderPlaylist(config, 7L, listOf(99L, 100L)).getOrThrow()
+            client.deleteBookmark(config, 11L, 22L).getOrThrow()
+            client.unsubscribePodcast(config, 33L).getOrThrow()
+
+            assertEquals(
+                listOf(
+                    "DELETE /api/v1/queue/42",
+                    "PUT /api/v1/queue/reorder",
+                    "DELETE /api/v1/playlists/7",
+                    "POST /api/v1/playlists/7/items",
+                    "DELETE /api/v1/playlists/7/items/99",
+                    "PUT /api/v1/playlists/7/reorder",
+                    "DELETE /api/v1/episodes/11/bookmarks/22",
+                    "DELETE /api/v1/subscriptions/33",
+                ),
+                seen.map { "${it.first} ${it.second}" },
+            )
+            assertEquals("[3,1]", JSONObject(seen[1].third.orEmpty()).getJSONArray("episode_ids").toString())
+            assertEquals(99L, JSONObject(seen[3].third.orEmpty()).optLong("episode_id"))
+            assertEquals("[99,100]", JSONObject(seen[5].third.orEmpty()).getJSONArray("episode_ids").toString())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun fetchAuthMeParsesAdminRole() = runBlocking {
         val (server, baseUrl) = startServer { method, path, _, _ ->
             assertEquals("GET", method)

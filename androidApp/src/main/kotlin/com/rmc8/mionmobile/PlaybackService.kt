@@ -9,6 +9,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
@@ -193,6 +195,7 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 private class MionHttpDataSourceFactory(private val context: Context) : DataSource.Factory {
     override fun createDataSource(): DataSource {
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)

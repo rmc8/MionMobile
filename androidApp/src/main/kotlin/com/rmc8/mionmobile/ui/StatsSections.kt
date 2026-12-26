@@ -124,6 +124,7 @@ internal fun YearReviewSection(review: YearReviewSummary) {
     val shareTopLabel = stringResource(R.string.stats_top_shows)
     val activeDaysLabel = stringResource(R.string.stats_active_days)
     val longestStreakLabel = stringResource(R.string.stats_longest_streak)
+    val streakValue = stringResource(R.string.stats_days, review.longestStreakDays)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -142,7 +143,7 @@ internal fun YearReviewSection(review: YearReviewSummary) {
                         totalLabel = shareTotalLabel,
                         activeDaysLabel = activeDaysLabel,
                         longestStreakLabel = longestStreakLabel,
-                        streakValue = context.getString(R.string.stats_days, review.longestStreakDays),
+                        streakValue = streakValue,
                         topLabel = shareTopLabel,
                     )
                 },

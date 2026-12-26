@@ -37,6 +37,15 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+# ML Kit discovers ComponentRegistrar implementations reflectively.
+# firebase-components:16.1.0 (pulled in by play-services-code-scanner:16.1.0)
+# keeps the class names but not their no-arg constructors, so R8 full mode
+# strips them and GmsBarcodeScanning.getClient() crashes with an NPE.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}
+-keep,allowshrinking interface com.google.firebase.components.ComponentRegistrar
+
 # Prevent stripping Media3 / Cast reflection warnings if R8 is enabled.
 -dontwarn com.google.android.gms.cast.**
 -dontwarn androidx.media3.**

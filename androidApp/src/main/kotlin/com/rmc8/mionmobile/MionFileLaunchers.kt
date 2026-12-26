@@ -1,6 +1,8 @@
 package com.rmc8.mionmobile
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -9,6 +11,12 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
+import java.io.IOException
+
+private const val MAX_SQLITE_RESTORE_BYTES = 256L * 1024L * 1024L
+private const val MAX_OPML_BYTES = 16L * 1024L * 1024L
 
 internal class MionFileLaunchers(
     val exportOpml: () -> Unit,
@@ -29,11 +37,15 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         contract = ActivityResultContracts.CreateDocument("text/x-opml"),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write(viewModel.exportOpmlText())
-                }
-            }.onSuccess { viewModel.notifyOpmlExported() }
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(viewModel.exportOpmlText())
+                        }
+                    }
+                }.onSuccess { viewModel.notifyOpmlExported() }
+            }
         }
     }
 
@@ -60,10 +72,14 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         if (uri != null) {
             viewModel.downloadMionBackup { result ->
                 result.onSuccess { bytes ->
-                    val ok = runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out -> out.write(bytes) } != null
-                    }.getOrDefault(false)
-                    viewModel.notifyMionBackup(ok)
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.contentResolver.openOutputStream(uri)?.use { out -> out.write(bytes) } != null
+                            }.getOrDefault(false)
+                        }
+                        viewModel.notifyMionBackup(ok)
+                    }
                 }.onFailure {
                     viewModel.notifyMionBackup(false)
                 }
@@ -99,16 +115,15 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.onSuccess { bytes ->
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { readBoundedBytes(context, uri, MAX_SQLITE_RESTORE_BYTES) }.getOrNull()
+                }
                 if (bytes != null && bytes.isNotEmpty()) {
                     viewModel.restoreSqliteBackup(bytes)
                 } else {
                     viewModel.notifySqliteRestoreFailed()
                 }
-            }.onFailure {
-                viewModel.notifySqliteRestoreFailed()
             }
         }
     }
@@ -117,14 +132,17 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-                    it.readText()
-                }.orEmpty()
-            }.onSuccess { xml ->
-                viewModel.importOpmlText(xml)
-            }.onFailure {
-                viewModel.notifyOpmlImportFailed()
+            scope.launch {
+                val xml = withContext(Dispatchers.IO) {
+                    runCatching {
+                        readBoundedBytes(context, uri, MAX_OPML_BYTES).toString(Charsets.UTF_8)
+                    }.getOrNull()
+                }
+                if (xml != null) {
+                    viewModel.importOpmlText(xml)
+                } else {
+                    viewModel.notifyOpmlImportFailed()
+                }
             }
         }
     }
@@ -138,4 +156,22 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         restoreSqlite = { restoreSqliteLauncher.launch(arrayOf("*/*")) },
         importOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },
     )
+}
+
+private fun readBoundedBytes(context: Context, uri: Uri, maxBytes: Long): ByteArray {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw FileNotFoundException("Unable to open $uri")
+    return input.use { stream ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) throw IOException("File exceeds $maxBytes bytes")
+            output.write(buffer, 0, read)
+        }
+        output.toByteArray()
+    }
 }

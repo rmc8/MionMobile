@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -71,7 +72,7 @@ fun StatsScreen(
     } else {
         0L
     }
-    val isJa = Locale.getDefault().language == "ja"
+    val isJa = LocalConfiguration.current.locales[0].language == "ja"
     val weekdayLabels = if (isJa) WEEKDAY_LABELS_JA else WEEKDAY_LABELS_EN
     val weekdayFull = if (isJa) WEEKDAY_FULL_JA else WEEKDAY_FULL_EN
     var selectedHeatmapDayIdx by remember { mutableStateOf<Int?>(null) }

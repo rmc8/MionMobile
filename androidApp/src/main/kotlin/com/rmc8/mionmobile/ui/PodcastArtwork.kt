@@ -18,11 +18,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 private const val MAX_CACHE_BYTES = 48 * 1024 * 1024
 private const val TARGET_MIN_PX = 512
+private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
 
 private val artworkCache = object : LruCache<String, ImageBitmap>(MAX_CACHE_BYTES) {
     override fun sizeOf(key: String, value: ImageBitmap): Int =
@@ -77,9 +79,23 @@ private suspend fun loadBitmap(urlString: String): ImageBitmap? = withContext(Di
         }
         try {
             if (connection.responseCode !in 200..299) return@runCatching null
-            val bytes = connection.inputStream.use { it.readBytes() }
+            if (connection.contentLengthLong > MAX_ARTWORK_BYTES) return@runCatching null
+            val bytes = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_ARTWORK_BYTES) return@runCatching null
+                    output.write(buffer, 0, read)
+                }
+                output.toByteArray()
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
             val options = BitmapFactory.Options().apply {
                 inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, TARGET_MIN_PX)
             }

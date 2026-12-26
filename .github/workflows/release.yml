@@ -41,14 +41,14 @@ jobs:
           fi
       - name: Build release APK
         env:
-          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.2.0' }}
+          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.2.1' }}
           VERSION_CODE: ${{ github.run_number }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew :shared:testAndroidHostTest :androidApp:assembleRelease :androidApp:bundleRelease
+          ./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleRelease :androidApp:bundleRelease
       - name: Collect APK and AAB
         run: |
           rm -rf dist

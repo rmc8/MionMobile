@@ -91,18 +91,20 @@ internal class LocalDataController(
         if (uris.isEmpty()) return
         scope.launch {
             var imported = 0
-            for (uri in uris) {
-                val title = resolveDisplayName(uri)
-                val durationMs = resolveDurationMs(uri)
-                runCatching {
-                    repository.importLocalAudio(
-                        podcastTitle = application.getString(R.string.local_audio_podcast),
-                        title = title,
-                        uri = uri.toString(),
-                        durationSeconds = durationMs / 1000L,
-                        publishedAt = currentTimeMillis(),
-                    )
-                }.onSuccess { imported++ }
+            withContext(Dispatchers.IO) {
+                for (uri in uris) {
+                    val title = resolveDisplayName(uri)
+                    val durationMs = resolveDurationMs(uri)
+                    runCatching {
+                        repository.importLocalAudio(
+                            podcastTitle = application.getString(R.string.local_audio_podcast),
+                            title = title,
+                            uri = uri.toString(),
+                            durationSeconds = durationMs / 1000L,
+                            publishedAt = currentTimeMillis(),
+                        )
+                    }.onSuccess { imported++ }
+                }
             }
             onLibraryUpdated()
             onMessage(application.getString(R.string.msg_local_audio_imported, imported))

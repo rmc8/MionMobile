@@ -4,12 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val smokeDebugSigning = providers.gradleProperty("mionReleaseDebugSigning").orNull == "true"
+
 android {
     namespace = "com.rmc8.mionmobile"
     compileSdk = 37
     compileSdkMinor = 1
 
-    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.2.0"
+    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.2.1"
     val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
     defaultConfig {
@@ -39,6 +41,8 @@ android {
         release {
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (smokeDebugSigning) {
+                signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -68,6 +72,10 @@ android {
             isIncludeAndroidResources = true
         }
     }
+
+    lint {
+        disable += "MissingTranslation"
+    }
 }
 
 kotlin {
@@ -85,6 +93,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.compose.ui)

@@ -1,12 +1,17 @@
 package com.rmc8.mionmobile
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -15,6 +20,9 @@ import com.rmc8.mionmobile.shared.Podcast
 import com.rmc8.mionmobile.ui.AppLanguage
 import com.rmc8.mionmobile.ui.PlaybackSettings
 import com.rmc8.mionmobile.ui.SettingsScreen
+
+internal fun shouldRequestNotificationPermission(sdkInt: Int, granted: Boolean): Boolean =
+    sdkInt >= Build.VERSION_CODES.TIRAMISU && !granted
 
 @Composable
 internal fun SettingsNavEntry(
@@ -26,6 +34,18 @@ internal fun SettingsNavEntry(
     contentPadding: PaddingValues,
 ) {
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun ensureNotificationPermission() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (shouldRequestNotificationPermission(Build.VERSION.SDK_INT, granted)) {
+            runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
     val autoPlay by viewModel.autoPlay.collectAsStateWithLifecycle()
@@ -153,14 +173,20 @@ internal fun SettingsNavEntry(
             onImportOpml = launchers.importOpml,
             onExportSqliteBackup = launchers.exportSqlite,
             onRestoreSqliteBackup = launchers.restoreSqlite,
-            onToggleAutoDownload = viewModel::setAutoDownloadEnabled,
+            onToggleAutoDownload = { enabled ->
+                if (enabled) ensureNotificationPermission()
+                viewModel.setAutoDownloadEnabled(enabled)
+            },
             onToggleAutoDownloadWifi = viewModel::setAutoDownloadWifiOnly,
             onToggleAutoDeletePlayed = viewModel::setAutoDeletePlayed,
             onToggleAutoBackup = viewModel::setAutoBackupEnabled,
             onSelectDownloadLimitCount = viewModel::setDownloadLimitCount,
             onSelectDownloadLimitMb = viewModel::setDownloadLimitMb,
             onImportLocalAudio = launchers.importLocalAudio,
-            onToggleNewEpisodeNotify = viewModel::setNewEpisodeNotify,
+            onToggleNewEpisodeNotify = { enabled ->
+                if (enabled) ensureNotificationPermission()
+                viewModel.setNewEpisodeNotify(enabled)
+            },
             onSelectFeedRefreshInterval = viewModel::setFeedRefreshInterval,
         ),
         sync = SettingsSyncActions(
@@ -171,29 +197,41 @@ internal fun SettingsNavEntry(
             onSyncGpodder = viewModel::syncGpodder,
             onLoadGpodderDevices = viewModel::loadGpodderDevices,
             onSaveGpodderDevice = viewModel::saveGpodderDevice,
-            onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
+            onToggleBackgroundSync = { enabled ->
+                if (enabled) ensureNotificationPermission()
+                viewModel.setBackgroundSyncEnabled(enabled)
+            },
             onToggleWifiOnly = viewModel::setWifiOnlySync,
             onUpdateConnectionSettings = viewModel::updateConnectionSettings,
-            onToggleMionBackgroundSync = viewModel::setMionBackgroundSyncEnabled,
+            onToggleMionBackgroundSync = { enabled ->
+                if (enabled) ensureNotificationPermission()
+                viewModel.setMionBackgroundSyncEnabled(enabled)
+            },
             onToggleMionBackgroundSyncWifiOnly = viewModel::setMionBackgroundSyncWifiOnly,
             onSelectMionBackgroundSyncInterval = viewModel::setMionBackgroundSyncInterval,
             onSaveMionCredentials = viewModel::saveMionCredentials,
             onScanMionQr = {
-                val options = GmsBarcodeScannerOptions.Builder()
-                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                    .enableAutoZoom()
-                    .build()
-                GmsBarcodeScanning.getClient(context, options)
-                    .startScan()
-                    .addOnSuccessListener { barcode ->
-                        val raw = barcode.rawValue
-                        if (raw != null) {
-                            viewModel.applyMionQrPayload(raw)
+                runCatching {
+                    val options = GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                        .enableAutoZoom()
+                        .build()
+                    GmsBarcodeScanning.getClient(context, options)
+                        .startScan()
+                        .addOnSuccessListener { barcode ->
+                            val raw = barcode.rawValue
+                            if (raw != null) {
+                                viewModel.applyMionQrPayload(raw)
+                            } else {
+                                viewModel.notifyQrScanFailed()
+                            }
                         }
-                    }
-                    .addOnFailureListener {
-                        viewModel.notifyQrScanFailed()
-                    }
+                        .addOnFailureListener {
+                            viewModel.notifyQrScanFailed()
+                        }
+                }.onFailure {
+                    viewModel.notifyQrScanFailed()
+                }
             },
         ),
     )

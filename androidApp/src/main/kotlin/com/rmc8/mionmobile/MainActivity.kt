@@ -3,6 +3,7 @@ package com.rmc8.mionmobile
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -354,7 +355,7 @@ private fun MionMobileApp(
         }
     }
 
-    val pipActivity = LocalContext.current as? android.app.Activity
+    val pipActivity = LocalActivity.current
     if (playerSheetOpen) {
         LaunchedEffect(selectedEpisode?.id) {
             selectedEpisode?.id?.let(viewModel::loadEpisodeDetail)
