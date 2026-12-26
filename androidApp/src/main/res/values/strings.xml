@@ -145,6 +145,9 @@
     <string name="queue_shuffle">Shuffle</string>
     <string name="queue_auto_play">Auto-play</string>
     <string name="queue_clear">Clear</string>
+    <string name="queue_clear_title">Clear queue?</string>
+    <string name="queue_clear_message">Remove all episodes from your queue?</string>
+    <string name="queue_clear_confirm">Clear queue</string>
     <string name="queue_move_up">Move up</string>
     <string name="queue_move_down">Move down</string>
     <string name="queue_remove">Remove</string>
@@ -185,6 +188,7 @@
     <string name="episode_show_notes">Show notes</string>
     <string name="episode_no_notes">No show notes available.</string>
     <string name="bookmark_note_placeholder">Note (optional)</string>
+    <string name="bookmark_position_label">Bookmark position</string>
     <string name="bookmark_add">Add</string>
 
     <!-- Stats -->
@@ -249,6 +253,9 @@
     <string name="favorite_add">Favorite</string>
     <string name="favorite_remove">Unfavorite</string>
     <string name="action_more">More actions</string>
+    <string name="action_more_for">More actions for %1$s</string>
+    <string name="accessibility_label_with_context">%1$s: %2$s</string>
+    <string name="player_seek_bar">Playback position</string>
     <string name="action_play_next">Play next</string>
     <string name="action_view_details">Details</string>
     <string name="status_favorites">Favorites</string>
@@ -273,6 +280,9 @@
     <string name="settings_mion_scan_qr">Scan QR code</string>
     <string name="msg_qr_invalid">Could not read a valid Mion server QR code</string>
     <string name="msg_qr_failed">QR scanner is unavailable</string>
+    <string name="msg_qr_pairing_expired">This QR code has expired or was already used. Generate a new QR code.</string>
+    <string name="msg_qr_pairing_failed">Failed to exchange the QR pairing code</string>
+    <string name="settings_mion_backup_admin_required">A full administrator API key is required for backup and restore.</string>
     <string name="settings_tab_general">General</string>
     <string name="settings_tab_playback">Playback</string>
     <string name="settings_tab_data">Data</string>
@@ -332,6 +342,14 @@
     <string name="settings_gpodder_devices_loaded">%1$d device(s)</string>
     <string name="settings_gpodder_device_saved">Device saved</string>
     <string name="settings_mion_pending_operations">Pending offline operations: %1$d</string>
+    <string name="settings_mion_capabilities">Server capabilities: %1$s</string>
+    <string name="settings_mion_restore_backup">Restore backup</string>
+    <string name="settings_mion_restore_title">Restore Mion server backup?</string>
+    <string name="settings_mion_restore_message">The selected SQLite backup will overwrite the server database. A pre-restore snapshot is created on the server before restoring.</string>
+    <string name="settings_mion_restore_confirm">Restore</string>
+    <string name="settings_mion_restore_cancel">Cancel</string>
+    <string name="msg_mion_backup_restored">Restored the Mion server backup.</string>
+    <string name="msg_mion_backup_restore_failed">Failed to restore the Mion server backup.</string>
     <string name="settings_connection_title">Connection options</string>
     <string name="settings_allow_self_signed">Allow self-signed certificates</string>
     <string name="settings_user_agent">User-Agent</string>

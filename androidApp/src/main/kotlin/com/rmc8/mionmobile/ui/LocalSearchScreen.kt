@@ -48,7 +48,8 @@ internal fun LocalSearchScreen(
             colors = mionOutlineTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .mionFieldLabel(R.string.podcast_search_episodes),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         when {

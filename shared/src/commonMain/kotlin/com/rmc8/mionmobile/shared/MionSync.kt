@@ -38,6 +38,7 @@ class MionLibrarySyncService(
         queueRemoteIds: List<Long> = emptyList(),
         knownSubscriptions: Set<String> = emptySet(),
         knownBookmarkKeys: Set<String> = emptySet(),
+        knownPlaylistRemoteIds: Set<Long> = emptySet(),
         deviceId: String = "mionmobile",
     ): Result<MionLibrarySyncReport> = runCatching {
         require(config.isValid) { "Invalid Mion configuration" }
@@ -119,10 +120,11 @@ class MionLibrarySyncService(
             updates += MionProgressUpdate(
                 episodeId = remoteEpisodeId,
                 positionSeconds = (state.positionMs / 1000L).coerceAtLeast(0L),
-                atSeconds = state.updatedAt / 1000L,
+                atMs = state.updatedAt,
                 listenedSeconds = 0L,
                 durationSeconds = (durationMs / 1000L).coerceAtLeast(0L),
                 finished = state.completed,
+                updateId = "mionmobile-$remoteEpisodeId-${state.updatedAt}",
             )
         }
         if (updates.isNotEmpty()) {
@@ -136,7 +138,7 @@ class MionLibrarySyncService(
         val bookmarkResult = syncMionBookmarks(repository, client, config, knownBookmarkKeys)
 
         val queueResult = syncMionQueue(repository, client, config, queueRemoteIds)
-        val syncedPlaylists = syncMionPlaylists(repository, client, config)
+        val playlistResult = syncMionPlaylists(repository, client, config, knownPlaylistRemoteIds)
 
         MionLibrarySyncReport(
             mappedPodcasts = mappedPodcasts,
@@ -144,7 +146,10 @@ class MionLibrarySyncService(
             uploadedProgress = updates.size,
             importedBookmarks = bookmarkResult.imported + outboxResult.addedBookmarks,
             syncedQueueItems = queueResult.syncedItems,
-            syncedPlaylists = syncedPlaylists,
+            syncedPlaylists = playlistResult.synced,
+            deletedLocalPlaylists = playlistResult.deletedLocal,
+            deletedRemotePlaylists = playlistResult.deletedRemote,
+            playlistRemoteIds = playlistResult.remoteIds,
             appliedRemoteProgress = appliedRemoteProgress,
             uploadedListeningEvents = uploadedListeningEvents,
             importedListeningEvents = importedListeningEvents,

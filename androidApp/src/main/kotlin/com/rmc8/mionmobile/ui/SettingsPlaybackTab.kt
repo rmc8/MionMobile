@@ -119,6 +119,7 @@ internal fun SettingsPlaybackTab(
         Switch(
             checked = autoPlay,
             onCheckedChange = { onToggleAutoPlay() },
+            modifier = Modifier.mionLabel(R.string.player_auto_play),
         )
     }
     SettingsDivider()
@@ -128,6 +129,7 @@ internal fun SettingsPlaybackTab(
             onCheckedChange = { enabled ->
                 onUpdatePlaybackSettings(playbackSettings.copy(skipSilence = enabled))
             },
+            modifier = Modifier.mionLabel(R.string.settings_skip_silence),
         )
     }
     SettingsDivider()
@@ -158,6 +160,7 @@ internal fun SettingsPlaybackTab(
                 if (enabled) ensureBluetoothPermission()
                 onUpdatePlaybackSettings(playbackSettings.copy(bluetoothAutoPause = enabled))
             },
+            modifier = Modifier.mionLabel(R.string.settings_bt_auto_pause),
         )
     }
     SettingsDivider()
@@ -168,6 +171,7 @@ internal fun SettingsPlaybackTab(
                 if (enabled) ensureBluetoothPermission()
                 onUpdatePlaybackSettings(playbackSettings.copy(bluetoothAutoPlay = enabled))
             },
+            modifier = Modifier.mionLabel(R.string.settings_bt_auto_play),
         )
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)

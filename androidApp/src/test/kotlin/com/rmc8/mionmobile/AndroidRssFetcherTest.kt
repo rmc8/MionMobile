@@ -87,6 +87,30 @@ class AndroidRssFetcherTest {
     }
 
     @Test
+    fun cleansHtmlBlocksWithoutJoiningWordsAndDropsDuplicateParagraphs() = runBlocking {
+        val htmlFeed = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0">
+              <channel>
+                <title>HTML Show</title>
+                <item>
+                  <title>Episode</title>
+                  <enclosure url="https://example.com/1.mp3" type="audio/mpeg"/>
+                  <description>&lt;p&gt;First sentence.&lt;/p&gt;&lt;p&gt;Second &amp;amp; third.&lt;/p&gt;&lt;p&gt;Second &amp;amp; third.&lt;/p&gt;&lt;p&gt;Fourth&lt;br/&gt;line&lt;/p&gt;</description>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        withServer(mapOf("/feed.xml" to (200 to htmlFeed))) { baseUrl ->
+            val feed = AndroidRssFetcher().fetch("$baseUrl/feed.xml")
+            assertEquals(
+                "First sentence.\n\nSecond & third.\n\nFourth\nline",
+                feed.episodes.single().description,
+            )
+        }
+    }
+
+    @Test
     fun chapterUrlIsNullWhenFeedDoesNotIncludeChapters() = runBlocking {
         val noChapters = rss.replace(
             """<podcast:chapters url="https://example.com/chapters.json" type="application/json+chapters"/>""",

@@ -36,10 +36,10 @@ class AndroidGpodderClient : GpodderClient {
     override suspend fun fetchEpisodeActions(
         config: GpodderServerConfig,
         sinceSeconds: Long,
-    ): Result<List<GpodderEpisodeAction>> = runRequest(config, "GET", episodesPath(config, sinceSeconds), null) { body ->
+    ): Result<GpodderEpisodeActionDelta> = runRequest(config, "GET", episodesPath(config, sinceSeconds), null) { body ->
         val obj = JSONObject(body)
         val array = obj.optJSONArray("actions") ?: JSONArray()
-        buildList {
+        val actions = buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val podcast = item.optString("podcast").trim()
@@ -57,6 +57,10 @@ class AndroidGpodderClient : GpodderClient {
                 )
             }
         }
+        GpodderEpisodeActionDelta(
+            actions = actions,
+            timestampSeconds = obj.optLong("timestamp", 0L).takeIf { it > 0L },
+        )
     }
 
     override suspend fun uploadEpisodeActions(
@@ -94,6 +98,49 @@ class AndroidGpodderClient : GpodderClient {
         }
     }
 
+    override suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>> =
+        runRequest(config, "GET", favoritesPath(config), null) { body ->
+            val array = JSONArray(body)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val podcast = item.optString("podcast").trim()
+                    val episode = item.optString("episode").trim()
+                    if (podcast.isNotEmpty() && episode.isNotEmpty()) {
+                        add(GpodderFavorite(podcastUrl = podcast, episodeUrl = episode))
+                    }
+                }
+            }
+        }
+
+    override suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> =
+        runRequest(
+            config,
+            "POST",
+            favoritesPath(config),
+            favoriteBody(favorite),
+        ) { }
+
+    override suspend fun deleteFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> =
+        runRequest(
+            config,
+            "DELETE",
+            favoritesPath(config),
+            favoriteBody(favorite),
+            allowNotFound = true,
+        ) { }
+
+    private fun favoriteBody(favorite: GpodderFavorite): String =
+        JSONObject()
+            .put("podcast", favorite.podcastUrl)
+            .put("episode", favorite.episodeUrl)
+            .toString()
+
+    private fun favoritesPath(config: GpodderServerConfig): String {
+        val user = encodePathSegment(config.normalizedUsername)
+        return "/api/2/favorites/$user"
+    }
+
     private fun devicesPath(config: GpodderServerConfig): String {
         val user = encodePathSegment(config.normalizedUsername)
         return "/api/2/devices/$user"
@@ -107,6 +154,7 @@ class AndroidGpodderClient : GpodderClient {
             caption = item.optString("caption").trim().ifBlank { id },
             type = item.optString("type").trim().ifBlank { "mobile" },
             subscriptions = item.optInt("subscriptions", 0).coerceAtLeast(0),
+            lastSyncAtSeconds = item.optLongOrNull("last_sync_at")?.takeIf { it > 0L },
         )
     }
 
@@ -154,6 +202,7 @@ class AndroidGpodderClient : GpodderClient {
         method: String,
         path: String,
         requestBody: String?,
+        allowNotFound: Boolean = false,
         parse: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
@@ -183,10 +232,12 @@ class AndroidGpodderClient : GpodderClient {
                     }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) {
+                if (status !in 200..299 && !(allowNotFound && status == 404)) {
                     throw MionException(MionErrorCode.HTTP_ERROR, httpStatus = status)
                 }
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val body = if (status == 204 || status == 404) "" else {
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                }
                 runCatching { parse(body) }.getOrElse {
                     throw MionException(MionErrorCode.PARSE_ERROR, cause = it)
                 }

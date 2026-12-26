@@ -2,7 +2,7 @@ package com.rmc8.mionmobile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.rmc8.mionmobile.BuildConfig
 import com.rmc8.mionmobile.R
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,30 +99,43 @@ internal fun SettingsGeneralTab(
                 } else {
                     Color(0xFFFFFFFF)
                 }
+                val accentLabel = stringResource(accent.labelRes)
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(swatch)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onBackground
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                            shape = CircleShape,
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectAccent(accent) },
                         )
-                        .clickable { onSelectAccent(accent) },
+                        .mionLabel(accentLabel),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (selected) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = stringResource(accent.labelRes),
-                            tint = checkTint,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onBackground
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = checkTint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -133,6 +148,7 @@ internal fun SettingsGeneralTab(
         Switch(
             checked = biometricLockEnabled,
             onCheckedChange = onToggleBiometricLock,
+            modifier = Modifier.mionLabel(R.string.settings_biometric_lock),
         )
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -147,7 +163,7 @@ internal fun SettingsGeneralTab(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Mion", style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = "0.1.5 · MPL-2.0",
+                text = "${BuildConfig.VERSION_NAME} · MPL-2.0",
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

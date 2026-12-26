@@ -104,9 +104,11 @@ internal class DirectoryController(
         if (trimmed in _subscribingUrls.value) return
         if (podcasts.value.any { it.feedUrl == trimmed && it.id !in _optimisticUnsubscribedIds.value }) return
 
-        val isYoutube = trimmed.contains("youtube.com", ignoreCase = true) ||
-            trimmed.contains("youtu.be", ignoreCase = true)
-        if (isYoutube && mionServerUrl().isNotBlank() && mionApiKey().isNotBlank()) {
+        val needsMionResolution = trimmed.contains("youtube.com", ignoreCase = true) ||
+            trimmed.contains("youtu.be", ignoreCase = true) ||
+            trimmed.contains("podcasts.apple.com", ignoreCase = true) ||
+            trimmed.contains("itunes.apple.com", ignoreCase = true)
+        if (needsMionResolution && mionServerUrl().isNotBlank() && mionApiKey().isNotBlank()) {
             if (_adding.value) return
             _adding.value = true
             scope.launch {

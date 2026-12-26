@@ -6,7 +6,7 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "com.rmc8.mionmobile.shared"
         compileSdk = 37
         minSdk = 26

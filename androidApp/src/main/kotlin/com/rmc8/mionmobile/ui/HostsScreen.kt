@@ -73,7 +73,8 @@ internal fun HostsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                .height(56.dp),
+                .height(56.dp)
+                .mionFieldLabel(R.string.hosts_search_placeholder),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 

@@ -142,6 +142,10 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
         removePlaylist(db, playlistId)
     }
 
+    suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) = withContext(Dispatchers.IO) {
+        updatePlaylistRemoteId(db, playlistId, remoteId)
+    }
+
     suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) = withContext(Dispatchers.IO) {
         insertPlaylistItem(db, playlistId, episodeId, addedAt)
     }

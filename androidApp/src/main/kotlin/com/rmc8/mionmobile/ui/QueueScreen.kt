@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -64,6 +69,7 @@ fun QueueScreen(
 ) {
     val totalRemainingSeconds = items.sumOf { it.remainingSeconds }
     val adjustedSeconds = (totalRemainingSeconds / playbackSpeed.coerceAtLeast(0.5f)).toLong()
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -78,7 +84,7 @@ fun QueueScreen(
             onSortDuration = onSortDuration,
             onShuffle = onShuffle,
             onToggleAutoPlay = onToggleAutoPlay,
-            onClear = onClear,
+            onClear = { showClearConfirm = true },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -114,6 +120,29 @@ fun QueueScreen(
                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text(stringResource(R.string.queue_clear_title)) },
+            text = { Text(stringResource(R.string.queue_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirm = false
+                        onClear()
+                    },
+                ) {
+                    Text(stringResource(R.string.queue_clear_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -338,42 +367,50 @@ private fun QueueRow(
             IconButton(
                 onClick = onMoveUp,
                 enabled = index > 0,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.queue_move_up, episode.title)),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_up),
-                    contentDescription = stringResource(R.string.queue_move_up),
+                    contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
                 onClick = onMoveDown,
                 enabled = index < total - 1,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.queue_move_down, episode.title)),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_down),
-                    contentDescription = stringResource(R.string.queue_move_down),
+                    contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
                 onClick = onPlay,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.common_play, episode.title)),
             ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.common_play),
+                    contentDescription = null,
                     modifier = Modifier.size(24.dp),
                 )
             }
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.queue_remove, episode.title)),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_trash),
-                    contentDescription = stringResource(R.string.queue_remove),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )

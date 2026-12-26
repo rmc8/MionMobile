@@ -204,4 +204,5 @@ data class Playlist(
     val name: String,
     val episodeCount: Int,
     val createdAt: Long,
+    val remoteId: Long? = null,
 )

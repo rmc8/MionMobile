@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +94,7 @@ internal fun PlayerHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(48.dp),
     ) {
         IconButton(
             onClick = onDismiss,
@@ -118,10 +119,14 @@ internal fun PlayerHeader(
             AndroidView(
                 factory = { context ->
                     val themed = android.view.ContextThemeWrapper(context, R.style.Theme_MionMobile)
+                    val minSize = (48 * context.resources.displayMetrics.density).toInt()
                     MediaRouteButton(themed).also { button ->
+                        button.minimumWidth = minSize
+                        button.minimumHeight = minSize
                         CastButtonFactory.setUpMediaRouteButton(themed, button)
                     }
                 },
+                modifier = Modifier.size(48.dp),
             )
             if (isVideo && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 TextButton(onClick = onEnterPip) {
@@ -144,6 +149,8 @@ internal fun PlayerSeekBar(
     val progress = (positionMs.coerceIn(0L, safeDuration)).toFloat() / safeDuration.toFloat()
     var showRemainingTime by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
+    val sliderState = rememberSliderState(progress)
+    sliderState.value = progress
     val markerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     Box(modifier = Modifier.fillMaxWidth()) {
         if (markers.isNotEmpty()) {
@@ -166,32 +173,35 @@ internal fun PlayerSeekBar(
             }
         }
         Slider(
-        value = progress,
-        onValueChange = { frac -> onSeekTo((frac * safeDuration).toLong()) },
-        interactionSource = interactionSource,
-        thumb = {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
-            )
-        },
-        track = { sliderState ->
-            SliderDefaults.Track(
-                sliderState = sliderState,
-                colors = SliderDefaults.colors(
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.outline,
-                ),
-                thumbTrackGapSize = 0.dp,
-                trackInsideCornerSize = 2.dp,
-                drawStopIndicator = {},
-                modifier = Modifier.height(4.dp),
-            )
-        },
-        modifier = Modifier.fillMaxWidth(),
+            state = sliderState,
+            onValueChange = { frac -> onSeekTo((frac * safeDuration).toLong()) },
+            interactionSource = interactionSource,
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                )
+            },
+            track = { sliderState ->
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.outline,
+                    ),
+                    thumbTrackGapSize = 0.dp,
+                    trackInsideCornerSize = 2.dp,
+                    drawStopIndicator = {},
+                    modifier = Modifier.height(4.dp),
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .mionLabel(R.string.player_seek_bar),
         )
     }
     Row(
@@ -237,7 +247,7 @@ internal fun PlayerTransportControls(
     ) {
         IconButton(
             onClick = onSkipPrevious,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_skip_previous),
@@ -295,7 +305,7 @@ internal fun PlayerTransportControls(
         IconButton(
             onClick = onSkipNext,
             enabled = hasNext,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_skip_next),
@@ -537,7 +547,7 @@ private fun PlayerQuickBookmarkButton(onQuickBookmark: () -> Unit) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onQuickBookmark()
         },
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(48.dp),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_bookmark),

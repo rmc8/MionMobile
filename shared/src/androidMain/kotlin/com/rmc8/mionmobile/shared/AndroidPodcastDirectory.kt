@@ -12,7 +12,9 @@ private const val ITUNES_LOOKUP_URL = "https://itunes.apple.com/lookup"
 private const val ITUNES_RSS_BASE_URL = "https://itunes.apple.com"
 private const val MAX_ITUNES_FETCH = 200
 
-class AndroidPodcastDirectory : PodcastDirectory {
+class AndroidPodcastDirectory(
+    private val userAgent: String = "MionMobile",
+) : PodcastDirectory {
     override suspend fun search(
         query: String,
         country: String,
@@ -160,7 +162,7 @@ class AndroidPodcastDirectory : PodcastDirectory {
             connectTimeout = 10_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MionMobile/0.1.0")
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", "application/json")
         }
         return try {

@@ -159,7 +159,9 @@ fun PodcastDetailScreen(
                     },
                     shape = RoundedCornerShape(10.dp),
                     colors = mionTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .mionFieldLabel(R.string.podcast_search_episodes),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MionSelect(

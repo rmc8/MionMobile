@@ -140,10 +140,12 @@ internal fun ensureLibrarySchema(db: SQLiteDatabase) {
         CREATE TABLE IF NOT EXISTS playlists (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            remote_id INTEGER
         )
         """.trimIndent(),
     )
+    ensureColumnExists(db, "playlists", "remote_id", "INTEGER")
     db.execSQL(
         """
         CREATE TABLE IF NOT EXISTS playlist_items (

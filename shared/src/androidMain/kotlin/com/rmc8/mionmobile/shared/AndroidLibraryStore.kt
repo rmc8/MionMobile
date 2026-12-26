@@ -145,6 +145,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun deletePlaylist(playlistId: Long) = media.deletePlaylist(playlistId)
 
+    override suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) =
+        media.setPlaylistRemoteId(playlistId, remoteId)
+
     override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) =
         media.addToPlaylist(playlistId, episodeId, addedAt)
 
@@ -159,6 +162,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
 
     override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) =
         episodes.setEpisodeFavorited(episodeId, favorited)
+
+    override suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> =
+        episodes.listFavoriteEpisodes(limit)
 
     override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =
         podcasts.getPodcastPlaybackSettings(podcastId)

@@ -372,6 +372,11 @@ internal class FakeStore : LibraryStore {
         playlistItems.remove(playlistId)
     }
 
+    override suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) {
+        val index = playlists.indexOfFirst { it.id == playlistId }
+        if (index >= 0) playlists[index] = playlists[index].copy(remoteId = remoteId)
+    }
+
     override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) {
         val list = playlistItems.getOrPut(playlistId) { mutableListOf() }
         if (episodeId !in list) list.add(episodeId)
@@ -392,6 +397,15 @@ internal class FakeStore : LibraryStore {
 
     override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
         if (favorited) favEpisodeIds.add(episodeId) else favEpisodeIds.remove(episodeId)
+    }
+
+    override suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> {
+        if (limit <= 0) return emptyList()
+        return episodes
+            .filter { it.id in favEpisodeIds }
+            .sortedWith(compareByDescending<Episode> { it.publishedAt }.thenByDescending { it.id })
+            .take(limit)
+            .mapNotNull { getEpisodeView(it.id) }
     }
 
     val podcastSettings = mutableMapOf<Long, PodcastPlaybackSettings>()

@@ -69,6 +69,7 @@ internal suspend fun replayMionOutbox(
         } else {
             val message = error.message ?: error::class.simpleName ?: "Outbox operation failed"
             repository.markOutboxOperationFailed(operation.id, message)
+            if (error is MionException) throw error
             throw IllegalStateException("Pending sync operation failed: $message", error)
         }
     }
@@ -105,10 +106,11 @@ private suspend fun executeOutboxOperation(
                     MionProgressUpdate(
                         episodeId = remoteId,
                         positionSeconds = if (completed) durationSeconds else 0L,
-                        atSeconds = (operation.createdAt / 1000L).coerceAtLeast(0L),
+                        atMs = operation.createdAt.coerceAtLeast(0L),
                         listenedSeconds = 0L,
                         durationSeconds = durationSeconds,
                         finished = completed,
+                        updateId = "mionmobile-outbox-$remoteId-${operation.createdAt}",
                     ),
                 ),
             ).getOrThrow()

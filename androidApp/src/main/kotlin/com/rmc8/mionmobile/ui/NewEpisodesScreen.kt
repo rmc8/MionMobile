@@ -161,7 +161,7 @@ private fun NewEpisodesHeader(
         IconButton(
             onClick = onRefreshAll,
             enabled = !refreshingAll,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             if (refreshingAll) {
                 CircularProgressIndicator(
@@ -226,7 +226,8 @@ private fun NewEpisodesFilters(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
+            .padding(bottom = 8.dp)
+            .mionFieldLabel(R.string.podcast_search_episodes),
     )
 }
 
@@ -383,10 +384,17 @@ private fun RecentEpisodeRow(
     ) {
         PodcastArtwork(
             url = item.podcastImageUrl,
-            contentDescription = item.podcastTitle,
+            contentDescription = null,
             modifier = Modifier
                 .size(48.dp)
-                .clickable(onClick = onOpenPodcast),
+                .clickable(onClick = onOpenPodcast)
+                .mionLabel(
+                    stringResource(
+                        R.string.accessibility_label_with_context,
+                        stringResource(R.string.discover_open_show),
+                        "${item.podcastTitle} — ${episode.title}",
+                    ),
+                ),
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -442,10 +450,15 @@ private fun RecentEpisodeRow(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPlay, modifier = Modifier.size(44.dp)) {
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier
+                    .size(48.dp)
+                    .mionLabel(contextLabel(R.string.common_play, episode.title)),
+            ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
-                    contentDescription = stringResource(R.string.common_play),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(26.dp),
                 )
@@ -453,6 +466,7 @@ private fun RecentEpisodeRow(
             EpisodeMoreMenu(
                 isFavorited = item.isFavorited,
                 completed = item.completed,
+                itemTitle = episode.title,
                 onPlayNext = onPlayNext,
                 onEnqueue = onEnqueue,
                 onToggleFavorite = onToggleFavorite,

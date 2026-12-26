@@ -3,6 +3,62 @@
 このプロジェクトの主な変更点を記録します。
 形式は [Keep a Changelog](https://keepachangelog.com/ja/1.0.0/) に準拠しています。
 
+## [0.2.0] - 2026-12-26
+
+### Added
+
+- Mion サーバーバックアップ復元: 設定画面の同期タブから SQLite バックアップファイルを選択し、確認ダイアログを経て `POST /api/v1/system/backup/restore` にアップロード。復元中状態、管理者権限エラー等の表示、復元前の SSE 停止と成功後の再接続を実装
+- 進捗アップロードの `update_id` 対応: 同期アップロードと outbox 再生に決定的な `update_id` を付与し、Mion 0.1.16 の冪等再送に対応
+- gPodder お気に入り同期: `GET/POST/DELETE /api/2/favorites/{username}` によりリモートのお気に入りをローカルへ反映し、ローカルの追加・削除を双方向同期
+- gPodder 同期カーソル: 購読変更・エピソードアクションのサーバー `timestamp` を保存し、次回の `since` に利用（Manager / Background Worker 共通）
+- QR ペアリングコード exchange: `mion://pair?...&code=...` を `POST /api/v1/pairing/exchange` で mobile scope API キーへ交換。旧 `api_key` フォールバックも維持
+- Mion バックアップの管理者判定: `GET /api/v1/auth/me` の `role == "admin"` を確認し、非管理者ではバックアップ/復元を無効化・案内表示
+- Mion プレイリスト削除の双方向同期: リモート ID とベースラインを管理し、ローカル削除は `DELETE /api/v1/playlists/{id}`、リモート削除はローカル削除へ反映
+- 資格情報・サーバー切替時の同期ベースラインクリア: gPodder の cursor / favorites baseline / known subscriptions / last sync と、Mion の各 baseline / ローカルプレイリスト `remote_id` を安全にリセット
+- gPodder デバイス一覧に `last_sync_at`（最終同期時刻）を表示
+- Apple Podcasts URL を Mion サーバーの iTunes lookup 経由で解決するよう `DirectoryController` を拡張
+
+### Changed
+
+- 進捗アップロードの `at` をミリ秒で送信（`atMs`）。サーバー側の秒入力正規化とも整合
+- バックアップ復元成功後に Mion 同期ベースラインとプレイリスト `remote_id` をクリアし、復元後の ID ずれを防止
+- セマンティックバージョン系列を Mion と揃えて `0.2.x` に移行
+- Mion バックアップ復元時は SSE ストリームを一時停止し、成功時に設定が有効なら再接続
+- バックアップ復元はファイル全体をメモリに読み込まずストリーミングアップロードに変更（512MB 上限チェック、ContentResolver の I/O を IO ディスパッチャへ移動）
+- gPodder お気に入り同期は専用の `listFavoriteEpisodes` クエリに変更し、全件取得 API を整理
+- SSE の 401/403 等のクライアントエラーは再接続ループを止めてエラー表示、即時リトライはネットワーク・タイムアウト・5xx/408/429 に限定
+- Mion outbox 再生失敗時は背後の `MionException` を保持し、HTTP ステータスに応じたエラー表示・再試行判定を維持
+
+### Tests
+
+- バックアップ復元の認証未設定・生バイトアップロード・403 エラーのテストを追加
+- 進捗リクエストの `update_id` 出力・`at` ミリ秒テストを追加
+- gPodder お気に入りの双方向削除・サーバーカーソル・Worker 永続化テストを追加
+- QR pairing exchange 成功/期限切れ非フォールバック、`/auth/me` 管理者判定テストを追加
+- Mion プレイリスト削除の双方向同期・同名 ID 対応・サーバー切替後の再作成テストを追加
+- 資格情報変更時のベースラインクリア、deviceId のみ変更時の保持、再ログイン時の誤削除防止テストを追加
+- Apple Podcasts URL の Mion 解決経路テストを追加
+- お気に入り専用クエリ、ストリーミングでのバックアップ復元、SSE 認証エラー時の再接続停止、即時リトライ対象のエラー分類のテストを追加
+
+## [0.1.6] - 2026-12-26
+
+### Added
+
+- Mion のリアルタイム同期イベント（`GET /api/v1/sync/events` SSE）購読を追加: 前景時に接続し、接続断はバックオフ再接続、`Last-Event-ID` で取りこぼしを再生、イベント種別を問わずデバウンス付きで同期を実行
+- 自分自身の同期によるイベント連鎖を防ぐため、同期完了直後はリモートイベントを抑制
+- Mion サーバー機能検出を追加: `/api/v1/version` と `/api/v1/media/capabilities` からバージョン、SSE 対応可否、プロキシ/トランスコード/品質一覧を取得して永続化し、設定画面に表示。SSE 非対応サーバーでは 404 を検知して自動無効化
+- オフライン復帰時の即時同期リトライを追加: 未送信 outbox 操作の記録時や同期失敗時に、Wi-Fi/CONNECTED 制約付きの WorkManager OneTimeWork を登録し、ネットワーク復帰直後に同期を再実行
+
+### Changed
+
+- `LibraryRepository` に outbox 変更通知コールバックを追加し、オフライン操作発生時に即時リトライをスケジュール
+- `MionBackgroundSync` と `MionSyncRetryReceiver` の再試行をユニーク WorkManager に統一し、バックグラウンド同期無効化時に即時リトライもキャンセル
+
+### Tests
+
+- Mion バージョン/SSE 対応判定、SSE ストリームの認証ヘッダー・Last-Event-ID・イベント解析・HTTP エラーのテストを追加
+- ケイパビリティ検出・永続化、SSE イベントによるデバウンス同期、WorkManager 即時リトライ制約のテストを追加
+
 ## [0.1.5] - 2026-12-26
 
 ### Added

@@ -43,7 +43,7 @@ class AutoDownloadWorker(
         DownloadNotifier.ensureChannel(applicationContext)
         val repository = LibraryRepository(
             store = createPlatformStore(File(applicationContext.filesDir, "mionmobile.db").absolutePath),
-            fetcher = createRssFetcher(),
+            fetcher = createRssFetcher(defaultUserAgent()),
         )
         repository.load()
         val recent = repository.recentEpisodes(limit = 150, offset = 0)

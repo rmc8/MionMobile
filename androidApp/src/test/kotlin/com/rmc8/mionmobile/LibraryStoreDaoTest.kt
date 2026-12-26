@@ -112,6 +112,30 @@ class LibraryStoreDaoTest {
     }
 
     @Test
+    fun listFavoriteEpisodesReturnsOnlyFavoritesNewestFirst() = runBlocking {
+        val store = AndroidLibraryStore(newPath())
+        val podcast = store.upsertPodcast(
+            "https://example.com/feed.xml",
+            feed(
+                "Show",
+                episode("old", "Old", 100L),
+                episode("new", "New", 300L),
+            ),
+        )
+        val episodes = store.listEpisodes(podcast.id)
+        val old = episodes.first { it.guid == "old" }
+        val new = episodes.first { it.guid == "new" }
+        store.setEpisodeFavorited(old.id, true)
+        store.setEpisodeFavorited(new.id, true)
+
+        val favorites = store.listFavoriteEpisodes(10)
+        assertEquals(listOf("new", "old"), favorites.map { it.episode.guid })
+        assertTrue(favorites.all { it.isFavorited })
+        assertEquals(listOf("new"), store.listFavoriteEpisodes(1).map { it.episode.guid })
+        assertTrue(store.listFavoriteEpisodes(0).isEmpty())
+    }
+
+    @Test
     fun outboxPersistsAcrossReopenAndTracksFailures() = runBlocking {
         val path = newPath()
         val store = AndroidLibraryStore(path)

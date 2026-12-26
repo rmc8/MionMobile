@@ -17,6 +17,11 @@ data class MionServerConfig(
 
 data class MionServerInfo(
     val version: String,
+    val laravelVersion: String? = null,
+)
+
+data class MionAuthMe(
+    val role: String,
 )
 
 data class MionRemotePodcast(
@@ -39,10 +44,11 @@ data class MionRemoteEpisode(
 data class MionProgressUpdate(
     val episodeId: Long,
     val positionSeconds: Long,
-    val atSeconds: Long,
+    val atMs: Long,
     val listenedSeconds: Long,
     val durationSeconds: Long,
     val finished: Boolean,
+    val updateId: String? = null,
 )
 
 data class MionRemoteProgress(
@@ -153,6 +159,14 @@ data class MionStatsOverview(
 
 interface MionClient {
     suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo>
+    suspend fun fetchAuthMe(config: MionServerConfig): Result<MionAuthMe>
+    suspend fun exchangePairingCode(config: MionServerConfig, code: String): Result<String>
+    suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities>
+    suspend fun streamSyncEvents(
+        config: MionServerConfig,
+        lastEventId: Long,
+        onEvent: suspend (MionSyncEvent) -> Unit,
+    ): Result<Unit>
     suspend fun fetchSubscriptions(config: MionServerConfig): Result<List<MionRemotePodcast>>
     suspend fun fetchEpisodes(
         config: MionServerConfig,
@@ -172,6 +186,7 @@ interface MionClient {
     suspend fun importBookmarks(config: MionServerConfig, bookmarks: List<MionBookmarkImport>): Result<Unit>
     suspend fun deleteBookmark(config: MionServerConfig, episodeId: Long, bookmarkId: Long): Result<Unit>
     suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray>
+    suspend fun restoreBackup(config: MionServerConfig, backupBytes: ByteArray): Result<Unit>
     suspend fun fetchQueueEpisodeIds(config: MionServerConfig): Result<List<Long>>
     suspend fun addQueueItem(config: MionServerConfig, episodeId: Long, playNext: Boolean): Result<Unit>
     suspend fun removeQueueItem(config: MionServerConfig, episodeId: Long): Result<Unit>
@@ -179,6 +194,7 @@ interface MionClient {
     suspend fun clearQueue(config: MionServerConfig): Result<Unit>
     suspend fun fetchPlaylists(config: MionServerConfig): Result<List<MionRemotePlaylist>>
     suspend fun createPlaylist(config: MionServerConfig, name: String): Result<Long>
+    suspend fun deletePlaylist(config: MionServerConfig, playlistId: Long): Result<Unit>
     suspend fun fetchPlaylistEpisodeIds(config: MionServerConfig, playlistId: Long): Result<List<Long>>
     suspend fun addPlaylistItem(config: MionServerConfig, playlistId: Long, episodeId: Long): Result<Unit>
     suspend fun removePlaylistItem(config: MionServerConfig, playlistId: Long, episodeId: Long): Result<Unit>
@@ -198,6 +214,9 @@ data class MionLibrarySyncReport(
     val importedBookmarks: Int,
     val syncedQueueItems: Int = 0,
     val syncedPlaylists: Int = 0,
+    val deletedLocalPlaylists: Int = 0,
+    val deletedRemotePlaylists: Int = 0,
+    val playlistRemoteIds: Set<Long> = emptySet(),
     val appliedRemoteProgress: Int = 0,
     val uploadedListeningEvents: Int = 0,
     val importedListeningEvents: Int = 0,

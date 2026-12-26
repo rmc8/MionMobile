@@ -62,11 +62,13 @@ interface LibraryStore {
     suspend fun listPlaylists(): List<Playlist>
     suspend fun createPlaylist(name: String, createdAt: Long): Playlist
     suspend fun deletePlaylist(playlistId: Long)
+    suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) {}
     suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long)
     suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long)
     suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView>
     suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean)
     suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean)
+    suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView>
     suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings?
     suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings)
     suspend fun restoreDatabase(bytes: ByteArray): Boolean
@@ -114,8 +116,8 @@ interface PodcastDirectory {
 
 expect fun createPlatformStore(path: String): LibraryStore
 
-expect fun createRssFetcher(): RssFetcher
+expect fun createRssFetcher(userAgent: String = "MionMobile"): RssFetcher
 
-expect fun createPodcastDirectory(): PodcastDirectory
+expect fun createPodcastDirectory(userAgent: String = "MionMobile"): PodcastDirectory
 
 expect fun currentTimeMillis(): Long

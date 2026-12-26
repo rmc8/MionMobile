@@ -270,7 +270,10 @@ internal fun EpisodeBookmarksSection(
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 colors = mionOutlineTextFieldColors(),
-                modifier = Modifier.width(84.dp).height(56.dp),
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(56.dp)
+                    .mionFieldLabel(R.string.bookmark_position_label),
             )
             OutlinedTextField(
                 value = noteInput,
@@ -279,7 +282,10 @@ internal fun EpisodeBookmarksSection(
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 colors = mionOutlineTextFieldColors(),
-                modifier = Modifier.weight(1f).height(56.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .mionFieldLabel(R.string.bookmark_note_placeholder),
             )
             Button(
                 onClick = {
@@ -421,7 +427,9 @@ internal fun ClipShareDialog(
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         colors = mionOutlineTextFieldColors(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .mionFieldLabel(R.string.clip_start),
                     )
                     OutlinedTextField(
                         value = clipEndInput,
@@ -430,7 +438,9 @@ internal fun ClipShareDialog(
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         colors = mionOutlineTextFieldColors(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .mionFieldLabel(R.string.clip_end),
                     )
                 }
             }

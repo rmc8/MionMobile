@@ -38,6 +38,8 @@ internal fun SettingsNavEntry(
     val mionConnectionStatus by viewModel.mionConnectionStatus.collectAsStateWithLifecycle()
     val mionPendingOutboxCount by viewModel.mionPendingOutboxCount.collectAsStateWithLifecycle()
     val mionPendingOutboxError by viewModel.mionPendingOutboxError.collectAsStateWithLifecycle()
+    val mionCapabilities by viewModel.mionCapabilities.collectAsStateWithLifecycle()
+    val mionRestoringBackup by viewModel.mionRestoringBackup.collectAsStateWithLifecycle()
     val gpodderServerUrl by viewModel.gpodderServerUrl.collectAsStateWithLifecycle()
     val gpodderUsername by viewModel.gpodderUsername.collectAsStateWithLifecycle()
     val gpodderSecret by viewModel.gpodderSecret.collectAsStateWithLifecycle()
@@ -105,6 +107,8 @@ internal fun SettingsNavEntry(
             mionConnectionStatus = mionConnectionStatus,
             mionPendingOutboxCount = mionPendingOutboxCount,
             mionPendingOutboxError = mionPendingOutboxError,
+            mionCapabilities = mionCapabilities,
+            mionRestoringBackup = mionRestoringBackup,
             gpodderServerUrl = gpodderServerUrl,
             gpodderUsername = gpodderUsername,
             gpodderSecret = gpodderSecret,
@@ -163,6 +167,7 @@ internal fun SettingsNavEntry(
             onTestMionConnection = viewModel::saveAndTestMionServer,
             onSyncMionSubscriptions = viewModel::syncSubscriptionsFromMion,
             onDownloadMionBackup = launchers.exportMionBackup,
+            onRestoreMionBackup = launchers.restoreMionBackup,
             onSyncGpodder = viewModel::syncGpodder,
             onLoadGpodderDevices = viewModel::loadGpodderDevices,
             onSaveGpodderDevice = viewModel::saveGpodderDevice,

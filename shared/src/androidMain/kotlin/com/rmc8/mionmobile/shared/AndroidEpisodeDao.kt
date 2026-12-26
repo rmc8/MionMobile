@@ -244,6 +244,26 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
         }
     }
 
+    suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> = withContext(Dispatchers.IO) {
+        if (limit <= 0) return@withContext emptyList()
+        db.rawQuery(
+            """
+            SELECT $EPISODE_VIEW_SELECT_COLUMNS
+            FROM episodes e
+            INNER JOIN podcasts p ON p.id = e.podcast_id
+            LEFT JOIN playback_progress pp ON pp.episode_id = e.id
+            WHERE e.is_favorited = 1
+            ORDER BY e.published_at DESC, e.id DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toEpisodeView())
+            }
+        }
+    }
+
     suspend fun getEpisodeView(episodeId: Long): EpisodeView? = withContext(Dispatchers.IO) {
         db.rawQuery(
             """

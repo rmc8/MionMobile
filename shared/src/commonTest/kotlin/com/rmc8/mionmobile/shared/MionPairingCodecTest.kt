@@ -8,23 +8,40 @@ class MionPairingCodecTest {
     @Test
     fun parsesCustomSchemeUri() {
         val config = MionPairingCodec.parse(
+            "mion://pair?url=https%3A%2F%2Fmion.example.com%2F&api_key=abc123&code=mion_pair_xyz",
+        )
+        assertEquals(
+            MionPairingPayload("https://mion.example.com", "abc123", "mion_pair_xyz"),
+            config,
+        )
+    }
+
+    @Test
+    fun parsesCustomSchemeUriWithoutCode() {
+        val config = MionPairingCodec.parse(
             "mion://pair?url=https%3A%2F%2Fmion.example.com%2F&api_key=abc123",
         )
-        assertEquals(MionServerConfig("https://mion.example.com", "abc123"), config)
+        assertEquals(
+            MionPairingPayload("https://mion.example.com", "abc123", ""),
+            config,
+        )
     }
 
     @Test
     fun parsesJsonPayload() {
         val config = MionPairingCodec.parse(
-            """{"url":"https://mion.example.com/","api_key":"secret-key"}""",
+            """{"url":"https://mion.example.com/","api_key":"secret-key","code":"mion_pair_json"}""",
         )
-        assertEquals(MionServerConfig("https://mion.example.com", "secret-key"), config)
+        assertEquals(
+            MionPairingPayload("https://mion.example.com", "secret-key", "mion_pair_json"),
+            config,
+        )
     }
 
     @Test
     fun parsesPlainUrl() {
         val config = MionPairingCodec.parse("https://mion.example.com/")
-        assertEquals(MionServerConfig("https://mion.example.com", ""), config)
+        assertEquals(MionPairingPayload("https://mion.example.com", "", ""), config)
     }
 
     @Test

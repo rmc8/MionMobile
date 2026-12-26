@@ -20,7 +20,7 @@ class ConnectionSettingsTest {
     fun defaultsAndBlankValuesNormalizeToExpectedNetworkOptions() {
         val options = ConnectionSettings().toNetworkOptions()
         assertEquals(false, options.allowSelfSignedCerts)
-        assertEquals("MionMobile/0.1.0", options.userAgent)
+        assertEquals(defaultUserAgent(), options.userAgent)
         assertTrue(options.customHeaders.isEmpty())
         assertEquals("", options.proxyUrl)
 
@@ -31,7 +31,7 @@ class ConnectionSettingsTest {
             proxyUrl = "  http://proxy.local:8080  ",
         ).toNetworkOptions()
         assertTrue(blank.allowSelfSignedCerts)
-        assertEquals("MionMobile/0.1.0", blank.userAgent)
+        assertEquals(defaultUserAgent(), blank.userAgent)
         assertEquals(mapOf("X-Test" to "123"), blank.customHeaders)
         assertEquals("http://proxy.local:8080", blank.proxyUrl)
     }
@@ -65,6 +65,8 @@ class ConnectionSettingsTest {
     fun saveAndLoadRoundTripTrimsUserAgentAndProxy() {
         val prefs = FakeSharedPreferences()
         assertEquals(ConnectionSettings(), ConnectionSettings.load(prefs))
+        prefs.edit().putString("mion-conn-user-agent", "MionMobile/0.1.0").apply()
+        assertEquals(defaultUserAgent(), ConnectionSettings.load(prefs).userAgent)
 
         val original = ConnectionSettings(
             allowSelfSignedCerts = true,
@@ -88,8 +90,12 @@ class ConnectionSettingsTest {
             ConnectionSettings(userAgent = "  ", proxyUrl = "  "),
         )
         val reloaded = ConnectionSettings.load(prefs)
-        assertEquals("MionMobile/0.1.0", reloaded.userAgent)
+        assertEquals(defaultUserAgent(), reloaded.userAgent)
         assertEquals("", reloaded.proxyUrl)
+
+        val customVersionLikeAgent = ConnectionSettings(userAgent = "MionMobile/1.2.3")
+        ConnectionSettings.save(prefs, customVersionLikeAgent)
+        assertEquals(customVersionLikeAgent, ConnectionSettings.load(prefs))
     }
 }
 

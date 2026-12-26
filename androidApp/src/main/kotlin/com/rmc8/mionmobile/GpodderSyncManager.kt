@@ -76,11 +76,17 @@ internal class GpodderSyncManager(
         scope.launch {
             val syncStartedAt = currentTimeMillis()
             val lastSyncAt = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
+            val serverCursor = prefs.getLong(KEY_SERVER_CURSOR, 0L)
             val known = readKnownSubscriptions()
-            val result = service.sync(config, lastSyncAt, known)
+            val knownFavorites = prefs.getStringSet(KEY_FAVORITES_BASELINE, emptySet())?.toSet().orEmpty()
+            val result = service.sync(config, lastSyncAt, known, serverCursor, knownFavorites)
             result.onSuccess { report ->
                 saveKnownSubscriptions(report.knownSubscriptions)
-                prefs.edit().putLong(KEY_LAST_SYNC_MS, syncStartedAt).apply()
+                prefs.edit()
+                    .putLong(KEY_LAST_SYNC_MS, syncStartedAt)
+                    .putLong(KEY_SERVER_CURSOR, report.serverCursorSeconds)
+                    .putStringSet(KEY_FAVORITES_BASELINE, report.favoriteBaseline.toSet())
+                    .apply()
                 onLibraryChanged()
                 _status.value = context.getString(
                     R.string.settings_gpodder_synced,
@@ -155,16 +161,26 @@ internal class GpodderSyncManager(
     }
 
     private fun saveCredentials(url: String, username: String, secret: String, deviceId: String) {
+        val credentialsChanged = url != _serverUrl.value ||
+            username != _username.value ||
+            secret != _secret.value
         _serverUrl.value = url
         _username.value = username
         _secret.value = secret
         _deviceId.value = deviceId
-        prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_SERVER_URL, url)
             .putString(KEY_USERNAME, username)
             .putString(KEY_SECRET, secret)
             .putString(KEY_DEVICE_ID, deviceId)
-            .apply()
+        if (credentialsChanged) {
+            editor
+                .remove(KEY_SERVER_CURSOR)
+                .remove(KEY_FAVORITES_BASELINE)
+                .remove(KEY_KNOWN_SUBSCRIPTIONS)
+                .remove(KEY_LAST_SYNC_MS)
+        }
+        editor.apply()
     }
 
     private fun readKnownSubscriptions(): Set<String> =
@@ -187,6 +203,8 @@ internal class GpodderSyncManager(
         private const val KEY_SECRET = "gpodder-secret"
         private const val KEY_DEVICE_ID = "gpodder-device-id"
         private const val KEY_LAST_SYNC_MS = "gpodder-last-sync-ms"
+        private const val KEY_SERVER_CURSOR = "gpodder-server-cursor"
+        private const val KEY_FAVORITES_BASELINE = "gpodder-favorites-baseline"
         private const val KEY_KNOWN_SUBSCRIPTIONS = "gpodder-known-subscriptions"
         private const val DEFAULT_DEVICE_ID = "mionmobile"
     }

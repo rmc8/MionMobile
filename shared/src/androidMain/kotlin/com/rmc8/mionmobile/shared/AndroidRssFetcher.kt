@@ -13,7 +13,11 @@ import java.util.TimeZone
 
 private const val FEED_BUFFER_BYTES = 16 * 1024
 private val HTML_TAG_REGEX = Regex("<[^>]*>")
+private val HTML_BREAK_TAG_REGEX = Regex("(?i)<\\s*br\\s*/?\\s*>")
+private val HTML_BLOCK_END_TAG_REGEX = Regex("(?i)<\\s*/\\s*(?:p|div|li|h[1-6]|blockquote|tr|section|article)\\s*>")
+private val HTML_LIST_ITEM_START_TAG_REGEX = Regex("(?i)<\\s*li(?:\\s[^>]*)?>")
 private val HTML_ENTITY_REGEX = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
+private val HTML_HORIZONTAL_SPACE_REGEX = Regex("[\\t\\u00A0 ]+")
 private val DATE_PATTERNS = listOf(
     "EEE, dd MMM yyyy HH:mm:ss ZZZ",
     "EEE, dd MMM yyyy HH:mm:ss zzz",
@@ -21,13 +25,15 @@ private val DATE_PATTERNS = listOf(
     "yyyy-MM-dd'T'HH:mm:ss'Z'",
 )
 
-class AndroidRssFetcher : RssFetcher {
+class AndroidRssFetcher(
+    private val userAgent: String = "MionMobile",
+) : RssFetcher {
     override suspend fun fetch(url: String): ParsedFeed = withContext(Dispatchers.IO) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MionMobile/0.1.0")
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         }
         try {
@@ -173,7 +179,15 @@ class AndroidRssFetcher : RssFetcher {
 
     private fun cleanHtml(value: String?): String? {
         if (value.isNullOrBlank()) return null
-        val noTags = if ('<' in value) HTML_TAG_REGEX.replace(value, "") else value
+        val noTags = if ('<' in value) {
+            value
+                .replace(HTML_BREAK_TAG_REGEX, "\n")
+                .replace(HTML_BLOCK_END_TAG_REGEX, "\n\n")
+                .replace(HTML_LIST_ITEM_START_TAG_REGEX, "\n• ")
+                .replace(HTML_TAG_REGEX, "")
+        } else {
+            value
+        }
         val decoded = if ('&' in noTags) {
             HTML_ENTITY_REGEX.replace(noTags) { match ->
                 when (val token = match.groupValues[1]) {
@@ -197,7 +211,22 @@ class AndroidRssFetcher : RssFetcher {
         } else {
             noTags
         }
-        return decoded.trim().takeIf { it.isNotEmpty() }
+        val paragraphs = decoded
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .split(Regex("\\n\\s*\\n"))
+            .map { block ->
+                block.split('\n')
+                    .joinToString("\n") { line ->
+                        HTML_HORIZONTAL_SPACE_REGEX.replace(line, " ").trim()
+                    }
+                    .trim()
+            }
+            .filter { it.isNotEmpty() }
+        val deduped = paragraphs.filterIndexed { index, paragraph ->
+            index == 0 || paragraph != paragraphs[index - 1]
+        }
+        return deduped.joinToString("\n\n").trim().takeIf { it.isNotEmpty() }
     }
 
     private fun parseDuration(raw: String): Long {
