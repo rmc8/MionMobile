@@ -123,6 +123,7 @@ class MionLibrarySyncService(
                 listenedSeconds = 0L,
                 durationSeconds = (durationMs / 1000L).coerceAtLeast(0L),
                 finished = state.completed,
+                updateId = "mionmobile-$remoteEpisodeId-${state.updatedAt}",
             )
         }
         if (updates.isNotEmpty()) {

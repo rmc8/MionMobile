@@ -108,7 +108,11 @@ class SyncManagersTest {
 
     @Test
     fun mionQrPayloadTestsConnectionAndPersistsCredentials() {
-        route("/api/v1/version", body = """{"version":"9.9.9"}""")
+        route("/api/v1/version", body = """{"mion":"9.9.9","laravel":"0.1.0"}""")
+        route(
+            "/api/v1/media/capabilities",
+            body = """{"proxy_enabled":true,"transcode_enabled":true,"transcode_cache_enabled":false,"qualities":["original","high"],"default_quality":"original"}""",
+        )
         val manager = mionManager()
         manager.applyQrPayload("not-a-valid-payload")
         assertEquals(app.getString(R.string.msg_qr_invalid), manager.connectionStatus.value)
@@ -122,7 +126,130 @@ class SyncManagersTest {
         val prefs = app.getSharedPreferences("mion_prefs", 0)
         assertEquals(baseUrl, prefs.getString("mion-server-url", null))
         assertEquals("qr-key", prefs.getString("mion-api-key", null))
-        assertTrue(requests.single().startsWith("/api/v1/version"))
+        assertTrue(requests.any { it.startsWith("/api/v1/version") })
+        val caps = manager.capabilities.value!!
+        assertEquals("9.9.9", caps.serverVersion)
+        assertTrue(caps.syncEventsSupported)
+        assertTrue(caps.media!!.proxyEnabled)
+        assertTrue(caps.media!!.transcodeEnabled)
+        assertEquals(listOf("original", "high"), caps.media!!.qualities)
+    }
+
+    @Test
+    fun mionCapabilitiesAreDetectedAndPersistedAcrossManagerInstances() {
+        route("/api/v1/version", body = """{"mion":"0.1.15","laravel":"0.1.15"}""")
+        route(
+            "/api/v1/media/capabilities",
+            body = """{"proxy_enabled":true,"transcode_enabled":true,"transcode_cache_enabled":true,"qualities":["original","smooth","standard","high"],"default_quality":"high"}""",
+        )
+        val manager = mionManager()
+        manager.saveAndTestServer(baseUrl, "key")
+        waitUntil { !manager.testing.value && manager.connectionStatus.value != null }
+        val caps = manager.capabilities.value!!
+        assertEquals("0.1.15", caps.serverVersion)
+        assertTrue(caps.syncEventsSupported)
+        assertEquals("high", caps.media!!.defaultQuality)
+        assertTrue(caps.media!!.transcodeCacheEnabled)
+
+        val reloaded = mionManager()
+        assertEquals(caps, reloaded.capabilities.value)
+    }
+
+    @Test
+    fun mionSseEventTriggersDebouncedSyncAndStoresLastEventId() {
+        val prefs = app.getSharedPreferences("mion_prefs", 0)
+        prefs.edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, false)
+            .commit()
+        route("/api/v1/sync/events", body = "id: 11\nevent: sync\ndata: {\"id\":11,\"kind\":\"progress\"}\n\n")
+        route("/api/v1/podcasts", body = "[]")
+        route("/api/v1/progress", body = """{"server_time_ms":0,"items":[]}""")
+        route("/api/v1/listening-events", body = """{"server_time_ms":0,"items":[],"has_more":false,"next_after_id":0}""")
+        route("/api/v1/bookmarks", body = "[]")
+        route("/api/v1/queue", body = """{"items":[]}""")
+        route("/api/v1/playlists", body = "[]")
+        val manager = mionManager()
+        manager.saveCredentials(baseUrl, "key")
+
+        manager.startEventStream()
+        waitUntil { requests.any { it.startsWith("/api/v1/sync/events") } }
+        waitUntil { requests.contains("/api/v1/podcasts") && manager.connectionStatus.value != null }
+        manager.stopEventStream()
+
+        assertEquals(11L, prefs.getLong("mion-last-sync-event-id", 0L))
+        val sseIndex = requests.indexOfFirst { it.startsWith("/api/v1/sync/events") }
+        val syncIndex = requests.indexOf("/api/v1/podcasts")
+        assertTrue(sseIndex >= 0 && syncIndex > sseIndex)
+    }
+
+    @Test
+    fun mionRestoreBackupUploadsRawBytesAndReportsAdminErrors() {
+        route("/api/v1/system/backup/restore", body = """{"restored":true}""")
+        val manager = mionManager()
+        var result: Result<Unit>? = null
+        manager.restoreBackup("SQLite format 3".toByteArray()) { result = it }
+        assertTrue(result!!.isFailure)
+        assertEquals(
+            MionErrorCode.INVALID_FEED_URL,
+            (result!!.exceptionOrNull() as MionException).code,
+        )
+
+        manager.saveCredentials(baseUrl, "admin-key")
+        result = null
+        manager.restoreBackup("SQLite format 3".toByteArray()) { result = it }
+        waitUntil { result != null && !manager.restoringBackup.value }
+        assertTrue(result!!.isSuccess)
+        val request = observedRequests.last { it.first == "POST" && it.second == "/api/v1/system/backup/restore" }
+        assertEquals("SQLite format 3", request.third)
+
+        routes["/api/v1/system/backup/restore"] = 403 to """{"error":"forbidden"}""".toByteArray()
+        result = null
+        manager.restoreBackup("backup".toByteArray()) { result = it }
+        waitUntil { result != null && !manager.restoringBackup.value }
+        assertTrue(result!!.isFailure)
+        val error = result!!.exceptionOrNull() as MionException
+        assertEquals(MionErrorCode.HTTP_ERROR, error.code)
+        assertEquals(403, error.httpStatus)
+    }
+
+    @Test
+    fun mionRestoreBackupStreamsUriContent() {
+        route("/api/v1/system/backup/restore", body = """{"restored":true}""")
+        val manager = mionManager()
+        manager.saveCredentials(baseUrl, "admin-key")
+        val file = File(app.cacheDir, "restore-${System.nanoTime()}.sqlite").apply {
+            writeBytes("SQLite format 3-stream".toByteArray())
+        }
+        var result: Result<Unit>? = null
+        manager.restoreBackup(android.net.Uri.fromFile(file)) { result = it }
+        waitUntil { result != null && !manager.restoringBackup.value }
+        assertTrue(result!!.isSuccess)
+        val request = observedRequests.last { it.first == "POST" && it.second == "/api/v1/system/backup/restore" }
+        assertEquals("SQLite format 3-stream", request.third)
+
+        val emptyFile = File(app.cacheDir, "empty-${System.nanoTime()}.sqlite").apply { writeBytes(ByteArray(0)) }
+        result = null
+        manager.restoreBackup(android.net.Uri.fromFile(emptyFile)) { result = it }
+        waitUntil { result != null && !manager.restoringBackup.value }
+        assertTrue(result!!.isFailure)
+    }
+
+    @Test
+    fun mionSseAuthFailureStopsReconnectLoop() {
+        val prefs = app.getSharedPreferences("mion_prefs", 0)
+        prefs.edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, false)
+            .commit()
+        route("/api/v1/sync/events", status = 401, body = """{"error":"unauthorized"}""")
+        val manager = mionManager()
+        manager.saveCredentials(baseUrl, "bad-key")
+
+        manager.startEventStream()
+        waitUntil { !manager.isEventStreamActive && manager.connectionStatus.value != null }
+        assertEquals(1, requests.count { it.startsWith("/api/v1/sync/events") })
+        assertTrue(manager.connectionStatus.value!!.contains("401"))
     }
 
     @Test
@@ -187,7 +314,7 @@ class SyncManagersTest {
     fun gpodderDevicesLoadAndSaveThroughServerApi() {
         route(
             "/api/2/devices/user",
-            body = """[{"id":"phone","caption":"Pixel","type":"mobile","subscriptions":4}]""",
+            body = """[{"id":"phone","caption":"Pixel","type":"mobile","subscriptions":4,"last_sync_at":1700000000}]""",
         )
         route(
             "/api/2/devices/user/phone",
@@ -201,6 +328,7 @@ class SyncManagersTest {
         assertEquals("phone", manager.devices.value.single().id)
         assertEquals("Pixel", manager.devices.value.single().caption)
         assertEquals(4, manager.devices.value.single().subscriptions)
+        assertEquals(1_700_000_000L, manager.devices.value.single().lastSyncAtSeconds)
         assertEquals(app.getString(R.string.settings_gpodder_devices_loaded, 1), manager.devicesStatus.value)
         assertTrue(observedRequests.any { it.first == "GET" && it.second == "/api/2/devices/user" })
 

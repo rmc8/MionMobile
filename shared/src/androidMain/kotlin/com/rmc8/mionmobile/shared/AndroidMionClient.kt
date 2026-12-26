@@ -6,9 +6,36 @@ import org.json.JSONObject
 class AndroidMionClient : MionClient {
     override suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo> =
         getJson(config, "/api/v1/version") { body ->
-            val version = JSONObject(body).optString("version").ifBlank { "unknown" }
-            MionServerInfo(version = version)
+            val obj = JSONObject(body)
+            val version = obj.optString("mion").ifBlank { obj.optString("version") }.ifBlank { "unknown" }
+            val laravelVersion = obj.optString("laravel").takeIf { it.isNotBlank() && it != "null" }
+            MionServerInfo(version = version, laravelVersion = laravelVersion)
         }
+
+    override suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities> =
+        getJson(config, "/api/v1/media/capabilities") { body ->
+            val obj = JSONObject(body)
+            val rawQualities = obj.optJSONArray("qualities") ?: JSONArray()
+            val qualities = buildList {
+                for (i in 0 until rawQualities.length()) {
+                    val value = rawQualities.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+            MionMediaCapabilities(
+                proxyEnabled = obj.optBoolean("proxy_enabled", false),
+                transcodeEnabled = obj.optBoolean("transcode_enabled", false),
+                transcodeCacheEnabled = obj.optBoolean("transcode_cache_enabled", false),
+                qualities = qualities,
+                defaultQuality = obj.optString("default_quality").ifBlank { "original" },
+            )
+        }
+
+    override suspend fun streamSyncEvents(
+        config: MionServerConfig,
+        lastEventId: Long,
+        onEvent: suspend (MionSyncEvent) -> Unit,
+    ): Result<Unit> = MionApiTransport(config).streamSse("/api/v1/sync/events", lastEventId, onEvent)
 
     override suspend fun fetchSubscriptions(config: MionServerConfig): Result<List<MionRemotePodcast>> =
         getJson(config, "/api/v1/podcasts") { body ->
@@ -162,6 +189,19 @@ class AndroidMionClient : MionClient {
 
     override suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray> =
         runRequest(config, "GET", "/api/v1/system/backup", null) { stream -> stream.readBytes() }
+
+    override suspend fun restoreBackup(config: MionServerConfig, backupBytes: ByteArray): Result<Unit> =
+        MionApiTransport(config).postBinary("/api/v1/system/backup/restore", backupBytes)
+
+    suspend fun restoreBackup(
+        config: MionServerConfig,
+        contentLength: Long,
+        openStream: () -> java.io.InputStream,
+    ): Result<Unit> = MionApiTransport(config).postStream(
+        "/api/v1/system/backup/restore",
+        contentLength,
+        openStream,
+    )
 
     override suspend fun fetchQueueEpisodeIds(config: MionServerConfig): Result<List<Long>> =
         getJson(config, "/api/v1/queue") { body ->

@@ -7,6 +7,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.rmc8.mionmobile.shared.MionErrorCode
+import com.rmc8.mionmobile.shared.MionException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -46,6 +48,60 @@ class SchedulerAndWorkerTest {
 
         FeedRefreshScheduler.apply(context, 0)
         assertTrue(workInfos("feed-auto-refresh").all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    @Test
+    fun mionImmediateRetryUsesWifiPreferenceAndIsCancelledWhenDisabled() {
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        MionBackgroundSync.scheduleImmediateRetry(context)
+        assertTrue(workInfos(MionBackgroundSync.IMMEDIATE_WORK_NAME).isEmpty())
+
+        prefs.edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, true)
+            .putString("mion-server-url", "https://mion.example.com")
+            .putString("mion-api-key", "key")
+            .commit()
+        MionBackgroundSync.scheduleImmediateRetry(context)
+        val wifiWork = workInfos(MionBackgroundSync.IMMEDIATE_WORK_NAME).single()
+        assertEquals(WorkInfo.State.ENQUEUED, wifiWork.state)
+        assertEquals(NetworkType.UNMETERED, wifiWork.constraints.requiredNetworkType)
+
+        MionBackgroundSync.apply(context, enabled = false, wifiOnly = true)
+        assertTrue(
+            workInfos(MionBackgroundSync.IMMEDIATE_WORK_NAME).all { it.state == WorkInfo.State.CANCELLED },
+        )
+    }
+
+    @Test
+    fun mionRetryClassificationSeparatesTransientAndClientErrors() {
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(null))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(RuntimeException("unknown")))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.NETWORK_ERROR)))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.TIMEOUT)))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 500)))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 429)))
+        assertTrue(MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 408)))
+
+        assertEquals(false, MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.INVALID_FEED_URL)))
+        assertEquals(false, MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.PARSE_ERROR)))
+        assertEquals(false, MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 400)))
+        assertEquals(false, MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 401)))
+        assertEquals(false, MionBackgroundSync.shouldRetryImmediately(MionException(MionErrorCode.HTTP_ERROR, 404)))
+    }
+
+    @Test
+    fun mionImmediateRetryUsesConnectedConstraintWhenWifiOnlyIsOff() {
+        context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean(MionBackgroundSync.PREF_ENABLED, true)
+            .putBoolean(MionBackgroundSync.PREF_WIFI_ONLY, false)
+            .putString("mion-server-url", "https://mion.example.com")
+            .putString("mion-api-key", "key")
+            .commit()
+        MionBackgroundSync.scheduleImmediateRetry(context)
+        val work = workInfos(MionBackgroundSync.IMMEDIATE_WORK_NAME).single()
+        assertEquals(WorkInfo.State.ENQUEUED, work.state)
+        assertEquals(NetworkType.CONNECTED, work.constraints.requiredNetworkType)
     }
 
     @Test

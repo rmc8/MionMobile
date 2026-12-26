@@ -72,6 +72,17 @@ class LibrarySyncTest {
             savedDevice = saved
             return Result.success(saved)
         }
+
+        var remoteFavorites: Result<List<GpodderFavorite>> = Result.success(emptyList())
+        val uploadedFavorites = mutableListOf<GpodderFavorite>()
+
+        override suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>> =
+            remoteFavorites
+
+        override suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> {
+            uploadedFavorites += favorite
+            return Result.success(Unit)
+        }
     }
 
     @Test
@@ -171,7 +182,23 @@ class LibrarySyncTest {
         var failOnCall: String? = null
         var clearedQueue = false
 
-        override suspend fun testConnection(config: MionServerConfig) = Result.success(MionServerInfo("0.1.0"))
+        override suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo> =
+            Result.success(MionServerInfo(version = "0.1.12"))
+
+        override suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities> =
+            Result.success(MionMediaCapabilities())
+
+        override suspend fun streamSyncEvents(
+            config: MionServerConfig,
+            lastEventId: Long,
+            onEvent: suspend (MionSyncEvent) -> Unit,
+        ): Result<Unit> = Result.success(Unit)
+
+        var restoredBackup: ByteArray? = null
+        override suspend fun restoreBackup(config: MionServerConfig, backupBytes: ByteArray): Result<Unit> {
+            restoredBackup = backupBytes
+            return Result.success(Unit)
+        }
 
         override suspend fun fetchSubscriptions(config: MionServerConfig): Result<List<MionRemotePodcast>> =
             Result.success(remotePodcasts)
@@ -714,9 +741,10 @@ class LibrarySyncTest {
     @Test
     fun repositoryRecordsOrderedOutboxOperationsWithRemoteTargets() = runTest {
         val store = FakeStore()
+        var outboxChanges = 0
         val repo = LibraryRepository(store, object : RssFetcher {
             override suspend fun fetch(url: String) = feed
-        }, now = { 5_000L })
+        }, now = { 5_000L }, onOutboxChanged = { outboxChanges++ })
         val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
         val episode = repo.episodes(podcast.id).single()
         repo.setPodcastRemoteId("https://example.com/feed.xml", 500L)
@@ -759,6 +787,7 @@ class LibrarySyncTest {
         assertEquals(30L, operations[6].positionSeconds)
         assertEquals(500L, operations[7].remotePodcastId)
         assertEquals("https://example.com/feed.xml", operations[7].feedUrl)
+        assertEquals(8, outboxChanges)
     }
 
     @Test

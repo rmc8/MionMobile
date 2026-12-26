@@ -145,6 +145,7 @@ class MionApiTransportTest {
                         listenedSeconds = 56L,
                         durationSeconds = 78L,
                         finished = true,
+                        updateId = "update-7",
                     ),
                 ),
             ),
@@ -156,6 +157,7 @@ class MionApiTransportTest {
         assertEquals(12L, update.optLong("position"))
         assertEquals(56L, update.optLong("listened"))
         assertTrue(update.optBoolean("finished"))
+        assertEquals("update-7", update.optString("update_id"))
     }
 
     @Test

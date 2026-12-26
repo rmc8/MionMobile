@@ -67,6 +67,7 @@ interface LibraryStore {
     suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView>
     suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean)
     suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean)
+    suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView>
     suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings?
     suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings)
     suspend fun restoreDatabase(bytes: ByteArray): Boolean

@@ -14,6 +14,8 @@ import com.rmc8.mionmobile.shared.LibraryRepository
 import com.rmc8.mionmobile.shared.LibraryStats
 import com.rmc8.mionmobile.shared.ListeningStatsSummary
 import com.rmc8.mionmobile.shared.MionAskAnswer
+import com.rmc8.mionmobile.shared.MionErrorCode
+import com.rmc8.mionmobile.shared.MionException
 import com.rmc8.mionmobile.shared.MionSearchResult
 import com.rmc8.mionmobile.shared.MionStatsOverview
 import com.rmc8.mionmobile.shared.MionTranscript
@@ -43,6 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LibraryRepository(
         store = createPlatformStore(File(application.filesDir, "mionmobile.db").absolutePath),
         fetcher = createRssFetcher(),
+        onOutboxChanged = { MionBackgroundSync.scheduleImmediateRetry(application) },
     )
     private val settingsStore = MionSettingsStore(application)
     private val prefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
@@ -95,6 +98,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mionConnectionStatus: StateFlow<String?> = mionSync.connectionStatus
     val mionPendingOutboxCount: StateFlow<Int> = mionSync.pendingOutboxCount
     val mionPendingOutboxError: StateFlow<String?> = mionSync.pendingOutboxError
+    val mionCapabilities: StateFlow<com.rmc8.mionmobile.shared.MionCapabilities?> = mionSync.capabilities
+    val mionRestoringBackup: StateFlow<Boolean> = mionSync.restoringBackup
 
     private val gpodderSync = GpodderSyncManager(
         context = application,
@@ -395,7 +400,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFeedRefreshInterval(minutes: Int) = settingsStore.setFeedRefreshInterval(minutes)
 
-    fun setMionBackgroundSyncEnabled(enabled: Boolean) = settingsStore.setMionBackgroundSyncEnabled(enabled)
+    fun setMionBackgroundSyncEnabled(enabled: Boolean) {
+        settingsStore.setMionBackgroundSyncEnabled(enabled)
+        if (enabled) mionSync.startEventStream() else mionSync.stopEventStream()
+    }
+
+    fun startMionEventStream() = mionSync.startEventStream()
+
+    fun stopMionEventStream() = mionSync.stopEventStream()
 
     fun setMionBackgroundSyncWifiOnly(wifiOnly: Boolean) = settingsStore.setMionBackgroundSyncWifiOnly(wifiOnly)
 
@@ -467,6 +479,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _message.value = getApplication<Application>().getString(
             if (success) R.string.msg_mion_backup_saved else R.string.msg_mion_backup_failed,
         )
+    }
+
+    fun restoreMionBackup(uri: android.net.Uri) {
+        mionSync.restoreBackup(uri) { result ->
+            result.onSuccess {
+                _message.value = getApplication<Application>().getString(R.string.msg_mion_backup_restored)
+            }.onFailure { err ->
+                _message.value = formatErrorMessage(
+                    getApplication(),
+                    err ?: MionException(MionErrorCode.UNKNOWN),
+                    R.string.msg_mion_backup_restore_failed,
+                )
+            }
+        }
     }
 
     suspend fun remoteStreamUrl(episodeId: Long): String? {

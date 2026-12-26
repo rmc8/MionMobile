@@ -394,6 +394,15 @@ internal class FakeStore : LibraryStore {
         if (favorited) favEpisodeIds.add(episodeId) else favEpisodeIds.remove(episodeId)
     }
 
+    override suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> {
+        if (limit <= 0) return emptyList()
+        return episodes
+            .filter { it.id in favEpisodeIds }
+            .sortedWith(compareByDescending<Episode> { it.publishedAt }.thenByDescending { it.id })
+            .take(limit)
+            .mapNotNull { getEpisodeView(it.id) }
+    }
+
     val podcastSettings = mutableMapOf<Long, PodcastPlaybackSettings>()
 
     override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =

@@ -124,6 +124,9 @@ class PlaybackService : MediaSessionService() {
                                         val repository = com.rmc8.mionmobile.shared.LibraryRepository(
                                             createPlatformStore(File(filesDir, "mionmobile.db").absolutePath),
                                             createRssFetcher(),
+                                            onOutboxChanged = {
+                                                MionBackgroundSync.scheduleImmediateRetry(this@PlaybackService)
+                                            },
                                         )
                                         repository.addBookmark(episodeId, positionSeconds, null)
                                     }

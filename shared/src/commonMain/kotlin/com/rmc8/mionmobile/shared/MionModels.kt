@@ -17,6 +17,7 @@ data class MionServerConfig(
 
 data class MionServerInfo(
     val version: String,
+    val laravelVersion: String? = null,
 )
 
 data class MionRemotePodcast(
@@ -43,6 +44,7 @@ data class MionProgressUpdate(
     val listenedSeconds: Long,
     val durationSeconds: Long,
     val finished: Boolean,
+    val updateId: String? = null,
 )
 
 data class MionRemoteProgress(
@@ -153,6 +155,12 @@ data class MionStatsOverview(
 
 interface MionClient {
     suspend fun testConnection(config: MionServerConfig): Result<MionServerInfo>
+    suspend fun fetchMediaCapabilities(config: MionServerConfig): Result<MionMediaCapabilities>
+    suspend fun streamSyncEvents(
+        config: MionServerConfig,
+        lastEventId: Long,
+        onEvent: suspend (MionSyncEvent) -> Unit,
+    ): Result<Unit>
     suspend fun fetchSubscriptions(config: MionServerConfig): Result<List<MionRemotePodcast>>
     suspend fun fetchEpisodes(
         config: MionServerConfig,
@@ -172,6 +180,7 @@ interface MionClient {
     suspend fun importBookmarks(config: MionServerConfig, bookmarks: List<MionBookmarkImport>): Result<Unit>
     suspend fun deleteBookmark(config: MionServerConfig, episodeId: Long, bookmarkId: Long): Result<Unit>
     suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray>
+    suspend fun restoreBackup(config: MionServerConfig, backupBytes: ByteArray): Result<Unit>
     suspend fun fetchQueueEpisodeIds(config: MionServerConfig): Result<List<Long>>
     suspend fun addQueueItem(config: MionServerConfig, episodeId: Long, playNext: Boolean): Result<Unit>
     suspend fun removeQueueItem(config: MionServerConfig, episodeId: Long): Result<Unit>

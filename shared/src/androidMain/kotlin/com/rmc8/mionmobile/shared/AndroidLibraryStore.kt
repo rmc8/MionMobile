@@ -160,6 +160,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) =
         episodes.setEpisodeFavorited(episodeId, favorited)
 
+    override suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> =
+        episodes.listFavoriteEpisodes(limit)
+
     override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? =
         podcasts.getPodcastPlaybackSettings(podcastId)
 

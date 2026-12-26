@@ -94,6 +94,37 @@ class AndroidGpodderClient : GpodderClient {
         }
     }
 
+    override suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>> =
+        runRequest(config, "GET", favoritesPath(config), null) { body ->
+            val array = JSONArray(body)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val podcast = item.optString("podcast").trim()
+                    val episode = item.optString("episode").trim()
+                    if (podcast.isNotEmpty() && episode.isNotEmpty()) {
+                        add(GpodderFavorite(podcastUrl = podcast, episodeUrl = episode))
+                    }
+                }
+            }
+        }
+
+    override suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> =
+        runRequest(
+            config,
+            "POST",
+            favoritesPath(config),
+            JSONObject()
+                .put("podcast", favorite.podcastUrl)
+                .put("episode", favorite.episodeUrl)
+                .toString(),
+        ) { }
+
+    private fun favoritesPath(config: GpodderServerConfig): String {
+        val user = encodePathSegment(config.normalizedUsername)
+        return "/api/2/favorites/$user"
+    }
+
     private fun devicesPath(config: GpodderServerConfig): String {
         val user = encodePathSegment(config.normalizedUsername)
         return "/api/2/devices/$user"
@@ -107,6 +138,7 @@ class AndroidGpodderClient : GpodderClient {
             caption = item.optString("caption").trim().ifBlank { id },
             type = item.optString("type").trim().ifBlank { "mobile" },
             subscriptions = item.optInt("subscriptions", 0).coerceAtLeast(0),
+            lastSyncAtSeconds = item.optLongOrNull("last_sync_at")?.takeIf { it > 0L },
         )
     }
 

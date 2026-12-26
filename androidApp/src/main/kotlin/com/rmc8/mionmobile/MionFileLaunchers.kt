@@ -14,6 +14,7 @@ internal class MionFileLaunchers(
     val exportOpml: () -> Unit,
     val exportSqlite: () -> Unit,
     val exportMionBackup: () -> Unit,
+    val restoreMionBackup: () -> Unit,
     val importLocalAudio: () -> Unit,
     val restoreSqlite: () -> Unit,
     val importOpml: () -> Unit,
@@ -67,6 +68,14 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
                     viewModel.notifyMionBackup(false)
                 }
             }
+        }
+    }
+
+    val restoreMionBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.restoreMionBackup(uri)
         }
     }
 
@@ -124,6 +133,7 @@ internal fun rememberMionFileLaunchers(viewModel: MainViewModel): MionFileLaunch
         exportOpml = { exportOpmlLauncher.launch("mion-subscriptions.opml") },
         exportSqlite = { exportSqliteLauncher.launch("mion-backup.db") },
         exportMionBackup = { exportMionBackupLauncher.launch("mion-backup.sqlite") },
+        restoreMionBackup = { restoreMionBackupLauncher.launch(arrayOf("*/*")) },
         importLocalAudio = { importLocalAudioLauncher.launch(arrayOf("audio/*")) },
         restoreSqlite = { restoreSqliteLauncher.launch(arrayOf("*/*")) },
         importOpml = { importOpmlLauncher.launch(arrayOf("*/*")) },

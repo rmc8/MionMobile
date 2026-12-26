@@ -162,6 +162,28 @@ class DirectoryControllerTest {
     }
 
     @Test
+    fun addPodcast_applePodcastsUrl_resolvesViaMionFirst() = runTest {
+        val h = DirectoryHarness(this)
+        h.mionResult = { url ->
+            Result.success(
+                MionAddedPodcast(
+                    id = 1L,
+                    rssUrl = "https://resolved.example.com/feed.xml",
+                    title = "Resolved Show",
+                    imageUrl = null,
+                ),
+            )
+        }
+        h.source.addResult = { Result.success(podcast(feedUrl = it, title = "Resolved Show")) }
+        h.controller.addPodcast("https://podcasts.apple.com/jp/podcast/id123456")
+        advanceUntilIdle()
+
+        assertEquals(listOf("https://podcasts.apple.com/jp/podcast/id123456"), h.mionUrls)
+        assertEquals(listOf("https://resolved.example.com/feed.xml"), h.source.addedUrls)
+        assertTrue(h.errors.isEmpty())
+    }
+
+    @Test
     fun addPodcast_successTracksProgressAndNotifies() = runTest {
         val h = DirectoryHarness(this)
         val gate = CompletableDeferred<Unit>()

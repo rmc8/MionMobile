@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -15,6 +16,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.rmc8.mionmobile.shared.AndroidMionClient
 import com.rmc8.mionmobile.shared.LibraryRepository
+import com.rmc8.mionmobile.shared.MionErrorCode
+import com.rmc8.mionmobile.shared.MionException
 import com.rmc8.mionmobile.shared.MionLibrarySyncReport
 import com.rmc8.mionmobile.shared.MionLibrarySyncService
 import com.rmc8.mionmobile.shared.MionServerConfig
@@ -97,12 +100,14 @@ object MionBackgroundSync {
     const val PREF_INTERVAL_MINUTES = "mion-background-sync-minutes"
     const val MIN_INTERVAL_MINUTES = 15
     const val DEFAULT_INTERVAL_MINUTES = 360
+    const val IMMEDIATE_WORK_NAME = "mion-immediate-sync"
     private const val WORK_NAME = "mion-periodic-sync"
 
     fun apply(context: Context, enabled: Boolean, wifiOnly: Boolean) {
         val workManager = WorkManager.getInstance(context)
         if (!enabled) {
             workManager.cancelUniqueWork(WORK_NAME)
+            workManager.cancelUniqueWork(IMMEDIATE_WORK_NAME)
             return
         }
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
@@ -115,6 +120,46 @@ object MionBackgroundSync {
             .setConstraints(constraints)
             .build()
         workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    fun scheduleImmediateRetry(context: Context) {
+        val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(PREF_ENABLED, false)) return
+        val serverUrl = prefs.getString("mion-server-url", "").orEmpty().trim()
+        val apiKey = prefs.getString("mion-api-key", "").orEmpty().trim()
+        if (serverUrl.isEmpty() || apiKey.isEmpty()) return
+        enqueueImmediateRetry(context, prefs.getBoolean(PREF_WIFI_ONLY, true))
+    }
+
+    fun shouldRetryImmediately(error: Throwable?): Boolean {
+        val ex = error as? MionException ?: return true
+        return when (ex.code) {
+            MionErrorCode.NETWORK_ERROR,
+            MionErrorCode.TIMEOUT,
+            MionErrorCode.TLS_ERROR,
+            MionErrorCode.CLEARTEXT_HTTP_BLOCKED,
+            MionErrorCode.UNKNOWN,
+            -> true
+            MionErrorCode.HTTP_ERROR -> {
+                val status = ex.httpStatus ?: return true
+                status == 408 || status == 429 || status >= 500
+            }
+            else -> false
+        }
+    }
+
+    internal fun enqueueImmediateRetry(context: Context, wifiOnly: Boolean) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<MionSyncWorker>()
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request,
+        )
     }
 }
 
@@ -157,14 +202,10 @@ class MionSyncRetryReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_RETRY) return
         NotificationManagerCompat.from(context).cancel(BackgroundFailureNotifier.NOTIFICATION_MION)
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
-        val wifiOnly = prefs.getBoolean(MionBackgroundSync.PREF_WIFI_ONLY, true)
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-            .build()
-        val request = OneTimeWorkRequestBuilder<MionSyncWorker>()
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(context).enqueue(request)
+        MionBackgroundSync.enqueueImmediateRetry(
+            context = context,
+            wifiOnly = prefs.getBoolean(MionBackgroundSync.PREF_WIFI_ONLY, true),
+        )
     }
 
     companion object {

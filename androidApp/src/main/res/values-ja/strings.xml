@@ -332,6 +332,14 @@
     <string name="settings_gpodder_devices_loaded">%1$d 台</string>
     <string name="settings_gpodder_device_saved">デバイスを保存しました</string>
     <string name="settings_mion_pending_operations">未送信のオフライン操作: %1$d 件</string>
+    <string name="settings_mion_capabilities">サーバー機能: %1$s</string>
+    <string name="settings_mion_restore_backup">バックアップを復元</string>
+    <string name="settings_mion_restore_title">Mion サーバーバックアップを復元しますか？</string>
+    <string name="settings_mion_restore_message">選択した SQLite バックアップでサーバーのデータベースを上書きします。復元前にサーバー側へ復元前スナップショットが自動作成されます。</string>
+    <string name="settings_mion_restore_confirm">復元</string>
+    <string name="settings_mion_restore_cancel">キャンセル</string>
+    <string name="msg_mion_backup_restored">Mion サーバーバックアップを復元しました。</string>
+    <string name="msg_mion_backup_restore_failed">Mion サーバーバックアップの復元に失敗しました。</string>
     <string name="settings_connection_title">接続オプション</string>
     <string name="settings_allow_self_signed">自己署名証明書を許可</string>
     <string name="settings_user_agent">User-Agent</string>

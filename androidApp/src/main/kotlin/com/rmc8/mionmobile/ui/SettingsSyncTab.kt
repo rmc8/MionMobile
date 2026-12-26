@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +48,8 @@ internal fun SettingsSyncTab(
     val mionConnectionStatus = state.mionConnectionStatus
     val mionPendingOutboxCount = state.mionPendingOutboxCount
     val mionPendingOutboxError = state.mionPendingOutboxError
+    val mionCapabilities = state.mionCapabilities
+    val mionRestoringBackup = state.mionRestoringBackup
     val gpodderServerUrl = state.gpodderServerUrl
     val gpodderUsername = state.gpodderUsername
     val gpodderSecret = state.gpodderSecret
@@ -62,6 +66,7 @@ internal fun SettingsSyncTab(
     val onSyncMionSubscriptions = actions.onSyncMionSubscriptions
     val onScanMionQr = actions.onScanMionQr
     val onDownloadMionBackup = actions.onDownloadMionBackup
+    val onRestoreMionBackup = actions.onRestoreMionBackup
     val onSyncGpodder = actions.onSyncGpodder
     val onLoadGpodderDevices = actions.onLoadGpodderDevices
     val onSaveGpodderDevice = actions.onSaveGpodderDevice
@@ -83,6 +88,7 @@ internal fun SettingsSyncTab(
     var gpodderSecretInput by remember(gpodderSecret) { mutableStateOf(gpodderSecret) }
     var gpodderDeviceInput by remember(gpodderDeviceId) { mutableStateOf(gpodderDeviceId) }
     var gpodderCaptionInput by remember(gpodderDeviceId) { mutableStateOf(gpodderDeviceId) }
+    var showRestoreBackupConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val discovery = remember(context) { MionMdnsDiscovery(context) }
     var discoveredServers by remember { mutableStateOf<List<MionMdnsDiscovery.Server>>(emptyList()) }
@@ -251,6 +257,22 @@ internal fun SettingsSyncTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        mionCapabilities?.let { caps ->
+            val details = buildList {
+                add("v${caps.serverVersion}")
+                if (caps.syncEventsSupported) add("SSE")
+                caps.media?.let { media ->
+                    if (media.proxyEnabled) add("Proxy")
+                    if (media.transcodeEnabled) add("Transcode")
+                    if (media.qualities.isNotEmpty()) add(media.qualities.joinToString("/"))
+                }
+            }.joinToString(" · ")
+            Text(
+                text = stringResource(R.string.settings_mion_capabilities, details),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (mionPendingOutboxCount > 0) {
             Text(
                 text = stringResource(R.string.settings_mion_pending_operations, mionPendingOutboxCount),
@@ -265,18 +287,59 @@ internal fun SettingsSyncTab(
                 )
             }
         }
-        OutlinedButton(
-            onClick = onDownloadMionBackup,
-            enabled = !mionTesting && !mionSyncing && serverUrlInput.isNotBlank(),
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.height(36.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.settings_mion_backup),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
+            OutlinedButton(
+                onClick = onDownloadMionBackup,
+                enabled = !mionTesting && !mionSyncing && !mionRestoringBackup && serverUrlInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_mion_backup),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = { showRestoreBackupConfirm = true },
+                enabled = !mionTesting && !mionSyncing && !mionRestoringBackup && serverUrlInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_mion_restore_backup),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        if (showRestoreBackupConfirm) {
+            AlertDialog(
+                onDismissRequest = { showRestoreBackupConfirm = false },
+                title = { Text(stringResource(R.string.settings_mion_restore_title)) },
+                text = { Text(stringResource(R.string.settings_mion_restore_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showRestoreBackupConfirm = false
+                            onRestoreMionBackup()
+                        },
+                    ) {
+                        Text(stringResource(R.string.settings_mion_restore_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRestoreBackupConfirm = false }) {
+                        Text(stringResource(R.string.settings_mion_restore_cancel))
+                    }
+                },
             )
         }
     }
@@ -417,8 +480,19 @@ internal fun SettingsSyncTab(
             )
         }
         gpodderDevices.forEach { device ->
+            val lastSync = device.lastSyncAtSeconds?.let { seconds ->
+                android.text.format.DateUtils.getRelativeTimeSpanString(
+                    seconds * 1000L,
+                    System.currentTimeMillis(),
+                    android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                ).toString()
+            }
+            val details = buildString {
+                append("${device.caption} (${device.id}) · ${device.type} · ${device.subscriptions}")
+                if (lastSync != null) append(" · $lastSync")
+            }
             Text(
-                text = "${device.caption} (${device.id}) · ${device.type} · ${device.subscriptions}",
+                text = details,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

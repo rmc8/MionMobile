@@ -62,6 +62,17 @@ class GpodderSyncTest {
             type: String,
         ): Result<GpodderDevice> =
             Result.success(GpodderDevice(config.normalizedDeviceId, caption, type, 0))
+
+        var remoteFavorites: Result<List<GpodderFavorite>> = Result.success(emptyList())
+        val uploadedFavorites = mutableListOf<GpodderFavorite>()
+
+        override suspend fun fetchFavorites(config: GpodderServerConfig): Result<List<GpodderFavorite>> =
+            remoteFavorites
+
+        override suspend fun uploadFavorite(config: GpodderServerConfig, favorite: GpodderFavorite): Result<Unit> {
+            uploadedFavorites += favorite
+            return Result.success(Unit)
+        }
     }
 
     private class MinimalGpodderStore : LibraryStore {
@@ -69,6 +80,7 @@ class GpodderSyncTest {
         val episodes = mutableListOf<Episode>()
         val progress = mutableMapOf<Long, PlaybackProgress>()
         val completedIds = mutableSetOf<Long>()
+        val favoriteEpisodeIds = mutableSetOf<Long>()
         private var nextPodcastId = 1L
         private var nextEpisodeId = 1L
 
@@ -119,7 +131,18 @@ class GpodderSyncTest {
             unplayedOnly: Boolean,
             favoritesOnly: Boolean,
             query: String?,
-        ): List<RecentEpisode> = emptyList()
+        ): List<RecentEpisode> {
+            if (!favoritesOnly) return emptyList()
+            return episodes.filter { it.id in favoriteEpisodeIds }.map { ep ->
+                RecentEpisode(
+                    episode = ep,
+                    podcastTitle = podcasts.firstOrNull { it.id == ep.podcastId }?.title.orEmpty(),
+                    podcastImageUrl = null,
+                    isFavorited = true,
+                    completed = ep.id in completedIds,
+                )
+            }
+        }
         override suspend fun countEpisodes(): Int = episodes.size
         override suspend fun getProgress(episodeId: Long): PlaybackProgress? = progress[episodeId]
 
@@ -207,7 +230,30 @@ class GpodderSyncTest {
         override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {}
         override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = emptyList()
         override suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) {}
-        override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {}
+        override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
+            if (favorited) favoriteEpisodeIds += episodeId else favoriteEpisodeIds -= episodeId
+        }
+
+        override suspend fun listFavoriteEpisodes(limit: Int): List<EpisodeView> {
+            if (limit <= 0) return emptyList()
+            return episodes
+                .filter { it.id in favoriteEpisodeIds }
+                .sortedWith(compareByDescending<Episode> { it.publishedAt }.thenByDescending { it.id })
+                .take(limit)
+                .mapNotNull { ep ->
+                    val podcast = podcasts.firstOrNull { it.id == ep.podcastId } ?: return@mapNotNull null
+                    EpisodeView(
+                        episode = ep,
+                        podcastTitle = podcast.title,
+                        podcastImageUrl = podcast.imageUrl,
+                        positionMs = progress[ep.id]?.positionMs ?: 0L,
+                        durationMs = progress[ep.id]?.durationMs ?: 0L,
+                        completed = ep.id in completedIds,
+                        updatedAt = progress[ep.id]?.updatedAt ?: 0L,
+                        isFavorited = true,
+                    )
+                }
+        }
         override suspend fun getPodcastPlaybackSettings(podcastId: Long): PodcastPlaybackSettings? = null
         override suspend fun savePodcastPlaybackSettings(settings: PodcastPlaybackSettings) {}
         override suspend fun restoreDatabase(bytes: ByteArray): Boolean = false
@@ -295,6 +341,59 @@ class GpodderSyncTest {
 
         val result = service.sync(validConfig().copy(secret = ""), lastSyncAtMs = 0L, knownSubscriptions = emptySet())
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun syncUploadsLocalFavoritesAndAppliesRemoteFavorites() = runTest {
+        val store = MinimalGpodderStore()
+        val repository = LibraryRepository(
+            store = store,
+            fetcher = object : RssFetcher {
+                override suspend fun fetch(url: String) = ParsedFeed("Podcast", null, null, null, emptyList())
+            },
+        )
+        val feedUrl = "https://example.com/feed.xml"
+        val podcast = Podcast(1L, "Podcast", null, feedUrl, null, null)
+        val episodeA = Episode(
+            id = 1L,
+            podcastId = podcast.id,
+            guid = "guid-a",
+            title = "A",
+            audioUrl = "https://example.com/a.mp3",
+            durationSeconds = 60,
+            publishedAt = 1L,
+            description = null,
+        )
+        val episodeB = Episode(
+            id = 2L,
+            podcastId = podcast.id,
+            guid = "guid-b",
+            title = "B",
+            audioUrl = "https://example.com/b.mp3",
+            durationSeconds = 60,
+            publishedAt = 2L,
+            description = null,
+        )
+        store.podcasts += podcast
+        store.episodes += listOf(episodeA, episodeB)
+        repository.load()
+        repository.setEpisodeFavorited(episodeA.id, true)
+        val client = FakeGpodderClient().apply {
+            remoteFavorites = Result.success(
+                listOf(GpodderFavorite(podcastUrl = feedUrl, episodeUrl = episodeB.audioUrl)),
+            )
+        }
+        val config = GpodderServerConfig("https://mion.example.com", "user", "secret", "device")
+
+        val report = GpodderSyncService(repository, client).sync(config, 0L, setOf(feedUrl)).getOrThrow()
+
+        assertEquals(1, report.uploadedFavorites)
+        assertEquals(1, report.appliedFavorites)
+        assertEquals(
+            listOf(GpodderFavorite(podcastUrl = feedUrl, episodeUrl = episodeA.audioUrl)),
+            client.uploadedFavorites,
+        )
+        assertTrue(store.favoriteEpisodeIds.contains(episodeB.id))
     }
 
     @Test

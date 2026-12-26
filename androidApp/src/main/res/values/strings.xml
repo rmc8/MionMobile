@@ -332,6 +332,14 @@
     <string name="settings_gpodder_devices_loaded">%1$d device(s)</string>
     <string name="settings_gpodder_device_saved">Device saved</string>
     <string name="settings_mion_pending_operations">Pending offline operations: %1$d</string>
+    <string name="settings_mion_capabilities">Server capabilities: %1$s</string>
+    <string name="settings_mion_restore_backup">Restore backup</string>
+    <string name="settings_mion_restore_title">Restore Mion server backup?</string>
+    <string name="settings_mion_restore_message">The selected SQLite backup will overwrite the server database. A pre-restore snapshot is created on the server before restoring.</string>
+    <string name="settings_mion_restore_confirm">Restore</string>
+    <string name="settings_mion_restore_cancel">Cancel</string>
+    <string name="msg_mion_backup_restored">Restored the Mion server backup.</string>
+    <string name="msg_mion_backup_restore_failed">Failed to restore the Mion server backup.</string>
     <string name="settings_connection_title">Connection options</string>
     <string name="settings_allow_self_signed">Allow self-signed certificates</string>
     <string name="settings_user_agent">User-Agent</string>
