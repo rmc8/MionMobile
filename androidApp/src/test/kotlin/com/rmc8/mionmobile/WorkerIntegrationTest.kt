@@ -137,7 +137,7 @@ class WorkerIntegrationTest {
     }
 
     @Test
-    fun mionSyncWorkerFirstTransientFailureDoesNotNotify() = runBlocking {
+    fun mionSyncWorkerRetryableFailureDoesNotNotify() = runBlocking {
         mionServer()
         routes["/api/v1/podcasts"] = 500 to "boom"
         context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
@@ -148,7 +148,7 @@ class WorkerIntegrationTest {
         Shadows.shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
         val result = TestListenableWorkerBuilder<MionSyncWorker>(context)
-            .setRunAttemptCount(0)
+            .setRunAttemptCount(3)
             .build()
             .doWork()
 

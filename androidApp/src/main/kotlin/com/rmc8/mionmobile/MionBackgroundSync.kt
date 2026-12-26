@@ -214,7 +214,7 @@ class MionSyncWorker(
                 Log.w(TAG, "Mion background sync failed: ${error.message ?: error::class.simpleName}", error)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_MION, false)
                 val retryable = MionBackgroundSync.shouldRetryImmediately(error)
-                if (!retryable || runAttemptCount >= 1) {
+                if (!retryable) {
                     BackgroundFailureNotifier.notifyMionFailure(applicationContext)
                 }
                 if (retryable) Result.retry() else Result.failure()
