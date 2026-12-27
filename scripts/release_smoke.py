@@ -99,6 +99,36 @@ def tap_bounds(bounds) -> None:
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def screen_size() -> tuple[int, int]:
+    output = adb("shell", "wm", "size")
+    match = re.search(r"(\d+)x(\d+)", output.splitlines()[-1] if output.splitlines() else output)
+    if not match:
+        return 1080, 1920
+    return int(match.group(1)), int(match.group(2))
+
+
+def scroll_to_node(text: str, timeout: float = 15.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump_ui()
+        for node, bounds in nodes(root):
+            if node.attrib.get("text") == text:
+                return node, bounds
+        width, height = screen_size()
+        adb(
+            "shell",
+            "input",
+            "swipe",
+            str(width // 2),
+            str(int(height * 0.75)),
+            str(width // 2),
+            str(int(height * 0.3)),
+            "400",
+        )
+        time.sleep(0.5)
+    raise AssertionError(f"node not found after scrolling: {text!r}; top={top_activity()!r}")
+
+
 def back() -> None:
     adb("shell", "input", "keyevent", "4")
     time.sleep(0.5)
@@ -139,7 +169,7 @@ def smoke() -> None:
     # Settings -> Data -> Restore backup -> DocumentsUI picker
     _, bounds = wait_node(text="Data")
     tap_bounds(bounds)
-    _, restore_bounds = wait_node(text="Restore backup")
+    _, restore_bounds = scroll_to_node(text="Restore backup")
     restore_y = (restore_bounds[1] + restore_bounds[3]) // 2
     root = dump_ui()
     candidates = [
