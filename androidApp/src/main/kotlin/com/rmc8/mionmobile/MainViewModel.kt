@@ -725,6 +725,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return value
     }
 
+    fun restoreSelectedEpisode(episodeId: Long) {
+        if (_selectedEpisode.value != null) return
+        viewModelScope.launch {
+            val episode = repository.episodeView(episodeId)?.episode ?: return@launch
+            if (_selectedEpisode.value == null) {
+                _selectedEpisode.value = episode
+            }
+        }
+    }
+
     fun loadEpisodeChapters(episode: Episode?) = chaptersController.load(episode)
 
     fun refreshRecentEpisodes() = recentController.refresh()

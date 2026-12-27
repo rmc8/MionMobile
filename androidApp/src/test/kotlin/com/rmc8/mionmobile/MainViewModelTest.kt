@@ -117,6 +117,23 @@ class MainViewModelTest {
     }
 
     @Test
+    fun restoreSelectedEpisodeRestoresWhenSelectionIsMissing() {
+        val viewModel = MainViewModel(app)
+        val episodes = seedLibrary(viewModel)
+        val first = episodes.first { it.title == "Ep One" }
+        val second = episodes.first { it.title == "Ep Two" }
+
+        assertNull(viewModel.selectedEpisode.value)
+        viewModel.restoreSelectedEpisode(first.id)
+        waitUntil { viewModel.selectedEpisode.value?.id == first.id }
+
+        viewModel.playEpisodeAt(second)
+        viewModel.restoreSelectedEpisode(first.id)
+        idleMain()
+        assertEquals(second.id, viewModel.selectedEpisode.value?.id)
+    }
+
+    @Test
     fun selectionPendingSeekAndQueueOperationsUpdateState() {
         val viewModel = MainViewModel(app)
         val episodes = seedLibrary(viewModel)

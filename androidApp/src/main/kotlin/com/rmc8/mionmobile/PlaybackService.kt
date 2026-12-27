@@ -5,9 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -35,6 +39,9 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var volumeBoostDb = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var retryAttempts = 0
+    private var lastRetryAtMs = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -62,6 +69,36 @@ class PlaybackService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 PlaybackStateHolder.isPlaying = isPlaying
                 MionWidgetProvider.updateAll(this@PlaybackService)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!player.playWhenReady) return
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastRetryAtMs > ERROR_RETRY_WINDOW_MS) retryAttempts = 0
+                if (retryAttempts >= MAX_ERROR_RETRIES) return
+                retryAttempts++
+                lastRetryAtMs = now
+                val position = player.currentPosition.coerceAtLeast(0L)
+                val mediaId = player.currentMediaItem?.mediaId
+                mainHandler.postDelayed(
+                    {
+                        if (player.playWhenReady &&
+                            player.currentMediaItem?.mediaId == mediaId &&
+                            mediaId != null
+                        ) {
+                            runCatching {
+                                player.seekTo(position)
+                                player.prepare()
+                                player.playWhenReady = true
+                            }
+                        }
+                    },
+                    ERROR_RETRY_DELAY_MS * retryAttempts,
+                )
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) retryAttempts = 0
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -176,6 +213,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null
         mediaSession?.run {
@@ -193,6 +231,9 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_ADD_BOOKMARK = "com.rmc8.mionmobile.ADD_BOOKMARK"
         const val EXTRA_ENABLED = "enabled"
         const val EXTRA_DB = "db"
+        private const val MAX_ERROR_RETRIES = 3
+        private const val ERROR_RETRY_DELAY_MS = 1_500L
+        private const val ERROR_RETRY_WINDOW_MS = 60_000L
     }
 }
 

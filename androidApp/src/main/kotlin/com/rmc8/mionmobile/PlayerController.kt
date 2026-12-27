@@ -13,9 +13,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +28,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -211,39 +207,16 @@ private fun PlayerConnectionEffect(
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         var activeController: MediaController? = null
-        val mainHandler = Handler(Looper.getMainLooper())
-        var retryAttempts = 0
-        var lastRetryAtMs = 0L
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 controller.isPlaying = playing
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                val mc = activeController ?: return
-                val episodeId = controller.currentEpisode?.id ?: return
-                if (!mc.playWhenReady) return
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastRetryAtMs > ERROR_RETRY_WINDOW_MS) retryAttempts = 0
-                if (retryAttempts >= MAX_ERROR_RETRIES) return
-                retryAttempts++
-                lastRetryAtMs = now
-                val position = mc.currentPosition.coerceAtLeast(0L)
-                mainHandler.postDelayed(
-                    {
-                        if (activeController === mc &&
-                            controller.currentEpisode?.id == episodeId &&
-                            mc.playWhenReady
-                        ) {
-                            runCatching {
-                                mc.seekTo(position)
-                                mc.prepare()
-                                mc.playWhenReady = true
-                            }
-                        }
-                    },
-                    ERROR_RETRY_DELAY_MS * retryAttempts,
-                )
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val episodeId = mediaItem?.mediaId?.toLongOrNull() ?: return
+                if (controller.currentEpisode?.id != episodeId) {
+                    viewModel.restoreSelectedEpisode(episodeId)
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -265,22 +238,21 @@ private fun PlayerConnectionEffect(
                     mc.addListener(listener)
                     controller.isPlaying = mc.isPlaying
                     controller.mediaController = mc
+                    val playingId = mc.currentMediaItem?.mediaId?.toLongOrNull()
+                    if (playingId != null && controller.currentEpisode?.id != playingId) {
+                        viewModel.restoreSelectedEpisode(playingId)
+                    }
                 }
             },
             ContextCompat.getMainExecutor(context),
         )
         onDispose {
-            mainHandler.removeCallbacksAndMessages(null)
             activeController?.removeListener(listener)
             MediaController.releaseFuture(future)
             controller.mediaController = null
         }
     }
 }
-
-private const val MAX_ERROR_RETRIES = 3
-private const val ERROR_RETRY_DELAY_MS = 1_500L
-private const val ERROR_RETRY_WINDOW_MS = 60_000L
 
 @Composable
 private fun PlayerBluetoothEffect(
@@ -374,10 +346,14 @@ private fun PlayerMediaSetupEffect(
     LaunchedEffect(selectedEpisode?.id, controller.mediaController, playRequestId) {
         val active = controller.mediaController ?: return@LaunchedEffect
         val episode = selectedEpisode ?: run {
-            active.stop()
-            active.clearMediaItems()
-            controller.positionMs = 0L
-            controller.durationMs = 0L
+            // The service can outlive the activity. Do not stop an existing media item just
+            // because the UI has no selection yet (for example after activity recreation).
+            if (active.mediaItemCount == 0) {
+                active.stop()
+                active.clearMediaItems()
+                controller.positionMs = 0L
+                controller.durationMs = 0L
+            }
             return@LaunchedEffect
         }
         val currentId = active.currentMediaItem?.mediaId
