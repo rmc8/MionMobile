@@ -13,6 +13,9 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -142,6 +147,7 @@ internal fun rememberPlayerController(
     playbackSettings: PlaybackSettings,
 ): PlayerController {
     val context = LocalContext.current
+    val playRequestId by viewModel.playRequestId.collectAsStateWithLifecycle()
     val controller = remember(viewModel) {
         PlayerController(saveProgress = viewModel::saveProgress)
     }
@@ -159,7 +165,7 @@ internal fun rememberPlayerController(
         autoPlay = playbackSettings.bluetoothAutoPlay,
     )
     PlayerProgressSavingEffect(selectedEpisode, controller, viewModel)
-    PlayerMediaSetupEffect(selectedEpisode, controller, viewModel, playbackSettings)
+    PlayerMediaSetupEffect(selectedEpisode, controller, viewModel, playbackSettings, playRequestId)
     PlayerTickEffect(selectedEpisode, controller, viewModel, playbackSettings.skipOutroSeconds)
     return controller
 }
@@ -205,9 +211,39 @@ private fun PlayerConnectionEffect(
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         var activeController: MediaController? = null
+        val mainHandler = Handler(Looper.getMainLooper())
+        var retryAttempts = 0
+        var lastRetryAtMs = 0L
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 controller.isPlaying = playing
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val mc = activeController ?: return
+                val episodeId = controller.currentEpisode?.id ?: return
+                if (!mc.playWhenReady) return
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastRetryAtMs > ERROR_RETRY_WINDOW_MS) retryAttempts = 0
+                if (retryAttempts >= MAX_ERROR_RETRIES) return
+                retryAttempts++
+                lastRetryAtMs = now
+                val position = mc.currentPosition.coerceAtLeast(0L)
+                mainHandler.postDelayed(
+                    {
+                        if (activeController === mc &&
+                            controller.currentEpisode?.id == episodeId &&
+                            mc.playWhenReady
+                        ) {
+                            runCatching {
+                                mc.seekTo(position)
+                                mc.prepare()
+                                mc.playWhenReady = true
+                            }
+                        }
+                    },
+                    ERROR_RETRY_DELAY_MS * retryAttempts,
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -234,12 +270,17 @@ private fun PlayerConnectionEffect(
             ContextCompat.getMainExecutor(context),
         )
         onDispose {
+            mainHandler.removeCallbacksAndMessages(null)
             activeController?.removeListener(listener)
             MediaController.releaseFuture(future)
             controller.mediaController = null
         }
     }
 }
+
+private const val MAX_ERROR_RETRIES = 3
+private const val ERROR_RETRY_DELAY_MS = 1_500L
+private const val ERROR_RETRY_WINDOW_MS = 60_000L
 
 @Composable
 private fun PlayerBluetoothEffect(
@@ -250,29 +291,8 @@ private fun PlayerBluetoothEffect(
 ) {
     DisposableEffect(context, controller.mediaController, autoPause, autoPlay) {
         val active = controller.mediaController ?: return@DisposableEffect onDispose { }
-        val noisyReceiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    AudioManager.ACTION_AUDIO_BECOMING_NOISY -> if (autoPause) active.playWhenReady = false
-                    Intent.ACTION_HEADSET_PLUG -> {
-                        val state = intent.getIntExtra("state", 0)
-                        if (state == 0 && autoPause) active.playWhenReady = false
-                    }
-                }
-            }
-        }
-        val registerNoisy = runCatching {
-            ContextCompat.registerReceiver(
-                context,
-                noisyReceiver,
-                IntentFilter().apply {
-                    addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-                    addAction(Intent.ACTION_HEADSET_PLUG)
-                },
-                ContextCompat.RECEIVER_EXPORTED,
-            )
-        }.isSuccess
-
+        // Wired/headset unplug is handled by ExoPlayer's handleAudioBecomingNoisy. Registering a
+        // second noisy receiver here could pause playback on spurious route-change broadcasts.
         val bluetoothReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action != BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED) return
@@ -283,7 +303,11 @@ private fun PlayerBluetoothEffect(
                     }
 
                     state == BluetoothProfile.STATE_DISCONNECTED && autoPause -> {
-                        active.playWhenReady = false
+                        // Only pause if no other external audio output is still active; otherwise a
+                        // disconnect of an unrelated headset would stop active playback.
+                        if (!hasExternalAudioOutput(context)) {
+                            active.playWhenReady = false
+                        }
                     }
                 }
             }
@@ -300,10 +324,26 @@ private fun PlayerBluetoothEffect(
         }.isSuccess
 
         onDispose {
-            if (registerNoisy) runCatching { context.unregisterReceiver(noisyReceiver) }
             if (registerBluetooth) runCatching { context.unregisterReceiver(bluetoothReceiver) }
         }
     }
+}
+
+private fun hasExternalAudioOutput(context: Context): Boolean {
+    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+    val externalTypes = setOf(
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_HEARING_AID,
+    )
+    return runCatching {
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in externalTypes }
+    }.getOrDefault(false)
 }
 
 @Composable
@@ -329,8 +369,9 @@ private fun PlayerMediaSetupEffect(
     controller: PlayerController,
     viewModel: MainViewModel,
     playbackSettings: PlaybackSettings,
+    playRequestId: Long,
 ) {
-    LaunchedEffect(selectedEpisode?.id, controller.mediaController) {
+    LaunchedEffect(selectedEpisode?.id, controller.mediaController, playRequestId) {
         val active = controller.mediaController ?: return@LaunchedEffect
         val episode = selectedEpisode ?: run {
             active.stop()

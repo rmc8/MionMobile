@@ -162,6 +162,9 @@ class GpodderSyncTest {
             this.progress[progress.episodeId] = progress
         }
 
+        override suspend fun listEpisodeSyncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState> =
+            listEpisodeSyncStates(0L).filter { it.episodeId in episodeIds }
+
         override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> =
             progress.values.filter { it.updatedAt >= sinceMs }.mapNotNull { p ->
                 val ep = episodes.firstOrNull { it.id == p.episodeId } ?: return@mapNotNull null
@@ -240,6 +243,7 @@ class GpodderSyncTest {
         override suspend fun deletePlaylist(playlistId: Long) {}
         override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) {}
         override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {}
+        override suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>) {}
         override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = emptyList()
         override suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean) {}
         override suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean) {
@@ -465,12 +469,14 @@ class GpodderSyncTest {
             config = validConfig(),
             lastSyncAtMs = 1_700_000_000_000L,
             knownSubscriptions = setOf("https://feed.example/remove.xml", "https://feed.example/stale.xml"),
-            serverCursorSeconds = 1_700_000_000L,
+            subscriptionCursorSeconds = 1_700_000_000L,
+            actionCursorSeconds = 1_700_000_000L,
         ).getOrThrow()
 
         assertEquals(1_700_000_000L, client.lastSubsSinceSeconds)
         assertEquals(1_700_000_000L, client.lastActionsSinceSeconds)
-        assertEquals(1_700_000_200L, report.serverCursorSeconds)
+        assertEquals(1_700_000_100L, report.subscriptionCursorSeconds)
+        assertEquals(1_700_000_200L, report.actionCursorSeconds)
         assertEquals(1, report.addedSubscriptions)
         assertEquals(1, report.removedSubscriptions)
         assertEquals(2, report.uploadedSubscriptions)
@@ -558,6 +564,40 @@ class GpodderSyncTest {
     }
 
     @Test
+    fun failedRemoteSubscriptionAddsAreRetriedOnNextSync() = runTest {
+        val store = MinimalGpodderStore()
+        var failFetch = true
+        val repository = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String): ParsedFeed {
+                if (failFetch) throw IllegalStateException("feed unavailable")
+                return feedFor(url, "Podcast", "https://cdn/episode.mp3")
+            }
+        })
+        val feedUrl = "https://feed.example/remote.xml"
+        val client = FakeGpodderClient(
+            subscriptionDelta = Result.success(GpodderSubscriptionDelta(add = listOf(feedUrl))),
+        )
+        val service = GpodderSyncService(repository, client)
+
+        val first = service.sync(validConfig(), 0L, emptySet()).getOrThrow()
+        assertEquals(0, first.addedSubscriptions)
+        assertEquals(setOf(feedUrl), first.pendingSubscriptionAdds)
+
+        // Server no longer returns the add because the cursor advanced, but the pending URL is retried.
+        client.subscriptionDelta = Result.success(GpodderSubscriptionDelta())
+        failFetch = false
+        val second = service.sync(
+            validConfig(),
+            0L,
+            emptySet(),
+            pendingSubscriptionAdds = first.pendingSubscriptionAdds,
+        ).getOrThrow()
+        assertEquals(1, second.addedSubscriptions)
+        assertTrue(second.pendingSubscriptionAdds.isEmpty())
+        assertEquals(listOf(feedUrl), repository.podcasts.value.map { it.feedUrl })
+    }
+
+    @Test
     fun syncUsesServerCursorAndReturnsLatestServerTimestamp() = runTest {
         val store = MinimalGpodderStore()
         val repository = LibraryRepository(store, object : RssFetcher {
@@ -573,11 +613,13 @@ class GpodderSyncTest {
             validConfig(),
             999_000L,
             emptySet(),
-            serverCursorSeconds = 400L,
+            subscriptionCursorSeconds = 400L,
+            actionCursorSeconds = 400L,
         ).getOrThrow()
 
         assertEquals(400L, client.lastSubsSinceSeconds)
         assertEquals(400L, client.lastActionsSinceSeconds)
-        assertEquals(600L, report.serverCursorSeconds)
+        assertEquals(500L, report.subscriptionCursorSeconds)
+        assertEquals(600L, report.actionCursorSeconds)
     }
 }

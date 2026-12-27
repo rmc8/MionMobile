@@ -166,6 +166,24 @@ internal fun removePlaylist(db: SQLiteDatabase, playlistId: Long) {
     }
 }
 
+internal fun reorderPlaylistItems(db: SQLiteDatabase, playlistId: Long, episodeIds: List<Long>) {
+    db.beginTransaction()
+    try {
+        episodeIds.forEachIndexed { index, episodeId ->
+            val values = ContentValues().apply { put("position", index) }
+            db.update(
+                "playlist_items",
+                values,
+                "playlist_id = ? AND episode_id = ?",
+                arrayOf(playlistId.toString(), episodeId.toString()),
+            )
+        }
+        db.setTransactionSuccessful()
+    } finally {
+        db.endTransaction()
+    }
+}
+
 internal fun insertPlaylistItem(db: SQLiteDatabase, playlistId: Long, episodeId: Long, addedAt: Long) {
     val nextPos = db.rawQuery(
         "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?",

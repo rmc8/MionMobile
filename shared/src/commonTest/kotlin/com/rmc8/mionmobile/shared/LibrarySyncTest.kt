@@ -3,6 +3,7 @@ package com.rmc8.mionmobile.shared
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 class LibrarySyncTest {
     private val feed = ParsedFeed(
@@ -292,6 +293,22 @@ class LibrarySyncTest {
             return Result.success(Unit)
         }
 
+        val updatedBookmarkNotes = mutableListOf<Triple<Long, Long, String?>>()
+
+        override suspend fun updateBookmarkNote(
+            config: MionServerConfig,
+            episodeId: Long,
+            bookmarkId: Long,
+            note: String?,
+        ): Result<Unit> {
+            updatedBookmarkNotes += Triple(episodeId, bookmarkId, note)
+            val index = remoteBookmarks.indexOfFirst { it.episodeId == episodeId && it.id == bookmarkId }
+            if (index >= 0) {
+                remoteBookmarks[index] = remoteBookmarks[index].copy(note = note)
+            }
+            return Result.success(Unit)
+        }
+
         override suspend fun deleteBookmark(
             config: MionServerConfig,
             episodeId: Long,
@@ -428,6 +445,25 @@ class LibrarySyncTest {
             unsubscribedPodcastIds += podcastRemoteId
             remotePodcasts = remotePodcasts.map {
                 if (it.id == podcastRemoteId) it.copy(subscribed = false) else it
+            }
+            return Result.success(Unit)
+        }
+
+        val favoritePodcastIds = mutableListOf<Long>()
+        val unfavoritePodcastIds = mutableListOf<Long>()
+
+        override suspend fun favoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit> {
+            favoritePodcastIds += podcastId
+            remotePodcasts = remotePodcasts.map {
+                if (it.id == podcastId) it.copy(isFavorited = true) else it
+            }
+            return Result.success(Unit)
+        }
+
+        override suspend fun unfavoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit> {
+            unfavoritePodcastIds += podcastId
+            remotePodcasts = remotePodcasts.map {
+                if (it.id == podcastId) it.copy(isFavorited = false) else it
             }
             return Result.success(Unit)
         }
@@ -1031,7 +1067,309 @@ class LibrarySyncTest {
     }
 
     @Test
-    fun outboxReplayStopsAtFirstFailureAndRetriesInOrder() = runTest {
+    fun playlistSyncMergesOrderBothWaysUsingOrderBaseline() = runTest {
+        val twoEpisodeFeed = ParsedFeed(
+            title = "Test Show",
+            author = "Host",
+            description = "desc",
+            imageUrl = null,
+            episodes = listOf(
+                ParsedEpisode("ep-1", "Episode 1", "https://example.com/1.mp3", 60, 1_700_000_000_000, null),
+                ParsedEpisode("ep-2", "Episode 2", "https://example.com/2.mp3", 60, 1_700_000_100_000, null),
+            ),
+        )
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = twoEpisodeFeed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val ep1 = repo.episodes(podcast.id).first { it.guid == "ep-1" }
+        val ep2 = repo.episodes(podcast.id).first { it.guid == "ep-2" }
+        val localPlaylist = repo.createPlaylist("Shared")
+        repo.addToPlaylist(localPlaylist.id, ep1.id)
+        repo.addToPlaylist(localPlaylist.id, ep2.id)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, "https://example.com/feed.xml", "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = listOf(
+                MionRemoteEpisode(101L, "ep-1", "https://example.com/1.mp3"),
+                MionRemoteEpisode(102L, "ep-2", "https://example.com/2.mp3"),
+            )
+            remotePlaylists = mutableListOf(MionRemotePlaylist(555L, "Shared"))
+            remotePlaylistItems[555L] = mutableListOf(101L, 102L)
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(config, lastSyncAtMs = 0L).getOrThrow()
+        assertEquals(mapOf(555L to listOf(101L, 102L)), first.playlistOrderBaseline)
+
+        // Remote reorders; local order is unchanged since baseline, so local adopts remote order.
+        client.remotePlaylistItems[555L] = mutableListOf(102L, 101L)
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 2_000L,
+            knownPlaylistRemoteIds = first.playlistRemoteIds,
+            knownPlaylistItemKeys = first.playlistItemBaseline,
+            knownPlaylistOrders = first.playlistOrderBaseline,
+        ).getOrThrow()
+        assertEquals(listOf(ep2.id, ep1.id), repo.playlistEpisodes(localPlaylist.id).map { it.episode.id })
+        assertEquals(mapOf(555L to listOf(102L, 101L)), second.playlistOrderBaseline)
+
+        // Local reorders; remote order is unchanged since baseline, so local pushes its order.
+        repo.reorderPlaylistItems(localPlaylist.id, listOf(ep1.id, ep2.id))
+        val third = service.sync(
+            config,
+            lastSyncAtMs = 3_000L,
+            knownPlaylistRemoteIds = second.playlistRemoteIds,
+            knownPlaylistItemKeys = second.playlistItemBaseline,
+            knownPlaylistOrders = second.playlistOrderBaseline,
+        ).getOrThrow()
+        assertEquals(listOf(101L, 102L), client.remotePlaylistItems[555L].orEmpty())
+        assertEquals(mapOf(555L to listOf(101L, 102L)), third.playlistOrderBaseline)
+    }
+
+    @Test
+    fun mionSyncPropagatesLocalBookmarkNoteClear() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        repo.setEpisodeRemoteId(podcast.feedUrl, episode.guid, 101L)
+        val bookmark = repo.addBookmarkAt(episode.id, 30L, "old note", 1_000L, recordOutbox = false)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, podcast.feedUrl, "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = listOf(MionRemoteEpisode(101L, episode.guid, episode.audioUrl))
+            remoteBookmarks += MionRemoteBookmark(7L, 101L, episode.guid, 30L, "old note", 1_000L, 1_000L)
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(
+            config,
+            lastSyncAtMs = 0L,
+            knownSubscriptions = setOf(podcast.feedUrl),
+            knownBookmarkKeys = setOf("101:30"),
+        ).getOrThrow()
+        assertEquals(setOf("101:30"), first.bookmarkNoteBaseline)
+
+        // Local user clears the note; the next sync sends PATCH with note=null.
+        repo.updateBookmarkNote(bookmark.id, null)
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 2_000L,
+            knownSubscriptions = setOf(podcast.feedUrl),
+            knownBookmarkKeys = first.bookmarkBaseline,
+            knownBookmarkNoteKeys = first.bookmarkNoteBaseline,
+        ).getOrThrow()
+
+        assertEquals(listOf<Triple<Long, Long, String?>>(Triple(101L, 7L, null)), client.updatedBookmarkNotes)
+        assertTrue(client.remoteBookmarks.single().note == null)
+        assertTrue(second.bookmarkNoteBaseline.isEmpty())
+    }
+
+    @Test
+    fun mionSyncMergesPodcastFavoritesBothWaysFromEmptyBaseline() = runTest {
+        val twoPodcastFeed = ParsedFeed(
+            title = "Show",
+            author = "Host",
+            description = "desc",
+            imageUrl = null,
+            episodes = listOf(
+                ParsedEpisode("ep-1", "Episode 1", "https://example.com/1.mp3", 60, 1_700_000_000_000, null),
+            ),
+        )
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String): ParsedFeed = twoPodcastFeed
+        }, now = { 1_000L })
+        val feedA = "https://example.com/a.xml"
+        val feedB = "https://example.com/b.xml"
+        val podcastA = repo.addPodcast(feedA).getOrThrow()
+        val podcastB = repo.addPodcast(feedB).getOrThrow()
+        repo.setPodcastFavorited(podcastA.id, true)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, feedA, "Show A", null, null, isFavorited = false, subscribed = true, isLocal = false),
+                MionRemotePodcast(20L, feedB, "Show B", null, null, isFavorited = true, subscribed = true, isLocal = false),
+            )
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(config, lastSyncAtMs = 0L, knownFavoriteUrls = emptySet()).getOrThrow()
+
+        assertEquals(listOf(10L), client.favoritePodcastIds)
+        assertTrue(client.unfavoritePodcastIds.isEmpty())
+        assertEquals(setOf(feedA, feedB), first.favoritePodcastBaseline)
+        assertTrue(repo.podcasts.value.first { it.feedUrl == feedA }.isFavorited)
+        assertTrue(repo.podcasts.value.first { it.feedUrl == feedB }.isFavorited)
+        assertTrue(client.remotePodcasts.first { it.id == 10L }.isFavorited)
+
+        // Next sync: local removes A, remote removes B.
+        repo.setPodcastFavorited(podcastA.id, false)
+        client.remotePodcasts = client.remotePodcasts.map {
+            if (it.id == 20L) it.copy(isFavorited = false) else it
+        }
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 2_000L,
+            knownSubscriptions = setOf(feedA, feedB),
+            knownFavoriteUrls = first.favoritePodcastBaseline,
+        ).getOrThrow()
+
+        assertEquals(listOf(10L), client.unfavoritePodcastIds)
+        assertTrue(second.favoritePodcastBaseline.isEmpty())
+        assertFalse(repo.podcasts.value.first { it.feedUrl == feedA }.isFavorited)
+        assertFalse(repo.podcasts.value.first { it.feedUrl == feedB }.isFavorited)
+        assertFalse(client.remotePodcasts.first { it.id == 10L }.isFavorited)
+    }
+
+    @Test
+    fun playlistSyncMergesRemoteItemChangesUsingItemBaseline() = runTest {
+        val twoEpisodeFeed = ParsedFeed(
+            title = "Test Show",
+            author = "Host",
+            description = "desc",
+            imageUrl = null,
+            episodes = listOf(
+                ParsedEpisode("ep-1", "Episode 1", "https://example.com/1.mp3", 60, 1_700_000_000_000, null),
+                ParsedEpisode("ep-2", "Episode 2", "https://example.com/2.mp3", 60, 1_700_000_100_000, null),
+            ),
+        )
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = twoEpisodeFeed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val ep1 = repo.episodes(podcast.id).first { it.guid == "ep-1" }
+        val ep2 = repo.episodes(podcast.id).first { it.guid == "ep-2" }
+        val localPlaylist = repo.createPlaylist("Shared")
+        repo.addToPlaylist(localPlaylist.id, ep1.id)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, "https://example.com/feed.xml", "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = listOf(
+                MionRemoteEpisode(101L, "ep-1", "https://example.com/1.mp3"),
+                MionRemoteEpisode(102L, "ep-2", "https://example.com/2.mp3"),
+            )
+            remotePlaylists = mutableListOf(MionRemotePlaylist(555L, "Shared"))
+            remotePlaylistItems[555L] = mutableListOf(101L)
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(config, lastSyncAtMs = 0L).getOrThrow()
+        assertEquals(setOf("555:101"), first.playlistItemBaseline)
+
+        // Remote adds ep2 and removes ep1.
+        client.remotePlaylistItems[555L] = mutableListOf(102L)
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 2_000L,
+            knownPlaylistRemoteIds = first.playlistRemoteIds,
+            knownPlaylistItemKeys = first.playlistItemBaseline,
+        ).getOrThrow()
+        assertEquals(setOf(ep2.id), repo.playlistEpisodes(localPlaylist.id).map { it.episode.id }.toSet())
+        assertEquals(setOf("555:102"), second.playlistItemBaseline)
+
+        // Local re-adds ep1; it is pushed back to the remote playlist.
+        repo.addToPlaylist(localPlaylist.id, ep1.id)
+        val third = service.sync(
+            config,
+            lastSyncAtMs = 3_000L,
+            knownPlaylistRemoteIds = second.playlistRemoteIds,
+            knownPlaylistItemKeys = second.playlistItemBaseline,
+        ).getOrThrow()
+        assertEquals(setOf(101L, 102L), client.remotePlaylistItems[555L].orEmpty().toSet())
+        assertEquals(setOf("555:101", "555:102"), third.playlistItemBaseline)
+    }
+
+    @Test
+    fun queueSyncKeepsUnmappedLocalEntriesInPlace() = runTest {
+        val threeEpisodeFeed = ParsedFeed(
+            title = "Test Show",
+            author = "Host",
+            description = "desc",
+            imageUrl = null,
+            episodes = listOf(
+                ParsedEpisode("ep-1", "Episode 1", "https://example.com/1.mp3", 60, 1_700_000_000_000, null),
+                ParsedEpisode("ep-2", "Episode 2", "https://example.com/2.mp3", 60, 1_700_000_100_000, null),
+                ParsedEpisode("ep-3", "Episode 3", "https://example.com/3.mp3", 60, 1_700_000_200_000, null),
+            ),
+        )
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = threeEpisodeFeed
+        }, now = { 1_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val ep1 = repo.episodes(podcast.id).first { it.guid == "ep-1" }
+        val ep2 = repo.episodes(podcast.id).first { it.guid == "ep-2" }
+        val ep3 = repo.episodes(podcast.id).first { it.guid == "ep-3" }
+        repo.setEpisodeRemoteId(podcast.feedUrl, "ep-1", 101L)
+        repo.setEpisodeRemoteId(podcast.feedUrl, "ep-2", 102L)
+        repo.enqueue(ep3.id)
+        repo.enqueue(ep1.id)
+        repo.enqueue(ep2.id)
+
+        val client = FakeMionClient().apply { remoteQueueIds = mutableListOf(101L, 102L) }
+        val service = MionLibrarySyncService(repo, client)
+        val report = service.sync(
+            MionServerConfig("https://mion.example.com", "key"),
+            lastSyncAtMs = 0L,
+            queueRemoteIds = listOf(101L, 102L),
+        ).getOrThrow()
+
+        assertEquals(listOf(ep3.id, ep1.id, ep2.id), repo.queue().map { it.episode.id })
+        assertEquals(listOf(101L, 102L), report.queueRemoteIds)
+    }
+
+    @Test
+    fun mionSyncRetainsPendingProgressUntilEpisodeIsMapped() = runTest {
+        val store = FakeStore()
+        val repo = LibraryRepository(store, object : RssFetcher {
+            override suspend fun fetch(url: String) = feed
+        }, now = { 5_000L })
+        val podcast = repo.addPodcast("https://example.com/feed.xml").getOrThrow()
+        val episode = repo.episodes(podcast.id).single()
+        repo.saveProgress(episode.id, 12_000L, 60_000L)
+
+        val client = FakeMionClient().apply {
+            remotePodcasts = listOf(
+                MionRemotePodcast(10L, "https://example.com/feed.xml", "Test Show", null, null, false, true, false),
+            )
+            remoteEpisodes = emptyList()
+        }
+        val service = MionLibrarySyncService(repo, client)
+        val config = MionServerConfig("https://mion.example.com", "key")
+
+        val first = service.sync(config, lastSyncAtMs = 0L).getOrThrow()
+        assertEquals(setOf(episode.id), first.pendingProgressEpisodeIds)
+        assertTrue(client.uploadedProgress.isEmpty())
+
+        client.remoteEpisodes = listOf(MionRemoteEpisode(101L, "ep-1", "https://example.com/1.mp3"))
+        val second = service.sync(
+            config,
+            lastSyncAtMs = 10_000L,
+            pendingProgressEpisodeIds = first.pendingProgressEpisodeIds,
+        ).getOrThrow()
+        assertEquals(1, second.uploadedProgress)
+        assertEquals(101L, client.uploadedProgress.single().episodeId)
+        assertTrue(second.pendingProgressEpisodeIds.isEmpty())
+    }
+
+    @Test
+    fun outboxReplayContinuesPastFailureAndRetriesFailedOperation() = runTest {
         val store = FakeStore()
         val repo = LibraryRepository(store, object : RssFetcher {
             override suspend fun fetch(url: String) = feed
@@ -1055,24 +1393,27 @@ class LibrarySyncTest {
         val client = FakeMionClient().apply { failOnCall = "unsubscribePodcast" }
         val config = MionServerConfig("https://mion.example.com", "key")
 
-        val error = runCatching { replayMionOutbox(repo, client, config) }.exceptionOrNull()
-        assertTrue(error is IllegalStateException)
-        assertEquals(listOf("unsubscribePodcast:500"), client.outboxCallLog)
+        val first = replayMionOutbox(repo, client, config)
+        assertEquals(1, first.replayed)
+        assertEquals(1, first.remaining)
+        assertEquals(
+            listOf("unsubscribePodcast:500", "importBookmarks:ep-1@30"),
+            client.outboxCallLog,
+        )
         val pending = repo.outboxOperations()
-        assertEquals(2, pending.size)
-        assertEquals(1, pending[0].attempts)
-        assertTrue(pending[0].lastError.orEmpty().contains("unsubscribePodcast failed"))
-        assertEquals(0, pending[1].attempts)
+        assertEquals(1, pending.size)
+        assertEquals(1, pending.first().attempts)
+        assertTrue(pending.first().lastError.orEmpty().contains("unsubscribePodcast failed"))
 
         client.failOnCall = null
         val retry = replayMionOutbox(repo, client, config)
-        assertEquals(2, retry.replayed)
+        assertEquals(1, retry.replayed)
         assertEquals(0, retry.remaining)
         assertEquals(
             listOf(
                 "unsubscribePodcast:500",
-                "unsubscribePodcast:500",
                 "importBookmarks:ep-1@30",
+                "unsubscribePodcast:500",
             ),
             client.outboxCallLog,
         )

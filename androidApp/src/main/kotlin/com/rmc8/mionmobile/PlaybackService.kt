@@ -51,6 +51,7 @@ class PlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(30_000L)
             .setMediaSourceFactory(DefaultMediaSourceFactory(MionHttpDataSourceFactory(this)))
             .build()
+        player.setWakeMode(C.WAKE_MODE_NETWORK)
         player.setSkipSilenceEnabled(prefs.getBoolean("mion-skip-silence", false))
         volumeBoostDb = prefs.getInt("mion-volume-boost-db", 0)
         player.addListener(object : Player.Listener {

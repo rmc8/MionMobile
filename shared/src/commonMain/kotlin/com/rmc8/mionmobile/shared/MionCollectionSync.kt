@@ -6,6 +6,7 @@ internal data class BookmarkSyncResult(
     val deletedLocal: Int,
     val deletedRemote: Int,
     val baseline: Set<String>,
+    val noteBaseline: Set<String> = emptySet(),
 )
 
 internal data class QueueSyncResult(
@@ -41,6 +42,7 @@ internal suspend fun syncMionBookmarks(
     client: MionClient,
     config: MionServerConfig,
     knownBookmarkKeys: Set<String>,
+    knownBookmarkNoteKeys: Set<String> = emptySet(),
 ): BookmarkSyncResult {
     val remoteAll = client.fetchBookmarks(config).getOrThrow()
     val remoteByKey = LinkedHashMap<String, MionRemoteBookmark>()
@@ -59,6 +61,7 @@ internal suspend fun syncMionBookmarks(
     val diff = computeSyncDiff(localByKey.keys, remoteByKey.keys, knownBookmarkKeys)
     val nextBaseline = knownBookmarkKeys.toMutableSet()
     nextBaseline.addAll(localByKey.keys.intersect(remoteByKey.keys))
+    val nextNoteBaseline = mutableSetOf<String>()
 
     var appliedRemote = 0
     var deletedLocal = 0
@@ -82,6 +85,7 @@ internal suspend fun syncMionBookmarks(
         )
         appliedRemote++
         nextBaseline.add(key)
+        if (!remote.note.isNullOrBlank()) nextNoteBaseline.add(key)
     }
 
     for (key in diff.remoteRemoved) {
@@ -92,12 +96,14 @@ internal suspend fun syncMionBookmarks(
             deletedLocal++
         }
         nextBaseline.remove(key)
+        nextNoteBaseline.remove(key)
     }
 
     val localAddedKeysToUpload = mutableListOf<String>()
     for (key in diff.localAdded) {
         if (key in remoteByKey) {
             nextBaseline.add(key)
+            if (!localByKey[key]?.note.isNullOrBlank()) nextNoteBaseline.add(key)
             continue
         }
         val local = localByKey[key] ?: continue
@@ -107,6 +113,7 @@ internal suspend fun syncMionBookmarks(
             note = local.note,
         )
         localAddedKeysToUpload += key
+        if (!local.note.isNullOrBlank()) nextNoteBaseline.add(key)
     }
 
     for (key in localByKey.keys.intersect(remoteByKey.keys)) {
@@ -114,14 +121,24 @@ internal suspend fun syncMionBookmarks(
         val remote = remoteByKey[key] ?: continue
         val localNote = local.note?.trim().orEmpty()
         val remoteNote = remote.note?.trim().orEmpty()
-        if (localNote.isNotEmpty() && remoteNote.isEmpty()) {
+        if (localNote.isNotEmpty() && localNote != remoteNote) {
+            // Local edits win on conflicting notes so both sides converge.
             toImport += MionBookmarkImport(
                 episodeGuid = local.episodeGuid,
                 positionSeconds = local.positionSeconds,
                 note = local.note,
             )
-        } else if (localNote.isEmpty() && remoteNote.isNotEmpty() && local.id > 0L) {
-            repository.updateBookmarkNote(local.id, remote.note)
+            nextNoteBaseline.add(key)
+        } else if (localNote.isEmpty() && remoteNote.isNotEmpty()) {
+            if (key in knownBookmarkNoteKeys) {
+                // The baseline had a note and it is now empty locally: propagate the clear.
+                client.updateBookmarkNote(config, remote.episodeId, remote.id, null).getOrThrow()
+            } else if (local.id > 0L) {
+                repository.updateBookmarkNote(local.id, remote.note)
+                nextNoteBaseline.add(key)
+            }
+        } else if (localNote.isNotEmpty() && localNote == remoteNote) {
+            nextNoteBaseline.add(key)
         }
     }
 
@@ -138,6 +155,7 @@ internal suspend fun syncMionBookmarks(
             deletedRemote++
         }
         nextBaseline.remove(key)
+        nextNoteBaseline.remove(key)
     }
 
     return BookmarkSyncResult(
@@ -146,6 +164,7 @@ internal suspend fun syncMionBookmarks(
         deletedLocal = deletedLocal,
         deletedRemote = deletedRemote,
         baseline = nextBaseline,
+        noteBaseline = nextNoteBaseline,
     )
 }
 
@@ -270,12 +289,26 @@ internal suspend fun syncMionQueue(
         remoteMappedIds
     }
 
-    val unmappedLocalIds = localQueue.filter { repository.episodeRemoteId(it.episode.id) == null }
-        .map { it.episode.id }
     val desiredLocalIds = targetRemoteIds.mapNotNull { repository.findEpisodeIdByRemoteId(it) }
-    val fullLocalOrder = desiredLocalIds + unmappedLocalIds
-    if (localQueue.map { it.episode.id } != fullLocalOrder) {
-        repository.reorderQueue(fullLocalOrder, recordOutbox = false)
+    val currentQueueIds = localQueue.map { it.episode.id }
+    val remoteIdByLocalId = currentQueueIds.associateWith { repository.episodeRemoteId(it) }
+    val mergedLocalOrder = mutableListOf<Long>()
+    var desiredIndex = 0
+    for (episodeId in currentQueueIds) {
+        if (remoteIdByLocalId[episodeId] == null) {
+            // Keep unmapped local entries at their existing slot instead of pushing them to the end.
+            mergedLocalOrder += episodeId
+        } else if (desiredIndex < desiredLocalIds.size) {
+            val next = desiredLocalIds[desiredIndex++]
+            if (next !in mergedLocalOrder) mergedLocalOrder += next
+        }
+    }
+    while (desiredIndex < desiredLocalIds.size) {
+        val next = desiredLocalIds[desiredIndex++]
+        if (next !in mergedLocalOrder) mergedLocalOrder += next
+    }
+    if (currentQueueIds != mergedLocalOrder) {
+        repository.reorderQueue(mergedLocalOrder, recordOutbox = false)
     }
 
     if (localChanged) {
@@ -307,32 +340,52 @@ internal data class PlaylistSyncResult(
     val remoteIds: Set<Long>,
     val deletedLocal: Int = 0,
     val deletedRemote: Int = 0,
+    val itemBaseline: Set<String> = emptySet(),
+    val orderBaseline: Map<Long, List<Long>> = emptyMap(),
 )
+
+private fun playlistItemKey(playlistRemoteId: Long, remoteEpisodeId: Long): String =
+    "$playlistRemoteId:$remoteEpisodeId"
 
 internal suspend fun syncMionPlaylists(
     repository: LibraryRepository,
     client: MionClient,
     config: MionServerConfig,
     knownPlaylistRemoteIds: Set<Long> = emptySet(),
+    knownPlaylistItemKeys: Set<String> = emptySet(),
+    knownPlaylistOrders: Map<Long, List<Long>> = emptyMap(),
 ): PlaylistSyncResult {
     val remotePlaylists = client.fetchPlaylists(config).getOrThrow()
     val activeRemoteIds = remotePlaylists.map { it.id }.toMutableSet()
     val baseline = knownPlaylistRemoteIds.toMutableSet()
     val nextBaseline = mutableSetOf<Long>()
+    val nextItemBaseline = mutableSetOf<String>()
+    val nextOrderBaseline = mutableMapOf<Long, List<Long>>()
     val localInitial = repository.playlists()
     val localByRemoteId = localInitial.filter { it.remoteId != null }.associateBy { it.remoteId!! }
-    val localByName = localInitial.groupBy { it.name.trim() }
+    val localByName = localInitial.filter { it.remoteId == null }.groupBy { it.name.trim() }
+    val remoteByName = remotePlaylists.groupBy { it.name.trim() }
     val matchedLocalIds = mutableSetOf<Long>()
     var synced = 0
     var deletedLocal = 0
     var deletedRemote = 0
+    val itemBaselineByPlaylist = knownPlaylistItemKeys.mapNotNull { key ->
+        val separator = key.indexOf(':')
+        if (separator <= 0) return@mapNotNull null
+        val playlistId = key.substring(0, separator).toLongOrNull() ?: return@mapNotNull null
+        val episodeId = key.substring(separator + 1).toLongOrNull() ?: return@mapNotNull null
+        playlistId to episodeId
+    }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }.toMutableMap()
 
     for (remote in remotePlaylists) {
-        val local = localByRemoteId[remote.id]
-            ?: localByName[remote.name.trim()]?.firstOrNull { candidate ->
-                candidate.id !in matchedLocalIds &&
-                    (candidate.remoteId == null || candidate.remoteId == remote.id)
+        var local = localByRemoteId[remote.id]
+        if (local == null) {
+            val uniqueName = remoteByName[remote.name.trim()].orEmpty().size == 1
+            val candidates = localByName[remote.name.trim()].orEmpty().filter { candidate ->
+                candidate.id !in matchedLocalIds
             }
+            if (uniqueName && candidates.size == 1) local = candidates.single()
+        }
         if (local != null) {
             matchedLocalIds += local.id
             if (local.remoteId != remote.id) {
@@ -367,40 +420,87 @@ internal suspend fun syncMionPlaylists(
             matchedLocalIds += local.id
         }
         nextBaseline.remove(remoteId)
+        itemBaselineByPlaylist.remove(remoteId)
     }
 
     val localAfterRemote = repository.playlists()
     for (local in localAfterRemote) {
         val existingRemoteId = local.remoteId
-        val remoteId = if (existingRemoteId != null && existingRemoteId in activeRemoteIds) {
-            existingRemoteId
+        val reusedRemote = existingRemoteId != null && existingRemoteId in activeRemoteIds
+        val remoteId = if (reusedRemote) {
+            existingRemoteId!!
         } else {
             // Stale or missing remote IDs (for example after switching servers) are recreated,
             // never used to delete a local playlist.
-            existingRemoteId?.let { nextBaseline.remove(it) }
+            existingRemoteId?.let {
+                nextBaseline.remove(it)
+                itemBaselineByPlaylist.remove(it)
+            }
             val created = client.createPlaylist(config, local.name).getOrThrow()
             repository.setPlaylistRemoteId(local.id, created)
             activeRemoteIds.add(created)
             created
         }
-        val remoteItemIds = client.fetchPlaylistEpisodeIds(config, remoteId).getOrThrow()
-        val localRemoteIds = repository.playlistEpisodes(local.id)
+        val remoteItemIds = client.fetchPlaylistEpisodeIds(config, remoteId).getOrThrow().distinct()
+        val localEpisodeIds = repository.playlistEpisodes(local.id).map { it.episode.id }
+        val localRemoteIds = localEpisodeIds.mapNotNull { repository.episodeRemoteId(it) }.distinct()
+        val playlistBaseline = if (reusedRemote) itemBaselineByPlaylist[remoteId].orEmpty() else emptySet()
+        val diff = computeSyncDiff(localRemoteIds.toSet(), remoteItemIds.toSet(), playlistBaseline)
+
+        for (remoteEpisodeId in diff.remoteAdded) {
+            if (remoteEpisodeId !in remoteItemIds) continue
+            val localEpisodeId = repository.findEpisodeIdByRemoteId(remoteEpisodeId) ?: continue
+            if (localEpisodeId !in localEpisodeIds) {
+                repository.addToPlaylist(local.id, localEpisodeId)
+            }
+        }
+        for (remoteEpisodeId in diff.remoteRemoved) {
+            if (remoteEpisodeId in diff.localAdded) continue
+            val localEpisodeId = repository.findEpisodeIdByRemoteId(remoteEpisodeId) ?: continue
+            if (localEpisodeId in localEpisodeIds) {
+                repository.removeFromPlaylist(local.id, localEpisodeId)
+            }
+        }
+
+        val mergedRemoteIds = repository.playlistEpisodes(local.id)
             .mapNotNull { repository.episodeRemoteId(it.episode.id) }
             .distinct()
-        for (remoteItemId in remoteItemIds) {
-            if (remoteItemId !in localRemoteIds) {
-                client.removePlaylistItem(config, remoteId, remoteItemId).getOrThrow()
-            }
+        val mergedSet = mergedRemoteIds.toSet()
+        val remoteSet = remoteItemIds.toSet()
+        for (remoteEpisodeId in mergedSet - remoteSet) {
+            client.addPlaylistItem(config, remoteId, remoteEpisodeId).getOrThrow()
         }
-        for (remoteItemId in localRemoteIds) {
-            if (remoteItemId !in remoteItemIds) {
-                client.addPlaylistItem(config, remoteId, remoteItemId).getOrThrow()
-            }
+        for (remoteEpisodeId in remoteSet - mergedSet) {
+            // Unmapped remote items are left untouched on the server.
+            if (remoteEpisodeId in diff.remoteAdded) continue
+            client.removePlaylistItem(config, remoteId, remoteEpisodeId).getOrThrow()
         }
-        if (remoteItemIds.filter { it in localRemoteIds } != localRemoteIds) {
-            client.reorderPlaylist(config, remoteId, localRemoteIds).getOrThrow()
+
+        val knownOrder = if (reusedRemote) knownPlaylistOrders[remoteId] else null
+        val remoteMergedOrder = remoteItemIds.filter { it in mergedSet }
+        val commonWithBaseline = knownOrder.orEmpty().filter { it in mergedSet }
+        val localCommonOrder = mergedRemoteIds.filter { it in commonWithBaseline.toSet() }
+        val localReordered = commonWithBaseline.isNotEmpty() && localCommonOrder != commonWithBaseline
+        val finalOrder = if (!localReordered && knownOrder != null && remoteMergedOrder.isNotEmpty()) {
+            // Local order did not change since the last sync, so adopt the remote order.
+            remoteMergedOrder + mergedRemoteIds.filter { it !in remoteMergedOrder }
+        } else {
+            mergedRemoteIds
+        }
+        if (finalOrder != mergedRemoteIds) {
+            val unmappedLocalIds = localEpisodeIds.filter { repository.episodeRemoteId(it) == null }
+            val reorderedLocalIds = finalOrder.mapNotNull { repository.findEpisodeIdByRemoteId(it) } + unmappedLocalIds
+            repository.reorderPlaylistItems(local.id, reorderedLocalIds)
+        }
+        val desiredRemoteOrder = finalOrder + remoteItemIds.filter { it !in mergedSet }
+        if (remoteItemIds != desiredRemoteOrder) {
+            client.reorderPlaylist(config, remoteId, desiredRemoteOrder).getOrThrow()
         }
         nextBaseline.add(remoteId)
+        nextOrderBaseline[remoteId] = finalOrder
+        for (remoteEpisodeId in mergedSet) {
+            nextItemBaseline += playlistItemKey(remoteId, remoteEpisodeId)
+        }
         synced++
     }
 
@@ -409,5 +509,7 @@ internal suspend fun syncMionPlaylists(
         remoteIds = nextBaseline,
         deletedLocal = deletedLocal,
         deletedRemote = deletedRemote,
+        itemBaseline = nextItemBaseline,
+        orderBaseline = nextOrderBaseline,
     )
 }

@@ -118,6 +118,9 @@ internal class FakeStore : LibraryStore {
         if (reachedEnd) completedIds.add(progress.episodeId)
     }
 
+    override suspend fun listEpisodeSyncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState> =
+        listEpisodeSyncStates(0L).filter { it.episodeId in episodeIds }
+
     override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> =
         progress.values.filter { it.updatedAt >= sinceMs }.mapNotNull { p ->
             val ep = episodes.firstOrNull { it.id == p.episodeId } ?: return@mapNotNull null
@@ -384,6 +387,12 @@ internal class FakeStore : LibraryStore {
 
     override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
         playlistItems[playlistId]?.remove(episodeId)
+    }
+
+    override suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>) {
+        val existing = playlistItems[playlistId] ?: return
+        val ordered = episodeIds.filter { it in existing } + existing.filter { it !in episodeIds }
+        playlistItems[playlistId] = ordered.toMutableList()
     }
 
     override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> =

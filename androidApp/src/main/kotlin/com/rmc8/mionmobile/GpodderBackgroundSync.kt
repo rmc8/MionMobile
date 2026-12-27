@@ -54,6 +54,7 @@ class GpodderSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("mion-gpodder-background-sync", false)) return Result.success()
         val url = prefs.getString("gpodder-server-url", "").orEmpty().trim()
         val username = prefs.getString("gpodder-username", "").orEmpty().trim()
         val secret = prefs.getString("gpodder-secret", "").orEmpty().trim()
@@ -76,17 +77,28 @@ class GpodderSyncWorker(
         val known = prefs.getString("gpodder-known-subscriptions", "").orEmpty()
             .split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val lastSyncAt = prefs.getLong("gpodder-last-sync-ms", 0L)
-        val serverCursor = prefs.getLong("gpodder-server-cursor", 0L)
+        val (subscriptionCursor, actionCursor) = migrateLegacyGpodderCursor(prefs)
         val knownFavorites = prefs.getStringSet("gpodder-favorites-baseline", emptySet())?.toSet().orEmpty()
+        val pendingAdds = prefs.getStringSet("gpodder-pending-subscription-adds", emptySet())?.toSet().orEmpty()
         val syncStartedAt = currentTimeMillis()
-        return service.sync(config, lastSyncAt, known, serverCursor, knownFavorites).fold(
+        return service.sync(
+            config,
+            lastSyncAt,
+            known,
+            subscriptionCursorSeconds = subscriptionCursor,
+            actionCursorSeconds = actionCursor,
+            knownFavorites = knownFavorites,
+            pendingSubscriptionAdds = pendingAdds,
+        ).fold(
             onSuccess = { report ->
                 NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID)
                 prefs.edit()
                     .putString("gpodder-known-subscriptions", report.knownSubscriptions.sorted().joinToString("\n"))
                     .putLong("gpodder-last-sync-ms", syncStartedAt)
-                    .putLong("gpodder-server-cursor", report.serverCursorSeconds)
+                    .putLong("gpodder-subscription-cursor", report.subscriptionCursorSeconds)
+                    .putLong("gpodder-action-cursor", report.actionCursorSeconds)
                     .putStringSet("gpodder-favorites-baseline", report.favoriteBaseline.toSet())
+                    .putStringSet("gpodder-pending-subscription-adds", report.pendingSubscriptionAdds.toSet())
                     .apply()
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, true)
                 Result.success()
@@ -94,8 +106,12 @@ class GpodderSyncWorker(
             onFailure = { error ->
                 Log.w("GpodderSyncWorker", "gPodder background sync failed: ${error.message ?: error::class.simpleName}", error)
                 BackgroundStatus.record(applicationContext, BackgroundStatus.TASK_GPODDER, false)
-                notifyFailure()
-                Result.retry()
+                if (SyncRetryPolicy.shouldRetryImmediately(error)) {
+                    Result.retry()
+                } else {
+                    notifyFailure()
+                    Result.failure()
+                }
             },
         )
     }

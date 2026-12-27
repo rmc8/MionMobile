@@ -40,10 +40,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private var outboxStatusRefresh: (() -> Unit)? = null
     private val repository = LibraryRepository(
         store = createPlatformStore(File(application.filesDir, "mionmobile.db").absolutePath),
         fetcher = createRssFetcher(defaultUserAgent()),
-        onOutboxChanged = { MionBackgroundSync.scheduleImmediateRetry(application) },
+        onOutboxChanged = {
+            MionBackgroundSync.scheduleImmediateRetry(application)
+            outboxStatusRefresh?.invoke()
+        },
     )
     private val settingsStore = MionSettingsStore(application)
     private val prefs = application.getSharedPreferences("mion_prefs", android.content.Context.MODE_PRIVATE)
@@ -98,6 +102,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mionPendingOutboxError: StateFlow<String?> = mionSync.pendingOutboxError
     val mionCapabilities: StateFlow<com.rmc8.mionmobile.shared.MionCapabilities?> = mionSync.capabilities
     val mionRestoringBackup: StateFlow<Boolean> = mionSync.restoringBackup
+
+    init {
+        outboxStatusRefresh = { mionSync.refreshOutboxStatusAsync() }
+    }
 
     private val gpodderSync = GpodderSyncManager(
         context = application,
@@ -187,7 +195,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         getString = { resId -> application.getString(resId) },
         onMessage = { _message.value = it },
-        onSelectEpisode = { _selectedEpisode.value = it },
+        onSelectEpisode = { playEpisodeAt(it) },
         initialAutoPlay = queuePrefs.getBoolean("mion-queue-autoplay", true),
         onAutoPlayPersist = { next ->
             queuePrefs.edit().putBoolean("mion-queue-autoplay", next).apply()
@@ -249,6 +257,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingSeekMs = MutableStateFlow<Long?>(null)
     val pendingSeekMs: StateFlow<Long?> = _pendingSeekMs.asStateFlow()
 
+    private val _playRequestId = MutableStateFlow(0L)
+    val playRequestId: StateFlow<Long> = _playRequestId.asStateFlow()
+
     private val _allBookmarks = MutableStateFlow<List<BookmarkView>>(emptyList())
     val allBookmarks: StateFlow<List<BookmarkView>> = _allBookmarks.asStateFlow()
 
@@ -267,6 +278,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         podcasts = podcasts,
         scope = viewModelScope,
         onLibraryRestored = {
+            mionSync.clearSyncState()
+            gpodderSync.clearSyncState()
+            if (mionBackgroundSyncEnabled.value) mionSync.startEventStream()
             refreshStats()
             refreshRecentEpisodes()
             refreshHistory()
@@ -701,6 +715,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playEpisodeAt(episode: Episode, startPositionMs: Long? = null) {
         _pendingSeekMs.value = startPositionMs
+        _playRequestId.value += 1L
         _selectedEpisode.value = episode
     }
 
@@ -744,10 +759,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _episodes.value = repository.episodes(podcastId)
         }
-    }
-
-    fun selectEpisode(episode: Episode) {
-        _selectedEpisode.value = episode
     }
 
     suspend fun savedPositionMs(episodeId: Long): Long = repository.progress(episodeId)?.positionMs ?: 0L

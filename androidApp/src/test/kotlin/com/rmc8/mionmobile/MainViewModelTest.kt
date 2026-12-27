@@ -123,11 +123,20 @@ class MainViewModelTest {
         val first = episodes.first { it.title == "Ep One" }
         val second = episodes.first { it.title == "Ep Two" }
 
-        viewModel.selectEpisode(first)
+        viewModel.playEpisodeAt(first)
         assertEquals(first.id, viewModel.selectedEpisode.value?.id)
+        val requestBefore = viewModel.playRequestId.value
         viewModel.playEpisodeAt(second, startPositionMs = 12_345L)
         assertEquals(second.id, viewModel.selectedEpisode.value?.id)
+        assertEquals(requestBefore + 1L, viewModel.playRequestId.value)
         assertEquals(12_345L, viewModel.consumePendingSeekMs())
+        assertNull(viewModel.consumePendingSeekMs())
+
+        // Re-playing the same episode must still trigger a new load, and a stale seek must not leak.
+        viewModel.playEpisodeAt(second, startPositionMs = 0L)
+        val requestBeforeReplay = viewModel.playRequestId.value
+        viewModel.playEpisodeAt(second)
+        assertEquals(requestBeforeReplay + 1L, viewModel.playRequestId.value)
         assertNull(viewModel.consumePendingSeekMs())
 
         viewModel.enqueueEpisode(first.id)

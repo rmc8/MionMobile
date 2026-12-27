@@ -57,7 +57,7 @@ internal fun NewEpisodesNavEntry(
         swipeLeftAction = playbackSettings.swipeLeftAction,
         contentPadding = contentPadding,
         onLoadMore = viewModel::loadMoreRecentEpisodes,
-        onPlayEpisode = viewModel::selectEpisode,
+        onPlayEpisode = viewModel::playEpisodeAt,
         onEnqueue = { id -> viewModel.enqueueEpisode(id) },
         onPlayNext = { id -> viewModel.enqueueEpisode(id, playNext = true) },
         onToggleFavorite = { item ->
@@ -250,7 +250,8 @@ internal fun QueueNavEntry(
         playbackSpeed = player.playbackSpeed,
         selectedEpisodeId = selectedEpisodeId,
         contentPadding = contentPadding,
-        onPlay = viewModel::selectEpisode,
+        onPlay = viewModel::playEpisodeAt,
+        onPlayFromStart = { ep -> viewModel.playEpisodeAt(ep, startPositionMs = 0L) },
         onMove = viewModel::moveQueueItem,
         onShuffle = viewModel::shuffleQueue,
         onToggleAutoPlay = viewModel::toggleAutoPlay,

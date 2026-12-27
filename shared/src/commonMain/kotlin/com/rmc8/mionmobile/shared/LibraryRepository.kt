@@ -119,6 +119,9 @@ class LibraryRepository(
     suspend fun syncStatesSince(sinceMs: Long): List<EpisodeSyncState> =
         store.listEpisodeSyncStates(sinceMs.coerceAtLeast(0L))
 
+    suspend fun syncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState> =
+        if (episodeIds.isEmpty()) emptyList() else store.listEpisodeSyncStatesByIds(episodeIds.distinct())
+
     suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? =
         store.findEpisodeByUrls(podcastFeedUrl, episodeAudioUrl)
 
@@ -394,6 +397,10 @@ class LibraryRepository(
 
     suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) {
         store.removeFromPlaylist(playlistId, episodeId)
+    }
+
+    suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>) {
+        store.reorderPlaylistItems(playlistId, episodeIds)
     }
 
     suspend fun playlistEpisodes(playlistId: Long): List<EpisodeView> =

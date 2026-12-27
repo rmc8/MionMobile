@@ -1,5 +1,7 @@
 package com.rmc8.mionmobile.shared
 
+import kotlinx.coroutines.sync.withLock
+
 data class GpodderServerConfig(
     val baseUrl: String,
     val username: String,
@@ -84,7 +86,9 @@ data class GpodderSyncReport(
     val favoriteBaseline: Set<String> = emptySet(),
     val deletedLocalFavorites: Int = 0,
     val deletedRemoteFavorites: Int = 0,
-    val serverCursorSeconds: Long = 0L,
+    val subscriptionCursorSeconds: Long = 0L,
+    val actionCursorSeconds: Long = 0L,
+    val pendingSubscriptionAdds: Set<String> = emptySet(),
 )
 
 class GpodderSyncService(
@@ -97,6 +101,7 @@ class GpodderSyncService(
         val uploaded: Int,
         val localUrls: Set<String>,
         val cursorSeconds: Long? = null,
+        val pendingAdds: Set<String> = emptySet(),
     )
 
     private data class ActionSyncResult(
@@ -117,47 +122,62 @@ class GpodderSyncService(
         config: GpodderServerConfig,
         lastSyncAtMs: Long,
         knownSubscriptions: Set<String>,
-        serverCursorSeconds: Long = 0L,
+        subscriptionCursorSeconds: Long = 0L,
+        actionCursorSeconds: Long = 0L,
         knownFavorites: Set<String> = emptySet(),
-    ): Result<GpodderSyncReport> = runCatching {
-        require(config.isValid) { "Invalid gPodder configuration" }
-        val initialCursor = serverCursorSeconds.coerceAtLeast(0L)
-        val sinceSeconds = initialCursor
+        pendingSubscriptionAdds: Set<String> = emptySet(),
+    ): Result<GpodderSyncReport> = SyncLocks.gpodder.withLock {
+        runCatching {
+            require(config.isValid) { "Invalid gPodder configuration" }
+            val initialSubscriptionCursor = subscriptionCursorSeconds.coerceAtLeast(0L)
+            val initialActionCursor = actionCursorSeconds.coerceAtLeast(0L)
 
-        val subscriptions = syncSubscriptions(config, sinceSeconds, knownSubscriptions)
-        val actions = syncEpisodeActions(config, sinceSeconds, lastSyncAtMs)
-        val favorites = syncFavorites(config, knownFavorites)
-        val latestCursor = maxOf(
-            initialCursor,
-            subscriptions.cursorSeconds ?: 0L,
-            actions.cursorSeconds ?: 0L,
-        )
+            val subscriptions = syncSubscriptions(
+                config,
+                initialSubscriptionCursor,
+                knownSubscriptions,
+                pendingSubscriptionAdds,
+            )
+            val actions = syncEpisodeActions(config, initialActionCursor, lastSyncAtMs)
+            val favorites = syncFavorites(config, knownFavorites)
+            val subscriptionCursor = maxOf(
+                initialSubscriptionCursor,
+                subscriptions.cursorSeconds ?: 0L,
+            )
+            val actionCursor = maxOf(
+                initialActionCursor,
+                actions.cursorSeconds ?: 0L,
+            )
 
-        GpodderSyncReport(
-            addedSubscriptions = subscriptions.added,
-            removedSubscriptions = subscriptions.removed,
-            uploadedSubscriptions = subscriptions.uploaded,
-            uploadedActions = actions.uploaded,
-            appliedActions = actions.applied,
-            knownSubscriptions = subscriptions.localUrls,
-            uploadedFavorites = favorites.uploaded,
-            appliedFavorites = favorites.applied,
-            favoriteBaseline = favorites.baseline,
-            deletedLocalFavorites = favorites.deletedLocal,
-            deletedRemoteFavorites = favorites.deletedRemote,
-            serverCursorSeconds = latestCursor,
-        )
+            GpodderSyncReport(
+                addedSubscriptions = subscriptions.added,
+                removedSubscriptions = subscriptions.removed,
+                uploadedSubscriptions = subscriptions.uploaded,
+                uploadedActions = actions.uploaded,
+                appliedActions = actions.applied,
+                knownSubscriptions = subscriptions.localUrls,
+                uploadedFavorites = favorites.uploaded,
+                appliedFavorites = favorites.applied,
+                favoriteBaseline = favorites.baseline,
+                deletedLocalFavorites = favorites.deletedLocal,
+                deletedRemoteFavorites = favorites.deletedRemote,
+                subscriptionCursorSeconds = subscriptionCursor,
+                actionCursorSeconds = actionCursor,
+                pendingSubscriptionAdds = subscriptions.pendingAdds,
+            )
+        }
     }
 
     private suspend fun syncSubscriptions(
         config: GpodderServerConfig,
         sinceSeconds: Long,
         knownSubscriptions: Set<String>,
+        pendingSubscriptionAdds: Set<String>,
     ): SubscriptionSyncResult {
         val remoteDelta = client.fetchSubscriptionChanges(config, sinceSeconds).getOrThrow()
         val remoteAdds = remoteDelta.add.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val remoteRemoves = remoteDelta.remove.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val serverState = (knownSubscriptions - remoteRemoves) + remoteAdds
+        val serverState = (knownSubscriptions - remoteRemoves) + remoteAdds + pendingSubscriptionAdds
 
         var added = 0
         var removed = 0
@@ -166,15 +186,26 @@ class GpodderSyncService(
             repository.removePodcast(local.id, recordOutbox = false)
             removed++
         }
-        for (url in remoteAdds) {
+        val retryAdds = pendingSubscriptionAdds + remoteAdds
+        val failedAdds = mutableSetOf<String>()
+        for (url in retryAdds) {
+            if (url in remoteRemoves) continue
             if (repository.podcasts.value.none { it.feedUrl == url }) {
-                repository.addPodcast(url).onSuccess { added++ }
+                val result = repository.addPodcast(url)
+                if (result.isSuccess) {
+                    added++
+                } else {
+                    failedAdds += url
+                }
             }
         }
 
         val localUrls = repository.podcasts.value.map { it.feedUrl }.toSet()
+        val unresolvedAdds = failedAdds + (pendingSubscriptionAdds - remoteRemoves).filterTo(mutableSetOf()) {
+            it !in localUrls
+        }
         val pushAdd = localUrls - serverState
-        val pushRemove = serverState - localUrls
+        val pushRemove = (serverState - localUrls) - unresolvedAdds
         val uploadCursor = if (pushAdd.isNotEmpty() || pushRemove.isNotEmpty()) {
             client.uploadSubscriptionChanges(config, pushAdd.toList(), pushRemove.toList()).getOrThrow()
         } else {
@@ -186,6 +217,7 @@ class GpodderSyncService(
             uploaded = pushAdd.size + pushRemove.size,
             localUrls = localUrls,
             cursorSeconds = maxOf(remoteDelta.timestampSeconds ?: 0L, uploadCursor ?: 0L).takeIf { it > 0L },
+            pendingAdds = failedAdds,
         )
     }
 

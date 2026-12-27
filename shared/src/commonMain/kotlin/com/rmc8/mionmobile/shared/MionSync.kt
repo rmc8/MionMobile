@@ -1,5 +1,7 @@
 package com.rmc8.mionmobile.shared
 
+import kotlinx.coroutines.sync.withLock
+
 internal data class SyncSetDiff<T>(
     val localAdded: Set<T>,
     val localRemoved: Set<T>,
@@ -38,12 +40,18 @@ class MionLibrarySyncService(
         queueRemoteIds: List<Long> = emptyList(),
         knownSubscriptions: Set<String> = emptySet(),
         knownBookmarkKeys: Set<String> = emptySet(),
+        knownBookmarkNoteKeys: Set<String> = emptySet(),
         knownPlaylistRemoteIds: Set<Long> = emptySet(),
+        knownPlaylistItemKeys: Set<String> = emptySet(),
+        knownPlaylistOrders: Map<Long, List<Long>> = emptyMap(),
+        pendingProgressEpisodeIds: Set<Long> = emptySet(),
+        knownFavoriteUrls: Set<String> = emptySet(),
         deviceId: String = "mionmobile",
-    ): Result<MionLibrarySyncReport> = runCatching {
+    ): Result<MionLibrarySyncReport> = SyncLocks.mion.withLock {
+        runCatching {
         require(config.isValid) { "Invalid Mion configuration" }
         val outboxResult = replayMionOutbox(repository, client, config)
-        val subscriptionResult = syncSubscriptions(config, knownSubscriptions)
+        val subscriptionResult = syncSubscriptions(config, knownSubscriptions, knownFavoriteUrls)
         val remoteIdByFeed = subscriptionResult.remoteIdByFeed
         var mappedPodcasts = 0
         val localPodcasts = repository.podcasts.value
@@ -69,7 +77,9 @@ class MionLibrarySyncService(
             }
         }
 
-        val localStates = repository.syncStatesSince(lastSyncAtMs)
+        val sinceStates = repository.syncStatesSince(lastSyncAtMs)
+        val pendingStates = repository.syncStatesByIds(pendingProgressEpisodeIds.toList())
+        val localStates = (sinceStates + pendingStates).distinctBy { it.episodeId }
         val localStateById = localStates.associateBy { it.episodeId }
 
         val progressSnapshot = client.fetchProgress(config).getOrThrow()
@@ -113,9 +123,14 @@ class MionLibrarySyncService(
         }
 
         val updates = mutableListOf<MionProgressUpdate>()
+        val pendingProgress = mutableSetOf<Long>()
         for (state in localStates) {
             if (state.episodeId in overwrittenLocal) continue
-            val remoteEpisodeId = repository.episodeRemoteId(state.episodeId) ?: continue
+            val remoteEpisodeId = repository.episodeRemoteId(state.episodeId)
+            if (remoteEpisodeId == null) {
+                pendingProgress += state.episodeId
+                continue
+            }
             val durationMs = state.durationMs.takeIf { it > 0L } ?: (state.episodeDurationSeconds * 1000L)
             updates += MionProgressUpdate(
                 episodeId = remoteEpisodeId,
@@ -124,7 +139,7 @@ class MionLibrarySyncService(
                 listenedSeconds = 0L,
                 durationSeconds = (durationMs / 1000L).coerceAtLeast(0L),
                 finished = state.completed,
-                updateId = "mionmobile-$remoteEpisodeId-${state.updatedAt}",
+                updateId = "mionmobile-$remoteEpisodeId-${state.updatedAt}-${state.positionMs}-${state.completed}",
             )
         }
         if (updates.isNotEmpty()) {
@@ -135,10 +150,23 @@ class MionLibrarySyncService(
         val (importedListeningEvents, newListeningCursor) =
             pullMionListeningEvents(repository, client, config, listeningCursor, deviceId)
 
-        val bookmarkResult = syncMionBookmarks(repository, client, config, knownBookmarkKeys)
+        val bookmarkResult = syncMionBookmarks(
+            repository,
+            client,
+            config,
+            knownBookmarkKeys,
+            knownBookmarkNoteKeys,
+        )
 
         val queueResult = syncMionQueue(repository, client, config, queueRemoteIds)
-        val playlistResult = syncMionPlaylists(repository, client, config, knownPlaylistRemoteIds)
+        val playlistResult = syncMionPlaylists(
+            repository,
+            client,
+            config,
+            knownPlaylistRemoteIds,
+            knownPlaylistItemKeys,
+            knownPlaylistOrders,
+        )
 
         MionLibrarySyncReport(
             mappedPodcasts = mappedPodcasts,
@@ -150,6 +178,7 @@ class MionLibrarySyncService(
             deletedLocalPlaylists = playlistResult.deletedLocal,
             deletedRemotePlaylists = playlistResult.deletedRemote,
             playlistRemoteIds = playlistResult.remoteIds,
+            playlistItemBaseline = playlistResult.itemBaseline,
             appliedRemoteProgress = appliedRemoteProgress,
             uploadedListeningEvents = uploadedListeningEvents,
             importedListeningEvents = importedListeningEvents,
@@ -165,14 +194,20 @@ class MionLibrarySyncService(
             deletedLocalBookmarks = bookmarkResult.deletedLocal,
             deletedRemoteBookmarks = bookmarkResult.deletedRemote + outboxResult.deletedBookmarks,
             bookmarkBaseline = bookmarkResult.baseline,
+            bookmarkNoteBaseline = bookmarkResult.noteBaseline,
             replayedOutboxOperations = outboxResult.replayed,
             pendingOutboxOperations = outboxResult.remaining,
+            pendingProgressEpisodeIds = pendingProgress,
+            favoritePodcastBaseline = subscriptionResult.favoriteBaseline,
+            playlistOrderBaseline = playlistResult.orderBaseline,
         )
+        }
     }
 
     private suspend fun syncSubscriptions(
         config: MionServerConfig,
         knownSubscriptions: Set<String>,
+        knownFavoriteUrls: Set<String>,
     ): SubscriptionSyncResult {
         val remoteAll = client.fetchSubscriptions(config).getOrThrow()
             .filter { !it.isLocal && isHttpFeedUrl(it.rssUrl) }
@@ -195,31 +230,18 @@ class MionLibrarySyncService(
         var removedLocal = 0
         var uploaded = 0
         var removedRemote = 0
+        val unsubscribedRemoteUrls = mutableSetOf<String>()
 
         for (url in diff.remoteAdded) {
             val remote = remoteActiveByUrl[url] ?: continue
             val existing = localByUrl[url]
             if (existing == null) {
-                repository.addPodcast(url).onSuccess { created ->
+                repository.addPodcast(url).onSuccess {
                     addedLocal++
                     nextBaseline.add(url)
-                    if (remote.isFavorited) {
-                        repository.setPodcastFavorited(created.id, true)
-                    }
                 }
             } else {
                 nextBaseline.add(url)
-                if (remote.isFavorited && !existing.isFavorited) {
-                    repository.setPodcastFavorited(existing.id, true)
-                }
-            }
-        }
-
-        for (url in localUrls.intersect(remoteUrls)) {
-            val remote = remoteActiveByUrl[url] ?: continue
-            val local = localByUrl[url] ?: continue
-            if (remote.isFavorited && !local.isFavorited) {
-                repository.setPodcastFavorited(local.id, true)
             }
         }
 
@@ -251,10 +273,71 @@ class MionLibrarySyncService(
             if (remote != null) {
                 client.unsubscribePodcast(config, remote.id).onSuccess {
                     removedRemote++
+                    unsubscribedRemoteUrls += url
                     nextBaseline.remove(url)
                 }
             } else {
                 nextBaseline.remove(url)
+            }
+        }
+
+        val localAfter = repository.podcasts.value.filter { isHttpFeedUrl(it.feedUrl) }
+        val localByUrlAfter = localAfter.associateBy { it.feedUrl }
+        val localFavUrls = localAfter.filter { it.isFavorited }.map { it.feedUrl }.toSet()
+        val remoteFavUrls = remoteActive
+            .filter { it.isFavorited && it.rssUrl !in unsubscribedRemoteUrls }
+            .map { it.rssUrl }
+            .toSet()
+        val favBaseline = knownFavoriteUrls.filter(::isHttpFeedUrl).toSet()
+        val favDiff = computeSyncDiff(localFavUrls, remoteFavUrls, favBaseline)
+        val nextFavBaseline = mutableSetOf<String>()
+        nextFavBaseline.addAll(localFavUrls.intersect(remoteFavUrls))
+
+        for (url in favDiff.remoteAdded) {
+            val local = localByUrlAfter[url] ?: continue
+            if (!local.isFavorited) {
+                repository.setPodcastFavorited(local.id, true)
+            }
+            nextFavBaseline.add(url)
+        }
+
+        for (url in favDiff.remoteRemoved) {
+            if (url in favDiff.localAdded) continue
+            val local = localByUrlAfter[url] ?: continue
+            if (local.isFavorited) {
+                repository.setPodcastFavorited(local.id, false)
+            }
+            nextFavBaseline.remove(url)
+        }
+
+        for (url in favDiff.localAdded) {
+            if (url in remoteFavUrls) {
+                nextFavBaseline.add(url)
+                continue
+            }
+            val local = localByUrlAfter[url] ?: continue
+            if (!local.isFavorited) continue
+            val remoteId = remoteIdByFeed[url] ?: continue
+            if (url in unsubscribedRemoteUrls) continue
+            client.favoritePodcast(config, remoteId).onSuccess {
+                nextFavBaseline.add(url)
+            }
+        }
+
+        for (url in favDiff.localRemoved) {
+            if (url in favDiff.remoteAdded) continue
+            val local = localByUrlAfter[url]
+            val remoteId = remoteIdByFeed[url]
+            if (local == null || remoteId == null || url in unsubscribedRemoteUrls) {
+                nextFavBaseline.remove(url)
+                continue
+            }
+            if (url in remoteFavUrls) {
+                client.unfavoritePodcast(config, remoteId).onSuccess {
+                    nextFavBaseline.remove(url)
+                }
+            } else {
+                nextFavBaseline.remove(url)
             }
         }
 
@@ -266,6 +349,7 @@ class MionLibrarySyncService(
             removedRemote = removedRemote,
             activeRemoteCount = remoteUrls.size + uploaded - removedRemote,
             baseline = nextBaseline,
+            favoriteBaseline = nextFavBaseline,
         )
     }
 
@@ -280,6 +364,7 @@ class MionLibrarySyncService(
         val removedRemote: Int,
         val activeRemoteCount: Int,
         val baseline: Set<String>,
+        val favoriteBaseline: Set<String>,
     )
 
     companion object {

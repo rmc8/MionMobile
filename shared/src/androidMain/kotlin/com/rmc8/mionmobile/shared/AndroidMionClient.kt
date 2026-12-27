@@ -210,6 +210,16 @@ class AndroidMionClient : MionClient {
         bookmarkId: Long,
     ): Result<Unit> = requestJson(config, "DELETE", "/api/v1/episodes/$episodeId/bookmarks/$bookmarkId", null) { }
 
+    override suspend fun updateBookmarkNote(
+        config: MionServerConfig,
+        episodeId: Long,
+        bookmarkId: Long,
+        note: String?,
+    ): Result<Unit> {
+        val payload = JSONObject().put("note", note ?: JSONObject.NULL).toString()
+        return requestJson(config, "PATCH", "/api/v1/episodes/$episodeId/bookmarks/$bookmarkId", payload) { }
+    }
+
     override suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray> =
         runRequest(config, "GET", "/api/v1/system/backup", null) { stream -> stream.readBytes() }
 
@@ -362,6 +372,12 @@ class AndroidMionClient : MionClient {
 
     override suspend fun unsubscribePodcast(config: MionServerConfig, podcastRemoteId: Long): Result<Unit> =
         requestJson(config, "DELETE", "/api/v1/subscriptions/$podcastRemoteId", null) { }
+
+    override suspend fun favoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit> =
+        requestJson(config, "POST", "/api/v1/podcasts/$podcastId/favorite", null) { }
+
+    override suspend fun unfavoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit> =
+        requestJson(config, "DELETE", "/api/v1/podcasts/$podcastId/favorite", null) { }
 
     override suspend fun fetchStatsOverview(config: MionServerConfig): Result<MionStatsOverview> =
         getJson(config, "/api/v1/stats/overview?year=all") { body ->

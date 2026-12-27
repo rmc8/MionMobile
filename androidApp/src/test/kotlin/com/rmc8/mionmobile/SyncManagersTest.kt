@@ -496,7 +496,8 @@ class SyncManagersTest {
         assertEquals(app.getString(R.string.settings_gpodder_synced, 0, 0, 0, 0), manager.status.value)
         val prefs = app.getSharedPreferences("mion_prefs", 0)
         assertTrue(prefs.getLong("gpodder-last-sync-ms", 0L) > 0L)
-        assertEquals(123L, prefs.getLong("gpodder-server-cursor", 0L))
+        assertEquals(123L, prefs.getLong("gpodder-subscription-cursor", 0L))
+        assertEquals(123L, prefs.getLong("gpodder-action-cursor", 0L))
         assertTrue(requests.any { it.startsWith("/api/2/subscriptions/user/mionmobile") && it.contains("since=0") })
         assertTrue(requests.any { it.startsWith("/api/2/episodes/user") && it.contains("since=0") })
 
@@ -520,25 +521,31 @@ class SyncManagersTest {
             .putString("gpodder-username", "olduser")
             .putString("gpodder-secret", "oldsecret")
             .putString("gpodder-device-id", "mionmobile")
-            .putLong("gpodder-server-cursor", 999L)
+            .putLong("gpodder-subscription-cursor", 999L)
+            .putLong("gpodder-action-cursor", 999L)
             .putLong("gpodder-last-sync-ms", 888L)
             .putString("gpodder-known-subscriptions", "https://old.example/feed.xml")
             .putStringSet("gpodder-favorites-baseline", setOf("old-favorite"))
+            .putStringSet("gpodder-pending-subscription-adds", setOf("https://pending.example/feed.xml"))
             .commit()
         route("/api/2/subscriptions/olduser/mionmobile", status = 500, body = "boom")
         val manager = gpodderManager()
 
         manager.sync(baseUrl, "olduser", "oldsecret", "newdevice")
         waitUntil { !manager.syncing.value && manager.status.value != null }
-        assertEquals(999L, prefs.getLong("gpodder-server-cursor", 0L))
+        assertEquals(999L, prefs.getLong("gpodder-subscription-cursor", 0L))
+        assertEquals(999L, prefs.getLong("gpodder-action-cursor", 0L))
+        assertEquals(setOf("https://pending.example/feed.xml"), prefs.getStringSet("gpodder-pending-subscription-adds", emptySet()))
         assertEquals(888L, prefs.getLong("gpodder-last-sync-ms", 0L))
         assertEquals("https://old.example/feed.xml", prefs.getString("gpodder-known-subscriptions", null))
         assertEquals(setOf("old-favorite"), prefs.getStringSet("gpodder-favorites-baseline", emptySet()))
         assertEquals("newdevice", prefs.getString("gpodder-device-id", null))
 
         manager.sync("", "newuser", "newsecret", "newdevice")
-        assertEquals(0L, prefs.getLong("gpodder-server-cursor", 0L))
+        assertEquals(0L, prefs.getLong("gpodder-subscription-cursor", 0L))
+        assertEquals(0L, prefs.getLong("gpodder-action-cursor", 0L))
         assertEquals(0L, prefs.getLong("gpodder-last-sync-ms", 0L))
+        assertTrue(prefs.getStringSet("gpodder-pending-subscription-adds", emptySet()).orEmpty().isEmpty())
         assertNull(prefs.getString("gpodder-known-subscriptions", null))
         assertTrue(prefs.getStringSet("gpodder-favorites-baseline", emptySet()).orEmpty().isEmpty())
     }
@@ -558,7 +565,8 @@ class SyncManagersTest {
             .putString("gpodder-username", "olduser")
             .putString("gpodder-secret", "oldsecret")
             .putString("gpodder-device-id", "mionmobile")
-            .putLong("gpodder-server-cursor", 999L)
+            .putLong("gpodder-subscription-cursor", 999L)
+            .putLong("gpodder-action-cursor", 999L)
             .putLong("gpodder-last-sync-ms", 888L)
             .putString("gpodder-known-subscriptions", "https://old.example/old.xml")
             .putStringSet(
@@ -584,7 +592,8 @@ class SyncManagersTest {
         assertTrue(requests.any { it.startsWith("/api/2/subscriptions/newuser/newdevice") && it.contains("since=0") })
         assertTrue(observedRequests.any { it.first == "GET" && it.second.startsWith("/api/2/episodes/newuser") && it.second.contains("since=0") })
         assertEquals(1, observedRequests.count { it.first == "POST" && it.second == "/api/2/favorites/newuser" })
-        assertEquals(500L, prefs.getLong("gpodder-server-cursor", 0L))
+        assertEquals(500L, prefs.getLong("gpodder-subscription-cursor", 0L))
+        assertEquals(500L, prefs.getLong("gpodder-action-cursor", 0L))
     }
 
     @Test

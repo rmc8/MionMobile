@@ -159,6 +159,10 @@ internal class AndroidMediaDao(private val database: AndroidLibraryDatabase) {
         Unit
     }
 
+    suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>) = withContext(Dispatchers.IO) {
+        reorderPlaylistItems(db, playlistId, episodeIds)
+    }
+
     suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = withContext(Dispatchers.IO) {
         queryPlaylistEpisodes(db, playlistId)
     }

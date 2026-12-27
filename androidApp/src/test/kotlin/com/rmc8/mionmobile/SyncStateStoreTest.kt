@@ -72,6 +72,11 @@ class MionSyncStateStoreTest {
             queueRemoteIds = listOf(5L, 6L),
             subscriptionBaseline = setOf("https://a/feed.xml", "https://b/feed.xml"),
             bookmarkBaseline = setOf("guid-1:10"),
+            playlistItemBaseline = setOf("555:101"),
+            pendingProgressEpisodeIds = setOf(42L),
+            favoritePodcastBaseline = setOf("https://a/feed.xml"),
+            bookmarkNoteBaseline = setOf("guid-1:10"),
+            playlistOrderBaseline = mapOf(555L to listOf(102L, 101L)),
         )
 
         MionSyncStateStore.write(prefs, syncStartedAt = 123456L, report = report)
@@ -82,6 +87,29 @@ class MionSyncStateStoreTest {
         assertEquals(listOf(5L, 6L), state.queueRemoteIds)
         assertEquals(setOf("https://a/feed.xml", "https://b/feed.xml"), state.knownSubscriptions)
         assertEquals(setOf("guid-1:10"), state.knownBookmarkKeys)
+        assertEquals(setOf("555:101"), state.knownPlaylistItemKeys)
+        assertEquals(setOf(42L), state.pendingProgressEpisodeIds)
+        assertEquals(setOf("https://a/feed.xml"), state.knownFavoritePodcastUrls)
+        assertEquals(setOf("guid-1:10"), state.knownBookmarkNoteKeys)
+        assertEquals(mapOf(555L to listOf(102L, 101L)), state.knownPlaylistOrders)
+    }
+
+    @Test
+    fun clearRemovesFavoritePodcastBaseline() {
+        val prefs = FakeSharedPreferences()
+        val report = MionLibrarySyncReport(
+            mappedPodcasts = 0,
+            mappedEpisodes = 0,
+            uploadedProgress = 0,
+            importedBookmarks = 0,
+            favoritePodcastBaseline = setOf("https://a/feed.xml"),
+        )
+        MionSyncStateStore.write(prefs, 1L, report)
+        assertEquals(setOf("https://a/feed.xml"), MionSyncStateStore.read(prefs).knownFavoritePodcastUrls)
+
+        MionSyncStateStore.clear(prefs)
+
+        assertTrue(MionSyncStateStore.read(prefs).knownFavoritePodcastUrls.isEmpty())
     }
 
     @Test

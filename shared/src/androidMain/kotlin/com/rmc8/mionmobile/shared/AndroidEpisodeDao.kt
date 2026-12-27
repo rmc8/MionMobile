@@ -125,6 +125,24 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
         Unit
     }
 
+    suspend fun listEpisodeSyncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState> =
+        withContext(Dispatchers.IO) {
+            if (episodeIds.isEmpty()) return@withContext emptyList()
+            val placeholders = episodeIds.joinToString(",") { "?" }
+            db.rawQuery(
+                """
+                SELECT e.id, p.feed_url, e.guid, e.audio_url, e.duration_seconds,
+                       pp.position_ms, pp.duration_ms, pp.updated_at, pp.completed
+                FROM playback_progress pp
+                INNER JOIN episodes e ON e.id = pp.episode_id
+                INNER JOIN podcasts p ON p.id = e.podcast_id
+                WHERE e.id IN ($placeholders)
+                ORDER BY pp.updated_at ASC
+                """.trimIndent(),
+                episodeIds.map { it.toString() }.toTypedArray(),
+            ).use { cursor -> cursor.readSyncStates() }
+        }
+
     suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
@@ -137,24 +155,24 @@ internal class AndroidEpisodeDao(private val database: AndroidLibraryDatabase) {
             ORDER BY pp.updated_at ASC
             """.trimIndent(),
             arrayOf(sinceMs.toString()),
-        ).use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) {
-                    add(
-                        EpisodeSyncState(
-                            episodeId = cursor.getLong(0),
-                            podcastFeedUrl = cursor.getString(1),
-                            episodeGuid = cursor.getString(2),
-                            episodeAudioUrl = cursor.getString(3),
-                            episodeDurationSeconds = cursor.getLong(4),
-                            positionMs = cursor.getLong(5),
-                            durationMs = cursor.getLong(6),
-                            updatedAt = cursor.getLong(7),
-                            completed = cursor.getInt(8) != 0,
-                        ),
-                    )
-                }
-            }
+        ).use { cursor -> cursor.readSyncStates() }
+    }
+
+    private fun android.database.Cursor.readSyncStates(): List<EpisodeSyncState> = buildList {
+        while (moveToNext()) {
+            add(
+                EpisodeSyncState(
+                    episodeId = getLong(0),
+                    podcastFeedUrl = getString(1),
+                    episodeGuid = getString(2),
+                    episodeAudioUrl = getString(3),
+                    episodeDurationSeconds = getLong(4),
+                    positionMs = getLong(5),
+                    durationMs = getLong(6),
+                    updatedAt = getLong(7),
+                    completed = getInt(8) != 0,
+                ),
+            )
         }
     }
 

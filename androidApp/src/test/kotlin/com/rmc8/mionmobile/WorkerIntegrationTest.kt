@@ -191,6 +191,7 @@ class WorkerIntegrationTest {
         routes["/api/2/episodes/user"] = 200 to """{"actions":[],"timestamp":321}"""
         routes["/api/2/favorites/user"] = 200 to "[]"
         context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean("mion-gpodder-background-sync", true)
             .putString("gpodder-server-url", baseUrl)
             .putString("gpodder-username", "user")
             .putString("gpodder-secret", "secret")
@@ -201,7 +202,8 @@ class WorkerIntegrationTest {
 
         assertEquals(ListenableWorker.Result.success(), result)
         val prefs = context.getSharedPreferences("mion_prefs", Context.MODE_PRIVATE)
-        assertEquals(321L, prefs.getLong("gpodder-server-cursor", 0L))
+        assertEquals(321L, prefs.getLong("gpodder-subscription-cursor", 0L))
+        assertEquals(321L, prefs.getLong("gpodder-action-cursor", 0L))
     }
 
     @Test

@@ -37,6 +37,8 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     override suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long) = io { episodes.saveProgress(progress, autoCompleteThresholdMs) }
 
     override suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState> = io { episodes.listEpisodeSyncStates(sinceMs) }
+    override suspend fun listEpisodeSyncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState> =
+        io { episodes.listEpisodeSyncStatesByIds(episodeIds) }
 
     override suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long? = io { episodes.findEpisodeByUrls(podcastFeedUrl, episodeAudioUrl) }
 
@@ -139,6 +141,9 @@ class AndroidLibraryStore(path: String) : LibraryStore {
     override suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long) = io { media.addToPlaylist(playlistId, episodeId, addedAt) }
 
     override suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long) = io { media.removeFromPlaylist(playlistId, episodeId) }
+
+    override suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>) =
+        io { media.reorderPlaylistItems(playlistId, episodeIds) }
 
     override suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView> = io { media.listPlaylistEpisodes(playlistId) }
 

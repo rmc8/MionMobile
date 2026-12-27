@@ -35,7 +35,12 @@ internal data class MionSyncState(
     val queueRemoteIds: List<Long>,
     val knownSubscriptions: Set<String>,
     val knownBookmarkKeys: Set<String>,
+    val knownBookmarkNoteKeys: Set<String> = emptySet(),
     val knownPlaylistRemoteIds: Set<Long>,
+    val knownPlaylistItemKeys: Set<String> = emptySet(),
+    val knownPlaylistOrders: Map<Long, List<Long>> = emptyMap(),
+    val pendingProgressEpisodeIds: Set<Long> = emptySet(),
+    val knownFavoritePodcastUrls: Set<String> = emptySet(),
 )
 
 internal object MionSyncStateStore {
@@ -44,7 +49,12 @@ internal object MionSyncStateStore {
     private const val KEY_QUEUE_REMOTE_IDS = "mion-queue-remote-ids"
     private const val KEY_SUBSCRIPTIONS_BASELINE = "mion-subscriptions-baseline"
     private const val KEY_BOOKMARKS_BASELINE = "mion-bookmarks-baseline"
+    private const val KEY_BOOKMARK_NOTES_BASELINE = "mion-bookmark-note-baseline"
     private const val KEY_PLAYLISTS_REMOTE_IDS = "mion-playlists-remote-ids"
+    private const val KEY_PLAYLIST_ITEM_KEYS = "mion-playlist-item-keys"
+    private const val KEY_PLAYLIST_ORDER_BASELINE = "mion-playlist-order-baseline"
+    private const val KEY_PENDING_PROGRESS_IDS = "mion-pending-progress-episode-ids"
+    private const val KEY_FAVORITE_PODCASTS_BASELINE = "mion-favorite-podcasts-baseline"
     private const val KEY_DEVICE_ID = "mion-device-id"
 
     fun read(prefs: SharedPreferences): MionSyncState = MionSyncState(
@@ -56,10 +66,20 @@ internal object MionSyncStateStore {
             .mapNotNull { it.trim().toLongOrNull() },
         knownSubscriptions = prefs.getStringSet(KEY_SUBSCRIPTIONS_BASELINE, emptySet())?.toSet().orEmpty(),
         knownBookmarkKeys = prefs.getStringSet(KEY_BOOKMARKS_BASELINE, emptySet())?.toSet().orEmpty(),
+        knownBookmarkNoteKeys = prefs.getStringSet(KEY_BOOKMARK_NOTES_BASELINE, emptySet())?.toSet().orEmpty(),
         knownPlaylistRemoteIds = prefs.getStringSet(KEY_PLAYLISTS_REMOTE_IDS, emptySet())
             .orEmpty()
             .mapNotNull { it.toLongOrNull() }
             .toSet(),
+        knownPlaylistItemKeys = prefs.getStringSet(KEY_PLAYLIST_ITEM_KEYS, emptySet())?.toSet().orEmpty(),
+        knownPlaylistOrders = decodePlaylistOrders(prefs.getStringSet(KEY_PLAYLIST_ORDER_BASELINE, emptySet()).orEmpty()),
+        pendingProgressEpisodeIds = prefs.getStringSet(KEY_PENDING_PROGRESS_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet(),
+        knownFavoritePodcastUrls = prefs.getStringSet(KEY_FAVORITE_PODCASTS_BASELINE, emptySet())
+            ?.toSet()
+            .orEmpty(),
     )
 
     fun write(prefs: SharedPreferences, syncStartedAt: Long, report: MionLibrarySyncReport) {
@@ -69,7 +89,17 @@ internal object MionSyncStateStore {
             .putString(KEY_QUEUE_REMOTE_IDS, report.queueRemoteIds.joinToString(","))
             .putStringSet(KEY_SUBSCRIPTIONS_BASELINE, report.subscriptionBaseline.toHashSet())
             .putStringSet(KEY_BOOKMARKS_BASELINE, report.bookmarkBaseline.toHashSet())
+            .putStringSet(KEY_BOOKMARK_NOTES_BASELINE, report.bookmarkNoteBaseline.toHashSet())
             .putStringSet(KEY_PLAYLISTS_REMOTE_IDS, report.playlistRemoteIds.map { it.toString() }.toHashSet())
+            .putStringSet(KEY_PLAYLIST_ITEM_KEYS, report.playlistItemBaseline.toHashSet())
+            .putStringSet(
+                KEY_PLAYLIST_ORDER_BASELINE,
+                report.playlistOrderBaseline.map { (playlistId, ids) ->
+                    "$playlistId:${ids.joinToString(",")}"
+                }.toHashSet(),
+            )
+            .putStringSet(KEY_PENDING_PROGRESS_IDS, report.pendingProgressEpisodeIds.map { it.toString() }.toHashSet())
+            .putStringSet(KEY_FAVORITE_PODCASTS_BASELINE, report.favoritePodcastBaseline.toHashSet())
             .apply()
     }
 
@@ -80,13 +110,30 @@ internal object MionSyncStateStore {
             .remove(KEY_QUEUE_REMOTE_IDS)
             .remove(KEY_SUBSCRIPTIONS_BASELINE)
             .remove(KEY_BOOKMARKS_BASELINE)
+            .remove(KEY_BOOKMARK_NOTES_BASELINE)
             .remove(KEY_PLAYLISTS_REMOTE_IDS)
+            .remove(KEY_PLAYLIST_ITEM_KEYS)
+            .remove(KEY_PLAYLIST_ORDER_BASELINE)
+            .remove(KEY_PENDING_PROGRESS_IDS)
+            .remove(KEY_FAVORITE_PODCASTS_BASELINE)
             .apply()
     }
 
     fun deviceId(prefs: SharedPreferences): String =
         prefs.getString(KEY_DEVICE_ID, null)
             ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_DEVICE_ID, it).apply() }
+}
+
+private fun decodePlaylistOrders(raw: Set<String>): Map<Long, List<Long>> = buildMap {
+    for (entry in raw) {
+        val separator = entry.indexOf(':')
+        if (separator <= 0) continue
+        val playlistId = entry.substring(0, separator).toLongOrNull() ?: continue
+        val ids = entry.substring(separator + 1)
+            .split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+        put(playlistId, ids)
+    }
 }
 
 internal object MionSyncRunner {
@@ -104,13 +151,37 @@ internal object MionSyncRunner {
             queueRemoteIds = state.queueRemoteIds,
             knownSubscriptions = state.knownSubscriptions,
             knownBookmarkKeys = state.knownBookmarkKeys,
+            knownBookmarkNoteKeys = state.knownBookmarkNoteKeys,
             knownPlaylistRemoteIds = state.knownPlaylistRemoteIds,
+            knownPlaylistItemKeys = state.knownPlaylistItemKeys,
+            knownPlaylistOrders = state.knownPlaylistOrders,
+            pendingProgressEpisodeIds = state.pendingProgressEpisodeIds,
+            knownFavoriteUrls = state.knownFavoritePodcastUrls,
             deviceId = MionSyncStateStore.deviceId(prefs),
         )
         result.onSuccess { report ->
             MionSyncStateStore.write(prefs, syncStartedAt, report)
         }
         return result
+    }
+}
+
+internal object SyncRetryPolicy {
+    fun shouldRetryImmediately(error: Throwable?): Boolean {
+        val ex = error as? MionException ?: return true
+        return when (ex.code) {
+            MionErrorCode.NETWORK_ERROR,
+            MionErrorCode.TIMEOUT,
+            MionErrorCode.TLS_ERROR,
+            MionErrorCode.CLEARTEXT_HTTP_BLOCKED,
+            MionErrorCode.UNKNOWN,
+            -> true
+            MionErrorCode.HTTP_ERROR -> {
+                val status = ex.httpStatus ?: return true
+                status == 408 || status == 429 || status >= 500
+            }
+            else -> false
+        }
     }
 }
 
@@ -152,22 +223,8 @@ object MionBackgroundSync {
         enqueueImmediateRetry(context, prefs.getBoolean(PREF_WIFI_ONLY, true))
     }
 
-    fun shouldRetryImmediately(error: Throwable?): Boolean {
-        val ex = error as? MionException ?: return true
-        return when (ex.code) {
-            MionErrorCode.NETWORK_ERROR,
-            MionErrorCode.TIMEOUT,
-            MionErrorCode.TLS_ERROR,
-            MionErrorCode.CLEARTEXT_HTTP_BLOCKED,
-            MionErrorCode.UNKNOWN,
-            -> true
-            MionErrorCode.HTTP_ERROR -> {
-                val status = ex.httpStatus ?: return true
-                status == 408 || status == 429 || status >= 500
-            }
-            else -> false
-        }
-    }
+    fun shouldRetryImmediately(error: Throwable?): Boolean =
+        SyncRetryPolicy.shouldRetryImmediately(error)
 
     internal fun enqueueImmediateRetry(context: Context, wifiOnly: Boolean) {
         val constraints = Constraints.Builder()
@@ -195,6 +252,7 @@ class MionSyncWorker(
             baseUrl = prefs.getString("mion-server-url", "").orEmpty().trim(),
             apiKey = prefs.getString("mion-api-key", "").orEmpty().trim(),
             network = ConnectionSettings.load(prefs).toNetworkOptions(),
+            deviceId = MionSyncStateStore.deviceId(prefs),
         )
         if (!config.isValid) return Result.success()
 

@@ -18,6 +18,7 @@ data class MionCapabilities(
 data class MionSyncEvent(
     val id: Long,
     val kind: String,
+    val origin: String? = null,
 )
 
 fun mionServerSupportsSyncEvents(version: String): Boolean {

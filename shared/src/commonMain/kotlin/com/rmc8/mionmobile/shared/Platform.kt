@@ -16,6 +16,7 @@ interface LibraryStore {
     suspend fun getProgress(episodeId: Long): PlaybackProgress?
     suspend fun saveProgress(progress: PlaybackProgress, autoCompleteThresholdMs: Long = 15_000L)
     suspend fun listEpisodeSyncStates(sinceMs: Long): List<EpisodeSyncState>
+    suspend fun listEpisodeSyncStatesByIds(episodeIds: List<Long>): List<EpisodeSyncState>
     suspend fun findEpisodeByUrls(podcastFeedUrl: String, episodeAudioUrl: String): Long?
     suspend fun applyRemoteProgress(
         episodeId: Long,
@@ -65,6 +66,7 @@ interface LibraryStore {
     suspend fun setPlaylistRemoteId(playlistId: Long, remoteId: Long?) {}
     suspend fun addToPlaylist(playlistId: Long, episodeId: Long, addedAt: Long)
     suspend fun removeFromPlaylist(playlistId: Long, episodeId: Long)
+    suspend fun reorderPlaylistItems(playlistId: Long, episodeIds: List<Long>)
     suspend fun listPlaylistEpisodes(playlistId: Long): List<EpisodeView>
     suspend fun setPodcastFavorited(podcastId: Long, favorited: Boolean)
     suspend fun setEpisodeFavorited(episodeId: Long, favorited: Boolean)

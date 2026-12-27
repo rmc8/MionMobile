@@ -148,6 +148,10 @@
     <string name="queue_clear_title">キューをクリアしますか？</string>
     <string name="queue_clear_message">キュー内のエピソードをすべて削除しますか？</string>
     <string name="queue_clear_confirm">キューをクリア</string>
+    <string name="queue_resume_title">続きから再生しますか？</string>
+    <string name="queue_resume_message">%1$s は %2$s まで再生しています。続きから再生しますか？</string>
+    <string name="queue_resume_continue">続きから再生</string>
+    <string name="queue_resume_start_over">最初から再生</string>
     <string name="queue_move_up">上へ</string>
     <string name="queue_move_down">下へ</string>
     <string name="queue_remove">外す</string>

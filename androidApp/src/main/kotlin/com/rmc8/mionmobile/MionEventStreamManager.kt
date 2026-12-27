@@ -24,6 +24,12 @@ internal class MionEventStreamManager(
 ) {
     private var streamJob: Job? = null
     private var eventSyncJob: Job? = null
+    private var pendingCatchUp = false
+    private var pendingNonBusyEvent = false
+    private var catchUpInFlight = false
+
+    @Volatile
+    private var lastSyncWroteChanges = false
 
     @Volatile
     private var suppressUntilMs: Long = 0L
@@ -31,7 +37,8 @@ internal class MionEventStreamManager(
     val isActive: Boolean
         get() = streamJob?.isActive == true
 
-    fun suppressFor(durationMs: Long) {
+    fun suppressFor(durationMs: Long, wroteChanges: Boolean = false) {
+        lastSyncWroteChanges = wroteChanges
         suppressUntilMs = System.currentTimeMillis() + durationMs
     }
 
@@ -54,6 +61,9 @@ internal class MionEventStreamManager(
         streamJob = null
         eventSyncJob?.cancel()
         eventSyncJob = null
+        pendingCatchUp = false
+        pendingNonBusyEvent = false
+        catchUpInFlight = false
     }
 
     private suspend fun runLoop() {
@@ -68,6 +78,11 @@ internal class MionEventStreamManager(
                     prefs.edit().putLong(PREF_LAST_SYNC_EVENT_ID, event.id).apply()
                 }
                 backoffMs = INITIAL_BACKOFF_MS
+                val ownDeviceId = config.deviceId?.trim().orEmpty()
+                if (ownDeviceId.isNotEmpty() && event.origin == ownDeviceId) {
+                    // Server confirmed the change originated from this device; no catch-up sync needed.
+                    return@streamSyncEvents
+                }
                 handleRemoteEvent()
             }
             val error = result.exceptionOrNull()
@@ -86,16 +101,54 @@ internal class MionEventStreamManager(
     }
 
     private fun handleRemoteEvent() {
-        if (isBusy()) return
-        if (System.currentTimeMillis() < suppressUntilMs) return
-        eventSyncJob?.cancel()
+        val now = System.currentTimeMillis()
+        if (!isBusy()) catchUpInFlight = false
+        if (catchUpInFlight) return
+        if (isBusy()) {
+            // Could be an echo of our own sync writes. Decide after the sync finishes.
+            pendingCatchUp = true
+            scheduleCatchUp()
+            return
+        }
+        if (now < suppressUntilMs && lastSyncWroteChanges) {
+            // Delayed echo of the sync that just pushed local changes; skip an extra full sync.
+            return
+        }
+        pendingNonBusyEvent = true
+        pendingCatchUp = true
+        scheduleCatchUp()
+    }
+
+    private fun scheduleCatchUp() {
+        if (eventSyncJob?.isActive == true) return
         eventSyncJob = scope.launch {
             delay(DEBOUNCE_MS)
-            if (isBusy() || System.currentTimeMillis() < suppressUntilMs) return@launch
-            if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) return@launch
-            val config = currentConfig()
-            if (!config.isValid || config.apiKey.isBlank()) return@launch
-            onSyncRequested(config)
+            while (pendingCatchUp) {
+                if (!prefs.getBoolean(MionBackgroundSync.PREF_ENABLED, false)) {
+                    pendingCatchUp = false
+                    pendingNonBusyEvent = false
+                    return@launch
+                }
+                if (isBusy() || System.currentTimeMillis() < suppressUntilMs) {
+                    delay(CATCH_UP_RETRY_MS)
+                    continue
+                }
+                if (!pendingNonBusyEvent && lastSyncWroteChanges) {
+                    // Events arrived only while our own sync was pushing changes: treat as echoes.
+                    pendingCatchUp = false
+                    return@launch
+                }
+                val config = currentConfig()
+                if (!config.isValid || config.apiKey.isBlank()) {
+                    pendingCatchUp = false
+                    pendingNonBusyEvent = false
+                    return@launch
+                }
+                pendingCatchUp = false
+                pendingNonBusyEvent = false
+                catchUpInFlight = true
+                onSyncRequested(config)
+            }
         }
     }
 
@@ -104,5 +157,6 @@ internal class MionEventStreamManager(
         const val INITIAL_BACKOFF_MS = 2_000L
         const val MAX_BACKOFF_MS = 60_000L
         const val DEBOUNCE_MS = 400L
+        const val CATCH_UP_RETRY_MS = 500L
     }
 }

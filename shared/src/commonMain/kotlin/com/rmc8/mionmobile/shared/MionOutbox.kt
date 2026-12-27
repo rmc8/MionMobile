@@ -46,6 +46,7 @@ internal suspend fun replayMionOutbox(
 ): MionOutboxReplayResult {
     val pending = repository.outboxOperations(limit)
     var replayed = 0
+    var failed = 0
     var unsubscribed = 0
     var addedBookmarks = 0
     var deletedBookmarks = 0
@@ -69,13 +70,12 @@ internal suspend fun replayMionOutbox(
         } else {
             val message = error.message ?: error::class.simpleName ?: "Outbox operation failed"
             repository.markOutboxOperationFailed(operation.id, message)
-            if (error is MionException) throw error
-            throw IllegalStateException("Pending sync operation failed: $message", error)
+            failed++
         }
     }
     return MionOutboxReplayResult(
         replayed = replayed,
-        remaining = pending.size - replayed,
+        remaining = failed,
         unsubscribedPodcasts = unsubscribed,
         addedBookmarks = addedBookmarks,
         deletedBookmarks = deletedBookmarks,
@@ -170,6 +170,7 @@ private suspend fun executeOutboxOperation(
 }
 
 private fun isIdempotentNotFound(operation: MionOutboxOperation, error: Throwable): Boolean {
+    if (error is IllegalStateException && error.message?.startsWith("Missing ") == true) return true
     val status = (error as? MionException)?.httpStatus ?: return false
     if (status != 404) return false
     return operation.type == MionOutboxType.UNSUBSCRIBE_PODCAST ||

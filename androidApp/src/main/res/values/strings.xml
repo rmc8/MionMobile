@@ -148,6 +148,10 @@
     <string name="queue_clear_title">Clear queue?</string>
     <string name="queue_clear_message">Remove all episodes from your queue?</string>
     <string name="queue_clear_confirm">Clear queue</string>
+    <string name="queue_resume_title">Continue listening?</string>
+    <string name="queue_resume_message">%1$s is at %2$s. Resume from there or start over?</string>
+    <string name="queue_resume_continue">Resume</string>
+    <string name="queue_resume_start_over">Start over</string>
     <string name="queue_move_up">Move up</string>
     <string name="queue_move_down">Move down</string>
     <string name="queue_remove">Remove</string>

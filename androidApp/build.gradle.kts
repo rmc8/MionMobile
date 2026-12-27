@@ -11,7 +11,7 @@ android {
     compileSdk = 37
     compileSdkMinor = 1
 
-    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.2.1"
+    val releaseVersionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.2.2"
     val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
     defaultConfig {

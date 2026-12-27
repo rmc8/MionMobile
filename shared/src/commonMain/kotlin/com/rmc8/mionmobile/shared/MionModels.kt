@@ -4,6 +4,7 @@ data class MionServerConfig(
     val baseUrl: String,
     val apiKey: String,
     val network: NetworkOptions = NetworkOptions(),
+    val deviceId: String? = null,
 ) {
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
@@ -185,6 +186,12 @@ interface MionClient {
     suspend fun fetchBookmarks(config: MionServerConfig): Result<List<MionRemoteBookmark>>
     suspend fun importBookmarks(config: MionServerConfig, bookmarks: List<MionBookmarkImport>): Result<Unit>
     suspend fun deleteBookmark(config: MionServerConfig, episodeId: Long, bookmarkId: Long): Result<Unit>
+    suspend fun updateBookmarkNote(
+        config: MionServerConfig,
+        episodeId: Long,
+        bookmarkId: Long,
+        note: String?,
+    ): Result<Unit>
     suspend fun downloadBackup(config: MionServerConfig): Result<ByteArray>
     suspend fun restoreBackup(config: MionServerConfig, backupBytes: ByteArray): Result<Unit>
     suspend fun fetchQueueEpisodeIds(config: MionServerConfig): Result<List<Long>>
@@ -204,6 +211,8 @@ interface MionClient {
     suspend fun askLibrary(config: MionServerConfig, question: String, limit: Int): Result<MionAskAnswer>
     suspend fun addPodcast(config: MionServerConfig, rssUrl: String): Result<MionAddedPodcast>
     suspend fun unsubscribePodcast(config: MionServerConfig, podcastRemoteId: Long): Result<Unit>
+    suspend fun favoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit>
+    suspend fun unfavoritePodcast(config: MionServerConfig, podcastId: Long): Result<Unit>
     suspend fun fetchStatsOverview(config: MionServerConfig): Result<MionStatsOverview>
 }
 
@@ -217,6 +226,7 @@ data class MionLibrarySyncReport(
     val deletedLocalPlaylists: Int = 0,
     val deletedRemotePlaylists: Int = 0,
     val playlistRemoteIds: Set<Long> = emptySet(),
+    val playlistItemBaseline: Set<String> = emptySet(),
     val appliedRemoteProgress: Int = 0,
     val uploadedListeningEvents: Int = 0,
     val importedListeningEvents: Int = 0,
@@ -234,4 +244,8 @@ data class MionLibrarySyncReport(
     val bookmarkBaseline: Set<String> = emptySet(),
     val replayedOutboxOperations: Int = 0,
     val pendingOutboxOperations: Int = 0,
+    val pendingProgressEpisodeIds: Set<Long> = emptySet(),
+    val favoritePodcastBaseline: Set<String> = emptySet(),
+    val bookmarkNoteBaseline: Set<String> = emptySet(),
+    val playlistOrderBaseline: Map<Long, List<Long>> = emptyMap(),
 )

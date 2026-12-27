@@ -385,12 +385,13 @@ private fun MionMobileApp(
                 val next = queueItems.firstOrNull { it.episode.id != selectedEpisode?.id }
                     ?: queueItems.firstOrNull()
                 if (next != null) {
-                    viewModel.selectEpisode(next.episode)
+                    viewModel.playEpisodeAt(next.episode)
                     viewModel.removeFromQueue(next.episode.id, showMessage = false)
                 }
             },
             onToggleAutoPlay = viewModel::toggleAutoPlay,
-            onPlayQueueItem = { ep -> viewModel.selectEpisode(ep) },
+            onPlayQueueItem = viewModel::playEpisodeAt,
+            onPlayQueueItemFromStart = { ep -> viewModel.playEpisodeAt(ep, startPositionMs = 0L) },
             onMoveQueueItem = viewModel::moveQueueItem,
             onRemoveQueueItem = { id -> viewModel.removeFromQueue(id) },
             onDeleteBookmark = { bmId ->

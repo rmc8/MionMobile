@@ -58,6 +58,7 @@ fun QueueScreen(
     selectedEpisodeId: Long?,
     contentPadding: PaddingValues,
     onPlay: (Episode) -> Unit,
+    onPlayFromStart: (Episode) -> Unit,
     onMove: (index: Int, delta: Int) -> Unit,
     onShuffle: () -> Unit,
     onToggleAutoPlay: () -> Unit,
@@ -70,6 +71,7 @@ fun QueueScreen(
     val totalRemainingSeconds = items.sumOf { it.remainingSeconds }
     val adjustedSeconds = (totalRemainingSeconds / playbackSpeed.coerceAtLeast(0.5f)).toLong()
     var showClearConfirm by remember { mutableStateOf(false) }
+    var pendingPlay by remember { mutableStateOf<QueueItemView?>(null) }
 
     Column(
         modifier = Modifier
@@ -105,7 +107,13 @@ fun QueueScreen(
                         total = items.size,
                         item = item,
                         isPlaying = item.episode.id == selectedEpisodeId,
-                        onPlay = { onPlay(item.episode) },
+                        onPlay = {
+                            if (item.positionMs > 0L) {
+                                pendingPlay = item
+                            } else {
+                                onPlay(item.episode)
+                            }
+                        },
                         onMoveUp = { onMove(index, -1) },
                         onMoveDown = { onMove(index, 1) },
                         onRemove = { onRemove(item.episode.id) },
@@ -120,6 +128,22 @@ fun QueueScreen(
                 item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }
             }
         }
+    }
+
+    pendingPlay?.let { pending ->
+        QueuePlayChoiceDialog(
+            episodeTitle = pending.episode.title,
+            positionMs = pending.positionMs,
+            onResume = {
+                pendingPlay = null
+                onPlay(pending.episode)
+            },
+            onRestart = {
+                pendingPlay = null
+                onPlayFromStart(pending.episode)
+            },
+            onDismiss = { pendingPlay = null },
+        )
     }
 
     if (showClearConfirm) {
@@ -417,6 +441,44 @@ private fun QueueRow(
             }
         }
     }
+}
+
+@Composable
+internal fun QueuePlayChoiceDialog(
+    episodeTitle: String,
+    positionMs: Long,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.queue_resume_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.queue_resume_message,
+                    episodeTitle,
+                    formatDurationMs(positionMs),
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onResume) {
+                Text(stringResource(R.string.queue_resume_continue))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onRestart) {
+                    Text(stringResource(R.string.queue_resume_start_over))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        },
+    )
 }
 
 private fun formatHumanDuration(seconds: Long): String {

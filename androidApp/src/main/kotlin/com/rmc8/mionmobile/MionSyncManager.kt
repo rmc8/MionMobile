@@ -98,7 +98,12 @@ internal class MionSyncManager(
         _connectionStatus.value = null
         scope.launch {
             val network = ConnectionSettings.load(prefs).toNetworkOptions()
-            val config = MionServerConfig(trimmedUrl, trimmedKey, network)
+            val config = MionServerConfig(
+                trimmedUrl,
+                trimmedKey,
+                network,
+                deviceId = MionSyncStateStore.deviceId(prefs),
+            )
             val result = client.testConnection(config)
             result.onSuccess { info ->
                 val media = client.fetchMediaCapabilities(config).getOrNull()
@@ -126,11 +131,17 @@ internal class MionSyncManager(
         val trimmedUrl = baseUrl.trim()
         val trimmedKey = apiKey.trim()
         saveCredentials(trimmedUrl, trimmedKey)
+        if (_syncing.value) return
         val resetJob = playlistResetJob
         _syncing.value = true
         _connectionStatus.value = null
         val network = ConnectionSettings.load(prefs).toNetworkOptions()
-        val config = MionServerConfig(trimmedUrl, trimmedKey, network)
+        val config = MionServerConfig(
+            trimmedUrl,
+            trimmedKey,
+            network,
+            deviceId = MionSyncStateStore.deviceId(prefs),
+        )
         scope.launch {
             resetJob?.join()
             val result = MionSyncRunner.sync(prefs, librarySync, config)
@@ -150,7 +161,10 @@ internal class MionSyncManager(
                     MionBackgroundSync.scheduleImmediateRetry(context)
                 }
             }
-            eventStream.suppressFor(REMOTE_EVENT_SUPPRESS_MS)
+            eventStream.suppressFor(
+                REMOTE_EVENT_SUPPRESS_MS,
+                wroteChanges = result.getOrNull()?.wroteRemoteChanges() == true,
+            )
             refreshOutboxStatus()
             onLibraryChanged()
             _syncing.value = false
@@ -284,6 +298,29 @@ internal class MionSyncManager(
         _connectionStatus.value = context.getString(R.string.msg_qr_failed)
     }
 
+    fun refreshOutboxStatusAsync() {
+        scope.launch { refreshOutboxStatus() }
+    }
+
+    fun clearSyncState() {
+        MionSyncStateStore.clear(prefs)
+        stopEventStream()
+        eventStream.resetCursor()
+    }
+
+    private fun com.rmc8.mionmobile.shared.MionLibrarySyncReport.wroteRemoteChanges(): Boolean =
+        uploadedProgress > 0 ||
+            uploadedListeningEvents > 0 ||
+            importedBookmarks > 0 ||
+            deletedRemoteBookmarks > 0 ||
+            syncedQueueItems > 0 ||
+            syncedPlaylists > 0 ||
+            deletedRemotePlaylists > 0 ||
+            uploadedSubscriptions > 0 ||
+            addedSubscriptions > 0 ||
+            removedRemoteSubscriptions > 0 ||
+            replayedOutboxOperations > 0
+
     private suspend fun refreshOutboxStatus() {
         val operations = runCatching { repository.outboxOperations(100) }.getOrElse { emptyList() }
         _pendingOutboxCount.value = operations.size
@@ -294,6 +331,7 @@ internal class MionSyncManager(
         baseUrl = _serverUrl.value.trim(),
         apiKey = _apiKey.value.trim(),
         network = ConnectionSettings.load(prefs).toNetworkOptions(),
+        deviceId = MionSyncStateStore.deviceId(prefs),
     )
 
     suspend fun fetchTranscript(remoteEpisodeId: Long): Result<MionTranscript?> =

@@ -16,6 +16,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,9 +87,11 @@ internal fun PlayerTabSelector(
 internal fun PlayerQueueTab(
     queueItems: List<QueueItemView>,
     onPlayQueueItem: (Episode) -> Unit,
+    onPlayQueueItemFromStart: (Episode) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Long) -> Unit,
 ) {
+    var pendingPlay by remember { mutableStateOf<QueueItemView?>(null) }
     if (queueItems.isEmpty()) {
         Text(
             text = stringResource(R.string.empty_queue_desc),
@@ -99,11 +105,32 @@ internal fun PlayerQueueTab(
         return
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    pendingPlay?.let { pending ->
+        QueuePlayChoiceDialog(
+            episodeTitle = pending.episode.title,
+            positionMs = pending.positionMs,
+            onResume = {
+                pendingPlay = null
+                onPlayQueueItem(pending.episode)
+            },
+            onRestart = {
+                pendingPlay = null
+                onPlayQueueItemFromStart(pending.episode)
+            },
+            onDismiss = { pendingPlay = null },
+        )
+    }
     queueItems.forEachIndexed { index, item ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onPlayQueueItem(item.episode) }
+                .clickable {
+                    if (item.positionMs > 0L) {
+                        pendingPlay = item
+                    } else {
+                        onPlayQueueItem(item.episode)
+                    }
+                }
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),

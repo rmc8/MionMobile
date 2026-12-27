@@ -65,6 +65,7 @@ fun PlayerSheet(
     onSkipNext: () -> Unit,
     onToggleAutoPlay: () -> Unit,
     onPlayQueueItem: (Episode) -> Unit,
+    onPlayQueueItemFromStart: (Episode) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Long) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -185,6 +186,7 @@ fun PlayerSheet(
                     PlayerTab.QUEUE -> PlayerQueueTab(
                         queueItems = queueItems,
                         onPlayQueueItem = onPlayQueueItem,
+                        onPlayQueueItemFromStart = onPlayQueueItemFromStart,
                         onMoveQueueItem = onMoveQueueItem,
                         onRemoveQueueItem = onRemoveQueueItem,
                     )

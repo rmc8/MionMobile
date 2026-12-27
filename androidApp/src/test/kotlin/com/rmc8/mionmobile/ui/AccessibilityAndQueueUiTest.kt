@@ -58,6 +58,7 @@ class AccessibilityAndQueueUiTest {
                 selectedEpisodeId = null,
                 contentPadding = PaddingValues(0.dp),
                 onPlay = {},
+                onPlayFromStart = {},
                 onMove = { _, _ -> },
                 onShuffle = {},
                 onToggleAutoPlay = {},

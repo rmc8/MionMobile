@@ -48,6 +48,8 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 setRequestProperty("Accept", "application/json")
                 val key = config.apiKey.trim()
                 if (key.isNotEmpty()) setRequestProperty("X-API-Key", key)
+                val deviceId = config.deviceId?.trim().orEmpty()
+                if (deviceId.isNotEmpty()) setRequestProperty("X-Mion-Device-Id", deviceId)
                 if (requestBody != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
@@ -102,6 +104,8 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 setRequestProperty("Accept", "application/json")
                 val key = config.apiKey.trim()
                 if (key.isNotEmpty()) setRequestProperty("X-API-Key", key)
+                val deviceId = config.deviceId?.trim().orEmpty()
+                if (deviceId.isNotEmpty()) setRequestProperty("X-Mion-Device-Id", deviceId)
                 doOutput = true
                 setRequestProperty("Content-Type", "application/octet-stream")
                 if (contentLength > 0L) {
@@ -153,6 +157,8 @@ internal class MionApiTransport(private val config: MionServerConfig) {
                 setRequestProperty("Accept", "text/event-stream")
                 val key = config.apiKey.trim()
                 if (key.isNotEmpty()) setRequestProperty("X-API-Key", key)
+                val deviceId = config.deviceId?.trim().orEmpty()
+                if (deviceId.isNotEmpty()) setRequestProperty("X-Mion-Device-Id", deviceId)
                 if (lastEventId > 0L) setRequestProperty("Last-Event-ID", lastEventId.toString())
             }
             try {
@@ -206,7 +212,8 @@ internal class MionApiTransport(private val config: MionServerConfig) {
         val id = json.optLong("id", fallbackId).takeIf { it > 0L } ?: fallbackId
         val kind = json.optString("kind").trim()
         if (kind.isEmpty()) return null
-        return MionSyncEvent(id = id, kind = kind)
+        val origin = json.optString("origin").trim().takeIf { it.isNotEmpty() && it != "null" }
+        return MionSyncEvent(id = id, kind = kind, origin = origin)
     }
 
     companion object {
