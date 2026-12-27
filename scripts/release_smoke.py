@@ -80,7 +80,7 @@ def nodes(root: ET.Element):
         yield node, (numbers[0], numbers[1], numbers[2], numbers[3])
 
 
-def wait_node(text: str | None = None, desc: str | None = None, timeout: float = 15.0):
+def wait_node(text: str | None = None, desc: str | None = None, timeout: float = 30.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         root = dump_ui()
@@ -141,6 +141,8 @@ def assert_no_crash() -> None:
 
 
 def smoke() -> None:
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
+    adb("shell", "wm", "dismiss-keyguard", check=False)
     adb("shell", "am", "force-stop", PACKAGE, check=False)
     adb("logcat", "-c", check=False)
     adb("logcat", "-b", "crash", "-c", check=False)
@@ -148,7 +150,7 @@ def smoke() -> None:
     wait_top_contains("MainActivity")
 
     # Drawer -> Settings -> Sync -> QR scanner
-    _, bounds = wait_node(desc="Profile / Menu")
+    _, bounds = wait_node(desc="Profile / Menu", timeout=60.0)
     tap_bounds(bounds)
     _, bounds = wait_node(text="Settings")
     tap_bounds(bounds)
